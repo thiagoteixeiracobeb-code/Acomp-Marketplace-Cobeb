@@ -77,6 +77,7 @@ tbody tr.click{cursor:pointer}
 .empty{text-align:center;padding:60px 20px;color:var(--text-2)}
 .legend{display:flex;gap:16px;font-size:12px;color:var(--text-2);margin-bottom:8px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+#tabAnal .tablewrap{max-height:560px}
 details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px}
 </style>
 </head>
@@ -84,7 +85,8 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 <header>
   <h1>Gestão Marketplace <span>COBEB</span></h1>
   <nav>
-    <button class="active">Real vs Ano Anterior</button>
+    <button class="active" data-tab="real">Real vs Ano Anterior</button>
+    <button data-tab="anal">Análises</button>
     <button disabled>Metas <small>em breve</small></button>
     <button disabled>Setor / GV / RN <small>em breve</small></button>
     <button disabled>Cidades e regiões <small>em breve</small></button>
@@ -108,6 +110,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <div class="row" style="margin-top:10px" id="chips"></div>
     </section>
 
+    <div id="tabReal">
     <div class="kpis" id="kpis"></div>
 
     <div class="grid2">
@@ -142,6 +145,46 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       </div>
       <div class="tablewrap"><table id="rank"></table></div>
     </section>
+    </div>
+
+    <div id="tabAnal" hidden>
+      <div class="kpis" id="akpis"></div>
+      <section class="card">
+        <h2>SKU/PDV por mês</h2>
+        <div class="sub">Média de SKUs diferentes comprados por PDV positivado no mês · respeita os filtros (exceto período)</div>
+        <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
+        <div class="chartbox" style="height:240px"><canvas id="chSkuMes"></canvas></div>
+      </section>
+
+      <section class="card">
+        <h2>1. SKU/PDV por segmento</h2>
+        <div class="sub" id="segSub"></div>
+        <div class="grid2">
+          <div>
+            <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
+            <div class="chartbox" id="segBox"><canvas id="chSeg"></canvas></div>
+          </div>
+          <div class="tablewrap"><table id="tSeg"></table></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>2. SKU/PDV por indústria</h2>
+        <div class="sub" id="indSub"></div>
+        <div class="grid2">
+          <div>
+            <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
+            <div class="chartbox" id="indBox"><canvas id="chInd"></canvas></div>
+          </div>
+          <div class="tablewrap"><table id="tInd"></table></div>
+        </div>
+      </section>
+      <details class="card small muted"><summary>Como o SKU/PDV é calculado</summary>
+        <p>Em cada mês, conta quantos SKUs diferentes (coluna Marca) cada PDV comprou. O SKU/PDV do mês é a média entre os PDVs que compraram algo naquele mês (positivados). O número do período é a média dos meses selecionados. "PDVs" é a média mensal de PDVs positivados.</p>
+        <p>Por indústria, a conta é a mesma, mas só com os SKUs daquela indústria e só entre os PDVs que compraram dela no mês.</p>
+        <p>Um PDV é identificado por Operação + Código PDV. Dezembro do ano corrente está parcial e tende a ter SKU/PDV menor.</p>
+      </details>
+    </div>
   </div>
 
   <div class="card empty" id="emptyState">
@@ -154,19 +197,19 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 const EMBEDDED = /*__DATA__*/null;
 
 const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-const DIMS = ['op','gv','setor','cidade','seg','forn','fam','marca'];
-const DIM_LABEL = {op:'Operação',gv:'GV',setor:'Setor',cidade:'Cidade',seg:'Segmento',forn:'Indústria',fam:'Família',marca:'Produto'};
+const DIMS = ['op','gv','setor','cidade','seg','forn','fam','marca','pdv'];
+const DIM_LABEL = {op:'Operação',gv:'GV',setor:'Setor',cidade:'Cidade',seg:'Segmento',forn:'Indústria',fam:'Família',marca:'Produto',pdv:'PDV'};
 const COLS = {
   op:['Operação','Operacao'], gv:['Código GV','Codigo GV'], setor:['5. Código Setor','Código Setor'],
   cidade:['Cidade'], seg:['Segmentação Primária','Segmentacao Primaria'],
-  forn:['Nome Fornec. Mktplace','Fornecedor'], fam:['Familia','Família'], marca:['Marca'],
+  forn:['Nome Fornec. Mktplace','Fornecedor'], fam:['Familia','Família'], marca:['Marca'], pdv:['4. Código PDV','Código PDV','Codigo PDV'],
   ano:['Ano'], mes:['Mês','Mes'], gmv:['Faturamento Market Place (GMV)','Faturamento']
 };
 
 /* ---------- Armazenamento colunar ---------- */
 let DB = null;          // {dict:{dim:[nomes]}, cols:{dim:Int32Array...}, ano, mes, gmv, n}
 let FILES = [];          // metadados de arquivos
-const state = {level:'forn', sort:'r', dir:-1, search:'', f:{}, mIni:1, mFim:12};
+const state = {tab:'real', level:'forn', sort:'r', dir:-1, search:'', f:{}, mIni:1, mFim:12};
 
 function newBuilder(){
   const dict={}, index={}, cols={};
@@ -191,13 +234,31 @@ function finalize(b){
   return out;
 }
 let BUILDER = newBuilder();
+let FROM_EMB = false;
 
-function fromEmbedded(E){
+/* Formato embutido compacto: tabelas de PDV-perfil e SKU + colunas binárias (gzip+base64) */
+async function unb64gz(b64){
+  const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+  const ds=new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return await new Response(ds).arrayBuffer();
+}
+async function fromEmbedded(E){
   const b=newBuilder();
   DIMS.forEach(d=>{E.dict[d].forEach(k=>{b.index[d].set(k,b.dict[d].length);b.dict[d].push(k);});});
-  DIMS.forEach(d=>b.cols[d]=E.cols[d]);
-  b.ano=E.ano; b.mes=E.mes; b.gmv=E.gmv;
-  return b;
+  const n=E.n;
+  const pdv=new Int32Array(await unb64gz(E.bin.pdv)), prof=new Int32Array(await unb64gz(E.bin.prof)),
+        marca=new Int32Array(await unb64gz(E.bin.marca)), ym=new Int32Array(await unb64gz(E.bin.ym)),
+        gmv=new Float64Array(await unb64gz(E.bin.gmv));
+  const P=E.prof, M=E.marcaTab;
+  const cols={}; DIMS.forEach(d=>cols[d]=new Int32Array(n));
+  const ano=new Int16Array(n), mes=new Int8Array(n);
+  for(let i=0;i<n;i++){
+    const p=P[prof[i]], m=M[marca[i]];
+    cols.op[i]=p[0];cols.gv[i]=p[1];cols.setor[i]=p[2];cols.cidade[i]=p[3];cols.seg[i]=p[4];
+    cols.marca[i]=marca[i];cols.forn[i]=m[0];cols.fam[i]=m[1];cols.pdv[i]=pdv[i];
+    ano[i]=Math.floor(ym[i]/100); mes[i]=ym[i]%100;
+  }
+  return {dict:b.dict,cols,n,ano,mes,gmv};
 }
 
 /* ---------- Leitura de arquivo ---------- */
@@ -229,6 +290,7 @@ async function readFile(file){
     if(!ano||!mes||isNaN(gmv)) continue;
     const o={ano,mes,gmv};
     DIMS.forEach(d=>{o[d]=ix[d]>=0?r[ix[d]]:null;});
+    o.pdv = String(o.op??'')+' | '+String(o.pdv??'');
     addRow(BUILDER,o); meta.rows++; meta.sum+=gmv;
   }
   return meta;
@@ -237,6 +299,7 @@ async function readFile(file){
 document.getElementById('btnUpload').onclick=()=>document.getElementById('file').click();
 document.getElementById('btnClear').onclick=()=>{BUILDER=newBuilder();FILES=[];DB=null;render();};
 document.getElementById('file').onchange=async e=>{
+  if(FROM_EMB){FILES=[];FROM_EMB=false;}
   const info=document.getElementById('fileInfo');
   for(const f of e.target.files){
     info.textContent='Lendo '+f.name+'…';
@@ -340,6 +403,11 @@ function render(){
   renderWarnings();
   if(!has) return;
   buildFilters();
+  document.getElementById('tabReal').hidden = state.tab!=='real';
+  document.getElementById('tabAnal').hidden = state.tab!=='anal';
+  if(state.tab==='anal') renderAnal(); else renderReal();
+}
+function renderReal(){
 
   const mI=state.mIni, mF=state.mFim, L=state.level;
   const monthR=new Array(12).fill(0), monthA=new Array(12).fill(0);
@@ -432,6 +500,109 @@ function render(){
   if(L==='forn') tb.querySelectorAll('tbody tr').forEach(tr=>tr.onclick=()=>drill(+tr.dataset.k));
   document.getElementById('rankSub').textContent=`${list.length.toLocaleString('pt-BR')} itens · ${per} ${CUR} vs ${PREV}`+(L==='forn'?' · clique numa indústria para ver os produtos dela':'')+(list.length>500?' · mostrando 500 primeiros':'');
 }
+/* ---------- Análises: SKU/PDV ---------- */
+// Conta SKUs distintos por (grupo, mês, PDV). grupo = null (geral), 'seg' ou 'forn'.
+function skuPdv(groupDim){
+  const nP=DB.dict.pdv.length, nM=DB.dict.marca.length, nG=groupDim?DB.dict[groupDim].length:1;
+  const seen=new Set();           // (ym,g,pdv,marca)
+  const cnt=new Map();            // (ym,g,pdv) -> nº SKUs
+  const gc=groupDim?DB.cols[groupDim]:null, pc=DB.cols.pdv, mc=DB.cols.marca;
+  for(let i=0;i<DB.n;i++){
+    const a=DB.ano[i]; if(a!==CUR&&a!==PREV) continue;
+    if(!passes(i)) continue;
+    const ym=(a===CUR?12:0)+DB.mes[i]-1;     // 0..23
+    const g=gc?gc[i]:0;
+    const k=(ym*nG+g)*nP+pc[i];
+    const k2=k*nM+mc[i];
+    if(seen.has(k2)) continue; seen.add(k2);
+    cnt.set(k,(cnt.get(k)||0)+1);
+  }
+  // por grupo e mês: soma de SKUs e nº de PDVs
+  const sku=new Float64Array(24*nG), pdvs=new Float64Array(24*nG);
+  cnt.forEach((c,k)=>{const gm=Math.floor(k/nP); sku[gm]+=c; pdvs[gm]+=1;});
+  // gm = ym*nG+g
+  return {nG,sku,pdvs,
+    at(g,ym){const j=ym*nG+g;return pdvs[j]?sku[j]/pdvs[j]:null;},
+    period(g,year){ // média dos meses do período com venda
+      let s=0,n=0,pp=0; const off=year===CUR?12:0;
+      for(let m=state.mIni;m<=state.mFim;m++){const j=(off+m-1)*nG+g; if(pdvs[j]){s+=sku[j]/pdvs[j];pp+=pdvs[j];n++;}}
+      return {v:n?s/n:null, pdv:n?pp/n:0};
+    }};
+}
+const f2=v=>v==null?'—':v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fInt=v=>Math.round(v).toLocaleString('pt-BR');
+const dSku=(r,a)=>(r==null||a==null)?null:(Math.round((r-a)*100)/100||0);
+const fmtD=v=>v==null?'—':(v>0?'+':'')+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+let chSkuMes=null, chSeg=null, chInd=null;
+const anal={segSort:'r', segDir:-1, indSort:'pr', indDir:-1};
+
+function renderAnal(){
+  const per = state.mIni===state.mFim ? MESES[state.mIni-1] : `${MESES[state.mIni-1]}–${MESES[state.mFim-1]}`;
+  document.querySelectorAll('.lgAA2').forEach(e=>e.textContent='Ano anterior '+PREV);
+  document.querySelectorAll('.lgReal2').forEach(e=>e.textContent='Real '+CUR);
+  const cReal=css('--real'), cAA=css('--aa'), cTxt=css('--text-2'), cGrid=css('--grid');
+
+  // Geral
+  const G=skuPdv(null);
+  const r=G.period(0,CUR), a=G.period(0,PREV), d=dSku(r.v,a.v);
+  const pd=a.pdv?r.pdv/a.pdv-1:null;
+  document.getElementById('akpis').innerHTML=`
+    <div class="kpi"><div class="l">SKU/PDV ${per}/${CUR}</div><div class="v">${f2(r.v)}</div><div class="s">média mensal</div></div>
+    <div class="kpi"><div class="l">SKU/PDV ${per}/${PREV}</div><div class="v">${f2(a.v)}</div><div class="s">ano anterior</div></div>
+    <div class="kpi"><div class="l">Variação SKU/PDV</div><div class="v ${cls(d)}">${arrow(d)}${fmtD(d)}</div><div class="s">${a.v?fmtP(r.v/a.v-1):''} vs AA</div></div>
+    <div class="kpi"><div class="l">PDVs positivados (média/mês)</div><div class="v">${fInt(r.pdv)}</div><div class="s"><span class="${cls(pd)}">${arrow(pd)}${fmtP(pd)}</span> vs ${fInt(a.pdv)} em ${PREV}</div></div>`;
+
+  // Linha mensal
+  const labels=MESES.map((m,i)=>m+((PARTIAL&&i+1===LASTM)?'*':''));
+  const lr=MESES.map((_,i)=>i+1>LASTM?null:G.at(0,12+i)), la=MESES.map((_,i)=>G.at(0,i));
+  if(chSkuMes) chSkuMes.destroy();
+  chSkuMes=new Chart(document.getElementById('chSkuMes'),{type:'line',
+    data:{labels,datasets:[
+      {label:'Ano anterior '+PREV,data:la,borderColor:cAA,backgroundColor:cAA,borderWidth:2,pointRadius:4,tension:.25},
+      {label:'Real '+CUR,data:lr,borderColor:cReal,backgroundColor:cReal,borderWidth:2,pointRadius:4,tension:.25}]},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${f2(c.parsed.y)}`}}},
+      scales:{x:{grid:{display:false},ticks:{color:cTxt}},y:{grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>f2(v)}}}}});
+
+  // Tabela/gráfico genérico por grupo
+  function groupView(dim,tId,chId,boxId,subId,sortKey,sortDir,setSort,prevChart,clickable){
+    const S=skuPdv(dim);
+    let rows=[];
+    for(let g=0;g<S.nG;g++){
+      const R=S.period(g,CUR), A=S.period(g,PREV);
+      if(!R.pdv && !A.pdv) continue;
+      rows.push({g,name:DB.dict[dim][g],r:R.v,a:A.v,d:dSku(R.v,A.v),pr:R.pdv,pa:A.pdv});
+    }
+    rows.sort((x,y)=>{const k=sortKey; if(k==='name') return sortDir*x.name.localeCompare(y.name,'pt-BR'); return sortDir*((x[k]??-Infinity)-(y[k]??-Infinity));});
+    const th=(k,t)=>`<th data-k="${k}">${t}${sortKey===k?(sortDir<0?' ↓':' ↑'):''}</th>`;
+    let h='<thead><tr>'+th('name',DIM_LABEL[dim])+th('pr','PDVs/mês')+th('a','SKU/PDV '+PREV)+th('r','SKU/PDV '+CUR)+th('d','Var')+'</tr></thead><tbody>';
+    rows.forEach(x=>{h+=`<tr class="${clickable?'click':''}" data-g="${x.g}"><td>${esc(x.name)}</td><td>${fInt(x.pr)}</td><td>${f2(x.a)}</td><td><b>${f2(x.r)}</b></td><td class="${cls(x.d)}">${x.a==null&&x.r!=null?'novo':fmtD(x.d)}</td></tr>`;});
+    const t=document.getElementById(tId); t.innerHTML=h+'</tbody>';
+    t.querySelectorAll('th').forEach(e=>e.onclick=()=>{const k=e.dataset.k; setSort(k); renderAnal();});
+    if(clickable) t.querySelectorAll('tbody tr').forEach(tr=>tr.onclick=()=>clickable(+tr.dataset.g));
+    // gráfico: top 15 por PDVs, ordenado por SKU/PDV real
+    const top=[...rows].filter(x=>x.pr>0).sort((x,y)=>y.pr-x.pr).slice(0,15).sort((x,y)=>(y.r??0)-(x.r??0));
+    document.getElementById(boxId).style.height=Math.max(220,top.length*34+60)+'px';
+    if(prevChart) prevChart.destroy();
+    return new Chart(document.getElementById(chId),{type:'bar',
+      data:{labels:top.map(x=>x.name.length>24?x.name.slice(0,23)+'…':x.name),datasets:[
+        {label:'Ano anterior '+PREV,data:top.map(x=>x.a),backgroundColor:cAA,borderRadius:4,borderSkipped:'left',maxBarThickness:12},
+        {label:'Real '+CUR,data:top.map(x=>x.r),backgroundColor:cReal,borderRadius:4,borderSkipped:'left',maxBarThickness:12}]},
+      options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+        datasets:{bar:{categoryPercentage:.75,barPercentage:.9}},
+        plugins:{legend:{display:false},tooltip:{callbacks:{title:it=>top[it[0].dataIndex].name,label:c=>`${c.dataset.label}: ${f2(c.parsed.x)}`,footer:it=>{const x=top[it[0].dataIndex];return `PDVs/mês ${CUR}: ${fInt(x.pr)} · Var: ${fmtD(x.d)}`;}}}},
+        scales:{x:{beginAtZero:true,grid:{color:cGrid},border:{display:false},ticks:{color:cTxt}},y:{grid:{display:false},ticks:{color:cTxt}}}}});
+  }
+  document.getElementById('segSub').textContent=`SKUs diferentes por PDV positivado, média mensal · ${per} ${CUR} vs ${PREV} · clique num segmento para filtrar`;
+  chSeg=groupView('seg','tSeg','chSeg','segBox','segSub',anal.segSort,anal.segDir,
+    k=>{if(anal.segSort===k)anal.segDir*=-1;else{anal.segSort=k;anal.segDir=k==='name'?1:-1;}},chSeg,
+    g=>{state.f.seg=g;render();});
+  document.getElementById('indSub').textContent=`SKUs diferentes da indústria por PDV que comprou dela, média mensal · ${per} ${CUR} vs ${PREV} · gráfico: 15 indústrias com mais PDVs`;
+  chInd=groupView('forn','tInd','chInd','indBox','indSub',anal.indSort,anal.indDir,
+    k=>{if(anal.indSort===k)anal.indDir*=-1;else{anal.indSort=k;anal.indDir=k==='name'?1:-1;}},chInd,
+    g=>{state.f.forn=g;render();});
+}
+
 function drill(k){
   if(state.level==='forn'){state.f.forn=k; setLevel('marca');}
 }
@@ -443,8 +614,11 @@ function setLevel(l){
 document.querySelectorAll('#levelSeg button').forEach(b=>b.onclick=()=>setLevel(b.dataset.l));
 document.getElementById('search').oninput=e=>{state.search=e.target.value;render();};
 
-if(EMBEDDED){ BUILDER=fromEmbedded(EMBEDDED); FILES=EMBEDDED.files||[]; DB=finalize(BUILDER); initPeriod(); }
-render();
+document.querySelectorAll('nav button[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;document.querySelectorAll('nav button[data-tab]').forEach(x=>x.classList.toggle('active',x===b));render();});
+(async()=>{
+  if(EMBEDDED){ document.getElementById('fileInfo').textContent='Carregando dados…'; DB=await fromEmbedded(EMBEDDED); FROM_EMB=true; FILES=EMBEDDED.files||[]; initPeriod(); }
+  render();
+})();
 </script>
 </body>
 </html>
