@@ -175,7 +175,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <section class="card">
         <h2>Meta vs Real por operação, GV e RN</h2>
         <div class="sub">Clique numa operação ou GV para abrir os níveis abaixo · Lacuna = Meta − Real · Tendência = Real ÷ dias úteis passados × dias úteis do mês · MN = média por dia útil necessária para bater a meta</div>
-        <div class="row" style="margin-bottom:10px"><button class="btn ghost small" id="mExp">Abrir tudo</button><button class="btn ghost small" id="mCol">Fechar tudo</button></div>
+        <div class="row" style="margin-bottom:10px"><div class="seg" id="mGrp"><button data-g="gv" class="on">Por GV</button><button data-g="op">Por operação</button></div><button class="btn ghost small" id="mExp">Abrir tudo</button><button class="btn ghost small" id="mCol">Fechar tudo</button></div>
         <div class="tablewrap" style="max-height:none"><table id="tMetas"></table></div>
       </section>
       <section class="card">
@@ -646,7 +646,7 @@ function renderAnal(){
 
 /* ---------- Metas ---------- */
 let METAS=null;   // {name, tt, ops:{LP:{meta,salas:{22:v}}}, setores:[{setor,sala,meta}]}
-const MS={mes:null, ate:null, sab:false, open:new Set(['TT'])};
+const MS={mes:null, ate:null, sab:false, grp:'gv', open:new Set(['TT'])};
 const OPKEY={AB:'abaete',LP:'lp',PM:'para de minas'};
 const normS=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
 function opNameFor(code){
@@ -686,6 +686,7 @@ document.getElementById('fileMetas').onchange=async e=>{
 document.getElementById('mMes').onchange=e=>{MS.mes=+e.target.value;MS.ate=null;render();};
 document.getElementById('mAte').onchange=e=>{MS.ate=e.target.value;render();};
 document.getElementById('mSab').onchange=e=>{MS.sab=e.target.checked;render();};
+document.querySelectorAll('#mGrp button').forEach(b=>b.onclick=()=>{MS.grp=b.dataset.g;MS.open=new Set(['TT']);document.querySelectorAll('#mGrp button').forEach(x=>x.classList.toggle('on',x===b));render();});
 document.getElementById('mExp').onclick=()=>{MS.open=new Set(['ALL']);render();};
 document.getElementById('mCol').onclick=()=>{MS.open=new Set();render();};
 
@@ -797,6 +798,32 @@ function renderMetas(){
     }
     if(rOp-rSalas>1) rows.push({lv:2,id:op+'|x',par:op,name:'Outros GVs (sem meta)',...calc(0,rOp-rSalas),nometa:true});
   }
+  if(MS.grp==='gv'){
+    rows.length=0; realTT=0;
+    const opShortN=n=>{const x=normS(n);return x.includes('abaete')?'AB':(/\blp\b/.test(x)?'LP':(x.includes('para de minas')?'PM':n));};
+    const gvMeta={}, rnOp={};
+    for(const [op,o] of Object.entries(ops)) for(const [sa,so] of Object.entries(o.salas)){
+      gvMeta[sa]=gvMeta[sa]||{meta:0,rns:[]}; gvMeta[sa].meta+=so.meta;
+      so.setores.forEach(st=>{gvMeta[sa].rns.push(st); rnOp[st.setor]=op;});
+    }
+    const rGv=new Map(), rRn=new Map();
+    realGv.forEach((v,k)=>{const gv=k.split('|')[1]; rGv.set(gv,(rGv.get(gv)||0)+v);});
+    realSet.forEach((v,k)=>{const [,gv,st]=k.split('|'); rRn.set(gv+'|'+st,(rRn.get(gv+'|'+st)||0)+v);});
+    let rIn=0;
+    for(const gv of Object.keys(gvMeta).sort((a,b)=>+a-+b)){
+      const G=gvMeta[gv], rg=rGv.get(gv)||0; rIn+=rg;
+      const opsG=[...new Set(G.rns.map(x=>opShortN(rnOp[x.setor])))].join(' + ');
+      rows.push({lv:1,id:'GV'+gv,par:'TT',name:'GV '+gv+(opsG?' · '+opsG:''),isGv:true,...calc(G.meta,rg)});
+      let rs=0;
+      for(const st of G.rns.sort((a,b)=>+a.setor-+b.setor)){
+        const r=rRn.get(gv+'|'+st.setor)||0; rs+=r;
+        rows.push({lv:2,id:'GV'+gv+'|'+st.setor,par:'GV'+gv,name:'RN '+st.setor+' · '+opShortN(rnOp[st.setor]),...calc(st.meta,r)});
+      }
+      if(rg-rs>1) rows.push({lv:2,id:'GV'+gv+'|x',par:'GV'+gv,name:'Outros RNs (sem meta)',...calc(0,rg-rs),nometa:true});
+    }
+    realTT=[...realOp.entries()].filter(([op])=>ops[op]).reduce((a,[,v])=>a+v,0);
+    if(realTT-rIn>1) rows.push({lv:1,id:'GVx',par:'TT',name:'Outros GVs (sem meta)',...calc(0,realTT-rIn),nometa:true});
+  }
   const TT=calc(metaTT,realTT);
   rows.unshift({lv:0,id:'TT',par:null,name:'Cobeb TT',...TT});
 
@@ -814,7 +841,7 @@ function renderMetas(){
   const visible=r=>{ if(r.lv===0) return true; if(r.lv===1) return isOpen('TT'); if(r.lv===2) return isOpen('TT')&&isOpen(r.par); return isOpen('TT')&&isOpen(r.par.split('|')[0])&&isOpen(r.par); };
   const hasKids=id=>rows.some(r=>r.par===id);
   const pctTxt=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
-  let h='<thead><tr><th>Operação / GV / RN</th><th>Meta</th><th>Real</th><th>Lacuna</th><th>Tendência</th><th>Tendência %</th><th>MN</th><th></th></tr></thead><tbody>';
+  let h='<thead><tr><th>'+(MS.grp==='gv'?'GV / RN':'Operação / GV / RN')+'</th><th>Meta</th><th>Real</th><th>Lacuna</th><th>Tendência</th><th>Tendência %</th><th>MN</th><th></th></tr></thead><tbody>';
   rows.filter(visible).forEach(r=>{
     const kids=hasKids(r.id);
     const caret=kids?`<span class="caret">${isOpen(r.id)?'▾':'▸'}</span>`:'<span class="caret"></span>';
@@ -832,13 +859,13 @@ function renderMetas(){
     MS.open.has(id)?MS.open.delete(id):MS.open.add(id); render();});
 
   // gráfico por sala
-  const salas=rows.filter(r=>r.lv===2&&!r.nometa).sort((a,b)=>(b.tp??0)-(a.tp??0));
+  const salas=rows.filter(r=>(MS.grp==='gv'?r.isGv:r.lv===2)&&!r.nometa).sort((a,b)=>(b.tp??0)-(a.tp??0));
   const cUp=css('--up'), cDn=css('--down'), cAt=css('--warn-border'), cTxt=css('--text-2'), cGrid=css('--grid'), cLine=css('--text-2');
   document.getElementById('mBox').style.height=Math.max(220,salas.length*34+60)+'px';
   if(chMetas) chMetas.destroy();
   const opShort=n=>{const x=normS(n);return x.includes('abaete')?'AB':(/\blp\b/.test(x)?'LP':(x.includes('para de minas')?'PM':n));};
   chMetas=new Chart(document.getElementById('chMetas'),{type:'bar',
-    data:{labels:salas.map(r=>`${r.name} · ${opShort(r.par)}`),datasets:[{data:salas.map(r=>r.tp!=null?r.tp*100:0),
+    data:{labels:salas.map(r=>MS.grp==='gv'?r.name:`${r.name} · ${opShort(r.par)}`),datasets:[{data:salas.map(r=>r.tp!=null?r.tp*100:0),
       backgroundColor:salas.map(r=>r.tp>=1?cUp:(r.tp>=.9?cAt:cDn)),borderRadius:4,borderSkipped:'left',maxBarThickness:18}]},
     options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
       plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const r=salas[c.dataIndex];return[`Tendência: ${pctTxt(r.tp)} da meta`,`Meta ${fmtFull(r.meta)} · Real ${fmtFull(r.real)}`,`Tendência ${fmtFull(r.tend||0)} · MN ${r.mn!=null?fmtFull(r.mn):'—'}/dia`];}}}},
