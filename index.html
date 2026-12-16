@@ -198,31 +198,44 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       </section>
 
       <section class="card">
-        <h2>1. SKU/PDV por segmento</h2>
+        <h2>1. SKU/PDV e cobertura por segmento</h2>
         <div class="sub" id="segSub"></div>
-        <div class="grid2">
+        <div class="tablewrap"><table id="tSeg"></table></div>
+        <div class="grid2" style="grid-template-columns:1fr 1fr;margin-top:16px">
           <div>
+            <h2 style="font-size:13px">SKU/PDV</h2>
             <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
             <div class="chartbox" id="segBox"><canvas id="chSeg"></canvas></div>
           </div>
-          <div class="tablewrap"><table id="tSeg"></table></div>
+          <div>
+            <h2 style="font-size:13px">Cobertura</h2>
+            <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
+            <div class="chartbox" id="segBox2"><canvas id="chSegCob"></canvas></div>
+          </div>
         </div>
       </section>
 
       <section class="card">
-        <h2>2. SKU/PDV por indústria</h2>
+        <h2>2. SKU/PDV e cobertura por indústria</h2>
         <div class="sub" id="indSub"></div>
-        <div class="grid2">
+        <div class="tablewrap"><table id="tInd"></table></div>
+        <div class="grid2" style="grid-template-columns:1fr 1fr;margin-top:16px">
           <div>
+            <h2 style="font-size:13px">SKU/PDV</h2>
             <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
             <div class="chartbox" id="indBox"><canvas id="chInd"></canvas></div>
           </div>
-          <div class="tablewrap"><table id="tInd"></table></div>
+          <div>
+            <h2 style="font-size:13px">Cobertura</h2>
+            <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
+            <div class="chartbox" id="indBox2"><canvas id="chIndCob"></canvas></div>
+          </div>
         </div>
       </section>
       <details class="card small muted"><summary>Como o SKU/PDV é calculado</summary>
         <p>Em cada mês, conta quantos SKUs diferentes (coluna Marca) cada PDV comprou. O SKU/PDV do mês é a média entre os PDVs que compraram algo naquele mês (positivados). O número do período é a média dos meses selecionados. "PDVs" é a média mensal de PDVs positivados.</p>
         <p>Por indústria, a conta é a mesma, mas só com os SKUs daquela indústria e só entre os PDVs que compraram dela no mês.</p>
+        <p><b>Cobertura</b>: PDVs positivados no mês ÷ carteira. A carteira é o número de PDVs que compraram ao menos uma vez no ano (dentro dos filtros). Por segmento, usa a carteira do próprio segmento; por indústria, a carteira total. O número do período é a média dos meses. Como o relatório só traz quem comprou, PDVs cadastrados que nunca compraram no ano não entram na carteira.</p>
         <p>Um PDV é identificado por Operação + Código PDV. Dezembro do ano corrente está parcial e tende a ter SKU/PDV menor.</p>
       </details>
     </div>
@@ -550,6 +563,7 @@ function skuPdv(groupDim){
   const nP=DB.dict.pdv.length, nM=DB.dict.marca.length, nG=groupDim?DB.dict[groupDim].length:1;
   const seen=new Set();           // (ym,g,pdv,marca)
   const cnt=new Map();            // (ym,g,pdv) -> nº SKUs
+  const cartSet=new Set();        // (ano,g,pdv) carteira = comprou ao menos 1x no ano
   const gc=groupDim?DB.cols[groupDim]:null, pc=DB.cols.pdv, mc=DB.cols.marca;
   for(let i=0;i<DB.n;i++){
     const a=DB.ano[i]; if(a!==CUR&&a!==PREV) continue;
@@ -557,6 +571,7 @@ function skuPdv(groupDim){
     const ym=(a===CUR?12:0)+DB.mes[i]-1;     // 0..23
     const g=gc?gc[i]:0;
     const k=(ym*nG+g)*nP+pc[i];
+    cartSet.add(((a===CUR?1:0)*nG+g)*nP+pc[i]);
     const k2=k*nM+mc[i];
     if(seen.has(k2)) continue; seen.add(k2);
     cnt.set(k,(cnt.get(k)||0)+1);
@@ -564,21 +579,27 @@ function skuPdv(groupDim){
   // por grupo e mês: soma de SKUs e nº de PDVs
   const sku=new Float64Array(24*nG), pdvs=new Float64Array(24*nG);
   cnt.forEach((c,k)=>{const gm=Math.floor(k/nP); sku[gm]+=c; pdvs[gm]+=1;});
+  const cart=new Float64Array(2*nG); cartSet.forEach(k=>{cart[Math.floor(k/nP)]+=1;});
   // gm = ym*nG+g
-  return {nG,sku,pdvs,
+  return {nG,sku,pdvs,cart,
+    carteira(g,year){return cart[(year===CUR?1:0)*nG+g];},
     at(g,ym){const j=ym*nG+g;return pdvs[j]?sku[j]/pdvs[j]:null;},
-    period(g,year){ // média dos meses do período com venda
-      let s=0,n=0,pp=0; const off=year===CUR?12:0;
-      for(let m=state.mIni;m<=state.mFim;m++){const j=(off+m-1)*nG+g; if(pdvs[j]){s+=sku[j]/pdvs[j];pp+=pdvs[j];n++;}}
-      return {v:n?s/n:null, pdv:n?pp/n:0};
+    period(g,year,base){ // média dos meses do período com venda; base = carteira p/ cobertura
+      let s=0,n=0,pp=0,nm=0; const off=year===CUR?12:0;
+      for(let m=state.mIni;m<=state.mFim;m++){ if(year===CUR&&m>LASTM) continue; nm++; const j=(off+m-1)*nG+g; pp+=pdvs[j]; if(pdvs[j]){s+=sku[j]/pdvs[j];n++;}}
+      const pdv=nm?pp/nm:0;
+      return {v:n?s/n:null, pdv, cob:base?pdv/base:null};
     }};
 }
 const f2=v=>v==null?'—':v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const fInt=v=>Math.round(v).toLocaleString('pt-BR');
+const fPc=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+const dPP=(r,a)=>(r==null||a==null)?null:(Math.round((r-a)*1000)/10||0);
+const fPP=v=>v==null?'—':(v>0?'+':'')+v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' p.p.';
 const dSku=(r,a)=>(r==null||a==null)?null:(Math.round((r-a)*100)/100||0);
 const fmtD=v=>v==null?'—':(v>0?'+':'')+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-let chSkuMes=null, chSeg=null, chInd=null;
-const anal={segSort:'r', segDir:-1, indSort:'pr', indDir:-1};
+let chSkuMes=null; const chSegs={}, chInds={};
+const anal={segSort:'pr', segDir:-1, indSort:'pr', indDir:-1};
 
 function renderAnal(){
   const per = state.mIni===state.mFim ? MESES[state.mIni-1] : `${MESES[state.mIni-1]}–${MESES[state.mFim-1]}`;
@@ -588,12 +609,14 @@ function renderAnal(){
 
   // Geral
   const G=skuPdv(null);
-  const r=G.period(0,CUR), a=G.period(0,PREV), d=dSku(r.v,a.v);
+  const cartR=G.carteira(0,CUR), cartA=G.carteira(0,PREV);
+  const r=G.period(0,CUR,cartR), a=G.period(0,PREV,cartA), d=dSku(r.v,a.v);
   const pd=a.pdv?r.pdv/a.pdv-1:null;
   document.getElementById('akpis').innerHTML=`
     <div class="kpi"><div class="l">SKU/PDV ${per}/${CUR}</div><div class="v">${f2(r.v)}</div><div class="s">média mensal</div></div>
     <div class="kpi"><div class="l">SKU/PDV ${per}/${PREV}</div><div class="v">${f2(a.v)}</div><div class="s">ano anterior</div></div>
     <div class="kpi"><div class="l">Variação SKU/PDV</div><div class="v ${cls(d)}">${arrow(d)}${fmtD(d)}</div><div class="s">${a.v?fmtP(r.v/a.v-1):''} vs AA</div></div>
+    <div class="kpi"><div class="l">Cobertura (média/mês)</div><div class="v">${fPc(r.cob)}</div><div class="s"><span class="${cls(dPP(r.cob,a.cob))}">${arrow(dPP(r.cob,a.cob))}${fPP(dPP(r.cob,a.cob))}</span> vs ${fPc(a.cob)} em ${PREV} · carteira ${fInt(cartR)} PDVs</div></div>
     <div class="kpi"><div class="l">PDVs positivados (média/mês)</div><div class="v">${fInt(r.pdv)}</div><div class="s"><span class="${cls(pd)}">${arrow(pd)}${fmtP(pd)}</span> vs ${fInt(a.pdv)} em ${PREV}</div></div>`;
 
   // Linha mensal
@@ -609,42 +632,58 @@ function renderAnal(){
       scales:{x:{grid:{display:false},ticks:{color:cTxt}},y:{grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>f2(v)}}}}});
 
   // Tabela/gráfico genérico por grupo
-  function groupView(dim,tId,chId,boxId,subId,sortKey,sortDir,setSort,prevChart,clickable){
+  // Tabela + 2 gráficos por grupo. baseMode: 'own' = carteira do próprio grupo; 'total' = carteira total
+  function groupView(dim,key,sortKey,sortDir,setSort,charts,clickable,baseMode){
     const S=skuPdv(dim);
     let rows=[];
     for(let g=0;g<S.nG;g++){
-      const R=S.period(g,CUR), A=S.period(g,PREV);
+      const bR=baseMode==='own'?S.carteira(g,CUR):cartR, bA=baseMode==='own'?S.carteira(g,PREV):cartA;
+      const R=S.period(g,CUR,bR), A=S.period(g,PREV,bA);
       if(!R.pdv && !A.pdv) continue;
-      rows.push({g,name:DB.dict[dim][g],r:R.v,a:A.v,d:dSku(R.v,A.v),pr:R.pdv,pa:A.pdv});
+      rows.push({g,name:DB.dict[dim][g],r:R.v,a:A.v,d:dSku(R.v,A.v),pr:R.pdv,pa:A.pdv,cart:bR,cr:R.cob,ca:A.cob,dc:dPP(R.cob,A.cob)});
     }
     rows.sort((x,y)=>{const k=sortKey; if(k==='name') return sortDir*x.name.localeCompare(y.name,'pt-BR'); return sortDir*((x[k]??-Infinity)-(y[k]??-Infinity));});
     const th=(k,t)=>`<th data-k="${k}">${t}${sortKey===k?(sortDir<0?' ↓':' ↑'):''}</th>`;
-    let h='<thead><tr>'+th('name',DIM_LABEL[dim])+th('pr','PDVs/mês')+th('a','SKU/PDV '+PREV)+th('r','SKU/PDV '+CUR)+th('d','Var')+'</tr></thead><tbody>';
-    rows.forEach(x=>{h+=`<tr class="${clickable?'click':''}" data-g="${x.g}"><td>${esc(x.name)}</td><td>${fInt(x.pr)}</td><td>${f2(x.a)}</td><td><b>${f2(x.r)}</b></td><td class="${cls(x.d)}">${x.a==null&&x.r!=null?'novo':fmtD(x.d)}</td></tr>`;});
-    const t=document.getElementById(tId); t.innerHTML=h+'</tbody>';
-    t.querySelectorAll('th').forEach(e=>e.onclick=()=>{const k=e.dataset.k; setSort(k); renderAnal();});
-    if(clickable) t.querySelectorAll('tbody tr').forEach(tr=>tr.onclick=()=>clickable(+tr.dataset.g));
-    // gráfico: top 15 por PDVs, ordenado por SKU/PDV real
-    const top=[...rows].filter(x=>x.pr>0).sort((x,y)=>y.pr-x.pr).slice(0,15).sort((x,y)=>(y.r??0)-(x.r??0));
-    document.getElementById(boxId).style.height=Math.max(220,top.length*34+60)+'px';
-    if(prevChart) prevChart.destroy();
-    return new Chart(document.getElementById(chId),{type:'bar',
-      data:{labels:top.map(x=>x.name.length>24?x.name.slice(0,23)+'…':x.name),datasets:[
-        {label:'Ano anterior '+PREV,data:top.map(x=>x.a),backgroundColor:cAA,borderRadius:4,borderSkipped:'left',maxBarThickness:12},
-        {label:'Real '+CUR,data:top.map(x=>x.r),backgroundColor:cReal,borderRadius:4,borderSkipped:'left',maxBarThickness:12}]},
-      options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-        datasets:{bar:{categoryPercentage:.75,barPercentage:.9}},
-        plugins:{legend:{display:false},tooltip:{callbacks:{title:it=>top[it[0].dataIndex].name,label:c=>`${c.dataset.label}: ${f2(c.parsed.x)}`,footer:it=>{const x=top[it[0].dataIndex];return `PDVs/mês ${CUR}: ${fInt(x.pr)} · Var: ${fmtD(x.d)}`;}}}},
-        scales:{x:{beginAtZero:true,grid:{color:cGrid},border:{display:false},ticks:{color:cTxt}},y:{grid:{display:false},ticks:{color:cTxt}}}}});
+    const tot={name:'TOTAL',cart:cartR,pa:a.pdv,pr:r.pdv,ca:a.cob,cr:r.cob,dc:dPP(r.cob,a.cob),a:a.v,r:r.v,d:d};
+    const line=(x,cl,attr)=>`<tr class="${cl}" ${attr||''}><td>${esc(x.name)}</td>
+      ${baseMode==='own'||cl==='lv0'?`<td>${fInt(x.cart)}</td>`:'<td class="muted">—</td>'}
+      <td>${fInt(x.pa)}</td><td>${fInt(x.pr)}</td>
+      <td>${fPc(x.ca)}</td><td><b>${fPc(x.cr)}</b></td><td class="${cls(x.dc)}">${fPP(x.dc)}</td>
+      <td>${f2(x.a)}</td><td><b>${f2(x.r)}</b></td><td class="${cls(x.d)}">${x.a==null&&x.r!=null?'novo':fmtD(x.d)}</td></tr>`;
+    let h='<thead><tr>'+th('name',DIM_LABEL[dim])+th('cart','Carteira '+CUR)+th('pa','PDVs/mês '+PREV)+th('pr','PDVs/mês '+CUR)
+      +th('ca','Cobertura '+PREV)+th('cr','Cobertura '+CUR)+th('dc','Var cob.')+th('a','SKU/PDV '+PREV)+th('r','SKU/PDV '+CUR)+th('d','Var SKU')+'</tr></thead><tbody>';
+    h+=line(tot,'lv0');
+    rows.forEach(x=>{h+=line(x,clickable?'click':'',`data-g="${x.g}"`);});
+    const t=document.getElementById('t'+key[0].toUpperCase()+key.slice(1)); t.innerHTML=h+'</tbody>';
+    t.querySelectorAll('th').forEach(e=>e.onclick=()=>{setSort(e.dataset.k); renderAnal();});
+    if(clickable) t.querySelectorAll('tbody tr[data-g]').forEach(tr=>tr.onclick=()=>clickable(+tr.dataset.g));
+    // gráficos: 15 maiores em PDVs
+    const top=[...rows].filter(x=>x.pr>0).sort((x,y)=>y.pr-x.pr).slice(0,15);
+    const mk=(canvasId,boxId,field,fieldA,fmt,sortF,prev)=>{
+      const tt=[...top].sort((x,y)=>(y[field]??0)-(x[field]??0));
+      document.getElementById(boxId).style.height=Math.max(220,tt.length*34+60)+'px';
+      if(prev) prev.destroy();
+      return new Chart(document.getElementById(canvasId),{type:'bar',
+        data:{labels:tt.map(x=>x.name.length>22?x.name.slice(0,21)+'…':x.name),datasets:[
+          {label:'Ano anterior '+PREV,data:tt.map(x=>x[fieldA]==null?null:sortF(x[fieldA])),backgroundColor:cAA,borderRadius:4,borderSkipped:'left',maxBarThickness:12},
+          {label:'Real '+CUR,data:tt.map(x=>x[field]==null?null:sortF(x[field])),backgroundColor:cReal,borderRadius:4,borderSkipped:'left',maxBarThickness:12}]},
+        options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+          datasets:{bar:{categoryPercentage:.75,barPercentage:.9}},
+          plugins:{legend:{display:false},tooltip:{callbacks:{title:it=>tt[it[0].dataIndex].name,label:c=>`${c.dataset.label}: ${fmt(c.parsed.x)}`}}},
+          scales:{x:{beginAtZero:true,grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>fmt(v)}},y:{grid:{display:false},ticks:{color:cTxt}}}}});
+    };
+    const T=key[0].toUpperCase()+key.slice(1);
+    charts.a=mk('ch'+T,key+'Box','r','a',v=>f2(v),v=>v,charts.a);
+    charts.b=mk('ch'+T+'Cob',key+'Box2','cr','ca',v=>(v).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%',v=>v*100,charts.b);
   }
-  document.getElementById('segSub').textContent=`SKUs diferentes por PDV positivado, média mensal · ${per} ${CUR} vs ${PREV} · clique num segmento para filtrar`;
-  chSeg=groupView('seg','tSeg','chSeg','segBox','segSub',anal.segSort,anal.segDir,
-    k=>{if(anal.segSort===k)anal.segDir*=-1;else{anal.segSort=k;anal.segDir=k==='name'?1:-1;}},chSeg,
-    g=>{state.f.seg=g;render();});
-  document.getElementById('indSub').textContent=`SKUs diferentes da indústria por PDV que comprou dela, média mensal · ${per} ${CUR} vs ${PREV} · gráfico: 15 indústrias com mais PDVs`;
-  chInd=groupView('forn','tInd','chInd','indBox','indSub',anal.indSort,anal.indDir,
-    k=>{if(anal.indSort===k)anal.indDir*=-1;else{anal.indSort=k;anal.indDir=k==='name'?1:-1;}},chInd,
-    g=>{state.f.forn=g;render();});
+  document.getElementById('segSub').textContent=`Cobertura = PDVs positivados no mês ÷ carteira do segmento (PDVs que compraram ao menos 1x no ano) · médias mensais · ${per} ${CUR} vs ${PREV} · clique num segmento para filtrar`;
+  groupView('seg','seg',anal.segSort,anal.segDir,
+    k=>{if(anal.segSort===k)anal.segDir*=-1;else{anal.segSort=k;anal.segDir=k==='name'?1:-1;}},chSegs,
+    g=>{state.f.seg=g;render();},'own');
+  document.getElementById('indSub').textContent=`Cobertura = PDVs que compraram a indústria no mês ÷ carteira total (${fInt(cartR)} PDVs em ${CUR}) · SKU/PDV = SKUs da indústria por PDV que comprou dela · médias mensais · ${per} ${CUR} vs ${PREV} · gráficos: 15 indústrias com mais PDVs`;
+  groupView('forn','ind',anal.indSort,anal.indDir,
+    k=>{if(anal.indSort===k)anal.indDir*=-1;else{anal.indSort=k;anal.indDir=k==='name'?1:-1;}},chInds,
+    g=>{state.f.forn=g;render();},'total');
 }
 
 /* ---------- Metas ---------- */
