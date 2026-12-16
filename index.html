@@ -14,7 +14,7 @@
   --real:#257de0; --aa:#b7c3d3;
   --up:#008a17; --down:#d63a3b; --accent:#257de0;
   --warn-bg:#fff4e0; --warn-border:#f2a600; --warn-text:#6b4a00;
-  --grid:#eceef1;
+  --grid:#eceef1; --real-strong:#1a5fb0; --aa-strong:#8e9cb0;
   --th-bg:#1f3a5f; --th-text:#ffffff;
 }
 @media (prefers-color-scheme: dark){
@@ -25,7 +25,7 @@
     --real:#338ced; --aa:#4a5566;
     --up:#0aac23; --down:#eb6263; --accent:#338ced;
     --warn-bg:#2e2410; --warn-border:#d28e05; --warn-text:#f3d79a;
-    --grid:#26282c;
+    --grid:#26282c; --real-strong:#6aaaf5; --aa-strong:#6b7890;
     --th-bg:#2b4a73; --th-text:#ffffff;
   }
 }
@@ -768,17 +768,21 @@ function renderAnal(){
   const lr=MESES.map((_,i)=>i+1>LASTM?null:G.at(0,12+i)), la=MESES.map((_,i)=>G.at(0,i));
   if(chSkuMes) chSkuMes.destroy();
   const vpct=MESES.map((_,i)=>(lr[i]!=null&&la[i])?lr[i]/la[i]-1:null);
+  // coluna extra: acumulado do ano (meses selecionados)
+  const labelsAc=[...labels,'Acum. '+per]; lr.push(r.v); la.push(a.v); vpct.push((r.v!=null&&a.v)?r.v/a.v-1:null);
   const cUp2=css('--up'), cDn2=css('--down'), cTx=css('--text');
   chSkuMes=new Chart(document.getElementById('chSkuMes'),{type:'bar',
-    data:{labels,datasets:[
-      {label:'Ano anterior '+PREV,data:la,backgroundColor:cAA,borderRadius:4,borderSkipped:'bottom',maxBarThickness:26},
-      {label:'Real '+CUR,data:lr,backgroundColor:cReal,borderRadius:4,borderSkipped:'bottom',maxBarThickness:26}]},
+    data:{labels:labelsAc,datasets:[
+      {label:'Ano anterior '+PREV,data:la,backgroundColor:la.map((_,i)=>i===12?css('--aa-strong'):cAA),borderRadius:4,borderSkipped:'bottom',maxBarThickness:26},
+      {label:'Real '+CUR,data:lr,backgroundColor:lr.map((_,i)=>i===12?css('--real-strong'):cReal),borderRadius:4,borderSkipped:'bottom',maxBarThickness:26}]},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
       layout:{padding:{top:18,bottom:18}},
       datasets:{bar:{categoryPercentage:.78,barPercentage:.92}},
       plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${f2(c.parsed.y)}`,footer:it=>{const v=vpct[it[0].dataIndex];return v==null?'':`${CUR} vs ${PREV}: ${fmtP(v)}`;}}}},
       scales:{x:{grid:{display:false},ticks:{color:cTxt,font:{weight:'600'}}},y:{beginAtZero:true,grace:'8%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>f2(v)}}}},
-    plugins:[barLabelsPlugin(v=>f2(v),vpct)]});
+    plugins:[barLabelsPlugin(v=>f2(v),vpct),{id:'sepAcum',beforeDatasetsDraw(ch){
+      const xs=ch.scales.x, a=ch.chartArea, x=(xs.getPixelForValue(11)+xs.getPixelForValue(12))/2, c=ch.ctx;
+      c.save(); c.strokeStyle=css('--border'); c.setLineDash([4,4]); c.lineWidth=1.5; c.beginPath(); c.moveTo(x,a.top); c.lineTo(x,a.bottom+34); c.stroke(); c.restore();}}]});
 
   // Tabela/gráfico genérico por grupo
   // Tabela + 2 gráficos por grupo. baseMode: 'own' = carteira do próprio grupo; 'total' = carteira total
