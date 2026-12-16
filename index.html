@@ -225,6 +225,13 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
         <div class="chartbox" style="height:300px"><canvas id="chCobMes"></canvas></div>
       </section>
+      <section class="card">
+        <h2>Peso do Marketplace no faturamento total</h2>
+        <div class="sub" id="pesoSub"></div>
+        <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
+        <div class="chartbox" style="height:300px"><canvas id="chPeso"></canvas></div>
+        <details><summary>Ver em tabela</summary><div id="pesoTable"></div></details>
+      </section>
 
       <section class="card">
         <h2>1. SKU/PDV e cobertura por segmento</h2>
@@ -287,7 +294,7 @@ const COLS = {
   op:['Operação','Operacao'], gv:['Código GV','Codigo GV'], setor:['5. Código Setor','Código Setor'],
   cidade:['Cidade'], seg:['Segmentação Primária','Segmentacao Primaria'],
   forn:['Nome Fornec. Mktplace','Fornecedor'], fam:['Familia','Família'], marca:['Marca'], pdv:['4. Código PDV','Código PDV','Codigo PDV'],
-  ano:['Ano'], mes:['Mês','Mes'], gmv:['Faturamento Market Place (GMV)','Faturamento']
+  ano:['Ano'], mes:['Mês','Mes'], gmv:['Faturamento Market Place (GMV)','Faturamento'], ft:['3. Faturamento Total (Corrigido)','Faturamento Total (Corrigido)','Faturamento Total']
 };
 
 /* ---------- Armazenamento colunar ---------- */
@@ -328,6 +335,19 @@ function addAmb(b,r){
   const k=(r.ano*100+r.mes)+'|'+c.pdv; if(AMB.keys.has(k)) return false; AMB.keys.add(k);
   AMB_DIMS.forEach(d=>AMB[d].push(c[d])); AMB.ano.push(r.ano); AMB.mes.push(r.mes); AMB.n++; return true;
 }
+/* Faturamento total (Ambev + Marketplace) por mês e dimensões do PDV */
+const FT_DIMS=['op','gv','setor','cidade','seg'];
+function newFT(){const f={n:0,ano:[],mes:[],v:[]};FT_DIMS.forEach(d=>f[d]=[]);return f;}
+let FT=newFT();
+let MKTP_YM=new Set();   // meses de Marketplace já carregados (evita somar em dobro)
+function ftReplace(tmp){ // tmp: Map key -> {codes, ano, mes, v}; substitui meses existentes
+  const yms=new Set([...tmp.values()].map(x=>x.ano*100+x.mes));
+  const keep=newFT();
+  for(let j=0;j<FT.n;j++){ if(yms.has(FT.ano[j]*100+FT.mes[j])) continue; FT_DIMS.forEach(d=>keep[d].push(FT[d][j])); keep.ano.push(FT.ano[j]); keep.mes.push(FT.mes[j]); keep.v.push(FT.v[j]); keep.n++; }
+  tmp.forEach(x=>{FT_DIMS.forEach(d=>keep[d].push(x.c[d])); keep.ano.push(x.ano); keep.mes.push(x.mes); keep.v.push(x.v); keep.n++;});
+  FT=keep;
+}
+function ftMonths(){const s=new Set();for(let j=0;j<FT.n;j++) s.add(FT.ano[j]*100+FT.mes[j]);return [...s].sort();}
 function ambMonths(){const s=new Set();for(let i=0;i<AMB.n;i++) s.add(AMB.ano[i]*100+AMB.mes[i]);return [...s].sort();}
 
 /* Formato embutido compacto: tabelas de PDV-perfil e SKU + colunas binárias (gzip+base64) */
@@ -353,6 +373,8 @@ async function fromEmbedded(E){
     ano[i]=Math.floor(ym[i]/100); mes[i]=ym[i]%100;
   }
   BUILDER=b;
+  if(E.ft){ const F=E.ft; for(let j=0;j<F.ano.length;j++){ FT_DIMS.forEach(d=>FT[d].push(F[d][j])); FT.ano.push(F.ano[j]); FT.mes.push(F.mes[j]); FT.v.push(F.v[j]); FT.n++; } }
+  for(let i=0;i<n;i++) MKTP_YM.add(Math.floor(ym[i]));
   if(E.amb){ const A=E.amb; for(let i=0;i<A.ano.length;i++){ const k=(A.ano[i]*100+A.mes[i])+'|'+A.pdv[i]; if(AMB.keys.has(k)) continue; AMB.keys.add(k); AMB_DIMS.forEach(d=>AMB[d].push(A[d][i])); AMB.ano.push(A.ano[i]); AMB.mes.push(A.mes[i]); AMB.n++; } }
   return {dict:b.dict,cols,n,ano,mes,gmv};
 }
@@ -375,7 +397,8 @@ async function readFile(file,onlyAmb){
   for(const k in COLS){ix[k]=findCol(header,COLS[k]);}
   const missing=['ano','mes','gmv','op'].filter(k=>ix[k]<0);
   if(missing.length) throw new Error('Colunas ausentes: '+missing.map(m=>COLS[m][0]).join(', '));
-  const meta={name:file.name,rows:0,sum:0,total:null,truncated:false,filtros:null,onlyAmb:!!onlyAmb};
+  const meta={name:file.name,rows:0,sum:0,total:null,truncated:false,filtros:null,onlyAmb:!!onlyAmb,skip:0};
+  const before=new Set(MKTP_YM), mine=new Set(), ftTmp=new Map();
   for(let i=h+1;i<rows.length;i++){
     const r=rows[i]; if(!r) continue;
     const first=String(r[0]??'');
@@ -389,22 +412,31 @@ async function readFile(file,onlyAmb){
     DIMS.forEach(d=>{o[d]=ix[d]>=0?r[ix[d]]:null;});
     o.pdv = String(o.op??'')+' | '+String(o.pdv??'');
     const fornVazio = ix.forn>=0 && (o.forn===null||String(o.forn).trim()==='');
+    if(ix.ft>=0){ const fv=+r[ix.ft]; if(isFinite(fv)&&r[ix.ft]!==null){
+      const c={}; FT_DIMS.forEach(d=>c[d]=code(BUILDER,d,o[d]));
+      const k=FT_DIMS.map(d=>c[d]).join('|')+'|'+ano+'|'+mes;
+      const x=ftTmp.get(k); if(x) x.v+=fv; else ftTmp.set(k,{c,ano,mes,v:fv}); } }
     if(fornVazio){ if(addAmb(BUILDER,o)) meta.amb=(meta.amb||0)+1; continue; }
     if(onlyAmb||isNaN(gmv)) continue;
+    const ym=ano*100+mes;
+    if(before.has(ym)){ meta.skip++; meta.sum+=gmv; continue; }   // mês de Marketplace já carregado
+    mine.add(ym);
     addRow(BUILDER,o); meta.rows++; meta.sum+=gmv;
   }
+  mine.forEach(y=>MKTP_YM.add(y));
+  if(ftTmp.size) ftReplace(ftTmp);
   return meta;
 }
 
 document.getElementById('btnUpload').onclick=()=>document.getElementById('file').click();
-document.getElementById('btnClear').onclick=()=>{ if(!confirm('Tem certeza que quer limpar todos os dados carregados? (Para recuperar, recarregue a página ou carregue os arquivos de novo.)')) return; BUILDER=newBuilder();AMB=newAmb();FILES=[];DB=null;render();};
+document.getElementById('btnClear').onclick=()=>{ if(!confirm('Tem certeza que quer limpar todos os dados carregados? (Para recuperar, recarregue a página ou carregue os arquivos de novo.)')) return; BUILDER=newBuilder();AMB=newAmb();FT=newFT();MKTP_YM=new Set();FILES=[];DB=null;render();};
 document.getElementById('btnAmb').onclick=()=>{ if(!DB){alert('Carregue primeiro o relatório de faturamento.');return;} document.getElementById('fileAmb').click(); };
 document.getElementById('fileAmb').onchange=async e=>{
   for(const f of e.target.files){ try{ const m=await readFile(f,true); m.name+=' (base Ambev)'; FILES.push(m);}catch(err){FILES.push({name:f.name,error:err.message});} }
   e.target.value=''; render();
 };
 document.getElementById('file').onchange=async e=>{
-  if(FROM_EMB){FILES=[];FROM_EMB=false;BUILDER=newBuilder();AMB=newAmb();}
+  if(FROM_EMB){FILES=[];FROM_EMB=false;BUILDER=newBuilder();AMB=newAmb();FT=newFT();MKTP_YM=new Set();}
   const info=document.getElementById('fileInfo');
   for(const f of e.target.files){
     info.textContent='Lendo '+f.name+'…';
@@ -555,7 +587,7 @@ function renderWarnings(){
   const w=document.getElementById('warnings'); let h='';
   FILES.forEach(f=>{
     if(f.error){h+=`<div class="banner"><b>${esc(f.name)}:</b> ${esc(f.error)}</div>`;return;}
-    if(!f.onlyAmb&&(f.truncated||(f.total&&f.sum<f.total*0.995))){
+    if(!f.onlyAmb&&(f.truncated||(f.total&&f.sum<f.total*0.995))){ /* corte */
       const share=f.total?` O arquivo trouxe <b>${fmtR(f.sum)}</b> de um total de <b>${fmtR(f.total)}</b> (${(f.sum/f.total*100).toLocaleString('pt-BR',{maximumFractionDigits:0})}%).`:'';
       h+=`<div class="banner"><b>Export incompleto (${esc(f.name)}).</b> O sistema avisou que o volume passou do limite e cortou linhas.${share} Os números abaixo ficam subestimados — principalmente das operações que aparecem por último no arquivo. Exporte em partes menores (ex.: uma operação ou um ano por arquivo) e carregue todos juntos.</div>`;
     }
@@ -759,7 +791,7 @@ const dPP=(r,a)=>(r==null||a==null)?null:(Math.round((r-a)*1000)/10||0);
 const fPP=v=>v==null?'—':(v>0?'+':'')+v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' p.p.';
 const dSku=(r,a)=>(r==null||a==null)?null:(Math.round((r-a)*100)/100||0);
 const fmtD=v=>v==null?'—':(v>0?'+':'')+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-let chSkuMes=null, chCobMes=null, COBMODE='amb'; const chSegs={}, chInds={};
+let chSkuMes=null, chCobMes=null, chPeso=null, COBMODE='amb'; const chSegs={}, chInds={};
 const anal={segSort:'pr', segDir:-1, indSort:'pr', indDir:-1};
 
 function renderAnal(){
@@ -831,6 +863,41 @@ function renderAnal(){
       c.save(); c.strokeStyle=css('--border'); c.setLineDash([4,4]); c.lineWidth=1.5; c.beginPath(); c.moveTo(x,a.top); c.lineTo(x,a.bottom+34); c.stroke(); c.restore();}}]});
 
   // Tabela/gráfico genérico por grupo
+  // Peso do Marketplace no faturamento total
+  {
+    const mk=new Float64Array(24), ft=new Float64Array(24);
+    for(let i=0;i<DB.n;i++){ const a=DB.ano[i]; if(a!==CUR&&a!==PREV) continue; if(!passes(i)) continue; mk[(a===CUR?12:0)+DB.mes[i]-1]+=DB.gmv[i]; }
+    for(let j=0;j<FT.n;j++){ const a=FT.ano[j]; if(a!==CUR&&a!==PREV) continue;
+      let ok=true; for(const d of FT_DIMS){const v=state.f[d]; if(v&&!v.has(FT[d][j])){ok=false;break;}} if(!ok) continue;
+      ft[(a===CUR?12:0)+FT.mes[j]-1]+=FT.v[j]; }
+    const sh=ym=>ft[ym]>0?mk[ym]/ft[ym]:null;
+    const pr=MESES.map((_,i)=>i+1>LASTM?null:sh(12+i)), pa=MESES.map((_,i)=>sh(i));
+    const acc=off=>{let m=0,f=0; for(const mm of state.months){ if(off===12&&mm>LASTM) continue; const y=off+mm-1; if(ft[y]>0){m+=mk[y];f+=ft[y];} } return f>0?m/f:null;};
+    pr.push(acc(12)); pa.push(acc(0));
+    const pp=pr.map((v,i)=>(v!=null&&pa[i])?v/pa[i]-1:null);
+    const fm=ftMonths().filter(x=>Math.floor(x/100)===CUR||Math.floor(x/100)===PREV);
+    const fy=y=>fm.filter(x=>Math.floor(x/100)===y).length;
+    const fSel=state.f.forn&&state.f.forn.size?' · com filtro de indústria: Marketplace só das indústrias marcadas ÷ faturamento total':'';
+    document.getElementById('pesoSub').textContent=`Faturamento Marketplace (GMV) ÷ faturamento total (Ambev + Marketplace) · faturamento total carregado: ${fy(CUR)} meses de ${CUR}, ${fy(PREV)} de ${PREV} · % embaixo = variação do ano atual sobre o anterior`+fSel;
+    const fp1=v=>(v).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
+    if(chPeso) chPeso.destroy();
+    chPeso=new Chart(document.getElementById('chPeso'),{type:'bar',
+      data:{labels:labelsAc,datasets:[
+        {label:'Ano anterior '+PREV,data:pa.map(v=>v==null?null:v*100),backgroundColor:pa.map((_,i)=>i===12?css('--aa-strong'):cAA),borderRadius:4,borderSkipped:'bottom',maxBarThickness:26},
+        {label:'Real '+CUR,data:pr.map(v=>v==null?null:v*100),backgroundColor:pr.map((_,i)=>i===12?css('--real-strong'):cReal),borderRadius:4,borderSkipped:'bottom',maxBarThickness:26}]},
+      options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+        layout:{padding:{top:18,bottom:18}},
+        datasets:{bar:{categoryPercentage:.78,barPercentage:.92}},
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const i=c.dataIndex, cur=c.datasetIndex===1, y=(cur?12:0)+i; const base=`${c.dataset.label}: ${c.parsed.y==null?'—':fp1(c.parsed.y)+'%'}`; return i<12&&ft[y]>0?[base,`  Marketplace ${fmtR(mk[y])} de ${fmtR(ft[y])}`]:base;},footer:it=>{const v=pp[it[0].dataIndex];return v==null?'':`${CUR} vs ${PREV}: ${fmtP(v)}`;}}}},
+        scales:{x:{grid:{display:false},ticks:{color:cTxt,font:{weight:'600'},maxRotation:0,autoSkip:false}},y:{beginAtZero:true,grace:'12%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>v+'%'}}}},
+      plugins:[barLabelsPlugin(v=>fp1(v)+'%',pp),{id:'sepAcum2',beforeDatasetsDraw(ch){
+        const xs=ch.scales.x, a=ch.chartArea, x=(xs.getPixelForValue(11)+xs.getPixelForValue(12))/2, c=ch.ctx;
+        c.save(); c.strokeStyle=css('--border'); c.setLineDash([4,4]); c.lineWidth=1.5; c.beginPath(); c.moveTo(x,a.top); c.lineTo(x,a.bottom+34); c.stroke(); c.restore();}}]});
+    let t='<table><thead><tr><th>Mês</th><th>Fat. total '+PREV+'</th><th>Marketplace '+PREV+'</th><th>Peso '+PREV+'</th><th>Fat. total '+CUR+'</th><th>Marketplace '+CUR+'</th><th>Peso '+CUR+'</th></tr></thead><tbody>';
+    for(let i=0;i<12;i++){ const a=i, r=12+i; t+=`<tr><td>${MESES[i]}</td><td>${ft[a]?fmtFull(ft[a]):'—'}</td><td>${fmtFull(mk[a])}</td><td>${pa[i]!=null?fPc(pa[i]):'—'}</td><td>${ft[r]?fmtFull(ft[r]):'—'}</td><td>${i+1>LASTM?'—':fmtFull(mk[r])}</td><td>${pr[i]!=null?fPc(pr[i]):'—'}</td></tr>`; }
+    document.getElementById('pesoTable').innerHTML=t+'</tbody></table>';
+  }
+
   // Tabela + 2 gráficos por grupo. baseMode: 'own' = carteira do próprio grupo; 'total' = carteira total
   function groupView(dim,key,sortKey,sortDir,setSort,charts,clickable,baseMode){
     const S=skuPdv(dim);
