@@ -110,6 +110,8 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <div class="upload">
       <button class="btn" id="btnUpload">Carregar relatório (.xlsx)</button>
       <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple hidden>
+      <button class="btn ghost" id="btnAmb">Carregar base Ambev (.xlsx)</button>
+      <input type="file" id="fileAmb" accept=".xlsx,.xls" multiple hidden>
       <button class="btn ghost" id="btnClear" hidden>Limpar dados</button>
       <span class="muted small" id="fileInfo">Nenhum arquivo carregado. Você pode selecionar vários arquivos de uma vez (ex.: um por operação) — eles são somados.</span>
     </div>
@@ -189,6 +191,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     </div>
 
     <div id="tabAnal" hidden>
+      <div id="ambInfo"></div>
       <div class="kpis" id="akpis"></div>
       <section class="card">
         <h2>SKU/PDV por mês</h2>
@@ -290,6 +293,16 @@ function finalize(b){
 }
 let BUILDER = newBuilder();
 let FROM_EMB = false;
+/* Base de compradores Ambev (linhas sem fornecedor Marketplace) */
+const AMB_DIMS=['op','gv','setor','cidade','seg','pdv'];
+function newAmb(){const a={n:0,ano:[],mes:[],keys:new Set()};AMB_DIMS.forEach(d=>a[d]=[]);return a;}
+let AMB=newAmb();
+function addAmb(b,r){
+  const c={}; AMB_DIMS.forEach(d=>c[d]=code(b,d,r[d]));
+  const k=(r.ano*100+r.mes)+'|'+c.pdv; if(AMB.keys.has(k)) return false; AMB.keys.add(k);
+  AMB_DIMS.forEach(d=>AMB[d].push(c[d])); AMB.ano.push(r.ano); AMB.mes.push(r.mes); AMB.n++; return true;
+}
+function ambMonths(){const s=new Set();for(let i=0;i<AMB.n;i++) s.add(AMB.ano[i]*100+AMB.mes[i]);return [...s].sort();}
 
 /* Formato embutido compacto: tabelas de PDV-perfil e SKU + colunas binárias (gzip+base64) */
 async function unb64gz(b64){
@@ -313,6 +326,8 @@ async function fromEmbedded(E){
     cols.marca[i]=marca[i];cols.forn[i]=m[0];cols.fam[i]=m[1];cols.pdv[i]=pdv[i];
     ano[i]=Math.floor(ym[i]/100); mes[i]=ym[i]%100;
   }
+  BUILDER=b;
+  if(E.amb){ const A=E.amb; for(let i=0;i<A.ano.length;i++){ const k=(A.ano[i]*100+A.mes[i])+'|'+A.pdv[i]; if(AMB.keys.has(k)) continue; AMB.keys.add(k); AMB_DIMS.forEach(d=>AMB[d].push(A[d][i])); AMB.ano.push(A.ano[i]); AMB.mes.push(A.mes[i]); AMB.n++; } }
   return {dict:b.dict,cols,n,ano,mes,gmv};
 }
 
@@ -323,7 +338,7 @@ function findCol(header,keys){
   for(const k of keys){const i=H.indexOf(norm(k)); if(i>=0) return i;}
   return -1;
 }
-async function readFile(file){
+async function readFile(file,onlyAmb){
   const buf=await file.arrayBuffer();
   const wb=XLSX.read(buf,{type:'array'});
   const ws=wb.Sheets[wb.SheetNames[0]];
@@ -334,27 +349,36 @@ async function readFile(file){
   for(const k in COLS){ix[k]=findCol(header,COLS[k]);}
   const missing=['ano','mes','gmv','op'].filter(k=>ix[k]<0);
   if(missing.length) throw new Error('Colunas ausentes: '+missing.map(m=>COLS[m][0]).join(', '));
-  const meta={name:file.name,rows:0,sum:0,total:null,truncated:false,filtros:null};
+  const meta={name:file.name,rows:0,sum:0,total:null,truncated:false,filtros:null,onlyAmb:!!onlyAmb};
   for(let i=h+1;i<rows.length;i++){
     const r=rows[i]; if(!r) continue;
     const first=String(r[0]??'');
     if(first.startsWith('Exported data exceeded')){meta.truncated=true;continue;}
     if(first.startsWith('Filtros aplicados')){meta.filtros=first;continue;}
     if(first==='Total'){meta.total=+r[ix.gmv];continue;}
-    const ano=+r[ix.ano], mes=+r[ix.mes], gmv=+r[ix.gmv];
-    if(!ano||!mes||isNaN(gmv)) continue;
+    const ano=+r[ix.ano], mes=+r[ix.mes];
+    const gv0=r[ix.gmv], gmv=(gv0===null||gv0===''||gv0===undefined)?NaN:+gv0;
+    if(!ano||!mes) continue;
     const o={ano,mes,gmv};
     DIMS.forEach(d=>{o[d]=ix[d]>=0?r[ix[d]]:null;});
     o.pdv = String(o.op??'')+' | '+String(o.pdv??'');
+    const fornVazio = ix.forn>=0 && (o.forn===null||String(o.forn).trim()==='');
+    if(fornVazio){ if(addAmb(BUILDER,o)) meta.amb=(meta.amb||0)+1; continue; }
+    if(onlyAmb||isNaN(gmv)) continue;
     addRow(BUILDER,o); meta.rows++; meta.sum+=gmv;
   }
   return meta;
 }
 
 document.getElementById('btnUpload').onclick=()=>document.getElementById('file').click();
-document.getElementById('btnClear').onclick=()=>{BUILDER=newBuilder();FILES=[];DB=null;render();};
+document.getElementById('btnClear').onclick=()=>{BUILDER=newBuilder();AMB=newAmb();FILES=[];DB=null;render();};
+document.getElementById('btnAmb').onclick=()=>{ if(!DB){alert('Carregue primeiro o relatório de faturamento.');return;} document.getElementById('fileAmb').click(); };
+document.getElementById('fileAmb').onchange=async e=>{
+  for(const f of e.target.files){ try{ const m=await readFile(f,true); m.name+=' (base Ambev)'; FILES.push(m);}catch(err){FILES.push({name:f.name,error:err.message});} }
+  e.target.value=''; render();
+};
 document.getElementById('file').onchange=async e=>{
-  if(FROM_EMB){FILES=[];FROM_EMB=false;}
+  if(FROM_EMB){FILES=[];FROM_EMB=false;BUILDER=newBuilder();AMB=newAmb();}
   const info=document.getElementById('fileInfo');
   for(const f of e.target.files){
     info.textContent='Lendo '+f.name+'…';
@@ -436,7 +460,7 @@ function renderWarnings(){
   const w=document.getElementById('warnings'); let h='';
   FILES.forEach(f=>{
     if(f.error){h+=`<div class="banner"><b>${esc(f.name)}:</b> ${esc(f.error)}</div>`;return;}
-    if(f.truncated||(f.total&&f.sum<f.total*0.995)){
+    if(!f.onlyAmb&&(f.truncated||(f.total&&f.sum<f.total*0.995))){
       const share=f.total?` O arquivo trouxe <b>${fmtR(f.sum)}</b> de um total de <b>${fmtR(f.total)}</b> (${(f.sum/f.total*100).toLocaleString('pt-BR',{maximumFractionDigits:0})}%).`:'';
       h+=`<div class="banner"><b>Export incompleto (${esc(f.name)}).</b> O sistema avisou que o volume passou do limite e cortou linhas.${share} Os números abaixo ficam subestimados — principalmente das operações que aparecem por último no arquivo. Exporte em partes menores (ex.: uma operação ou um ano por arquivo) e carregue todos juntos.</div>`;
     }
@@ -559,6 +583,23 @@ function renderReal(){
 }
 /* ---------- Análises: SKU/PDV ---------- */
 // Conta SKUs distintos por (grupo, mês, PDV). grupo = null (geral), 'seg' ou 'forn'.
+function passesAmb(j){
+  for(const d of AMB_DIMS){ if(d==='pdv') continue; const v=state.f[d]; if(v!=null && AMB[d][j]!==v) return false; }
+  return true;
+}
+// Base Ambev por (ym, grupo): baseDim = 'seg' ou null (total)
+function ambBase(baseDim,nP){
+  const nG=baseDim?DB.dict[baseDim].length:1;
+  const base=new Float64Array(24*nG), set=new Set();
+  for(let j=0;j<AMB.n;j++){
+    const a=AMB.ano[j]; if(a!==CUR&&a!==PREV) continue;
+    if(!passesAmb(j)) continue;
+    const ym=(a===CUR?12:0)+AMB.mes[j]-1, g=baseDim?AMB[baseDim][j]:0;
+    base[ym*nG+g]++; set.add(ym*nP+AMB.pdv[j]);
+  }
+  return {base,set,nG};
+}
+const useAmb=()=>AMB.n>0;
 function skuPdv(groupDim){
   const nP=DB.dict.pdv.length, nM=DB.dict.marca.length, nG=groupDim?DB.dict[groupDim].length:1;
   const seen=new Set();           // (ym,g,pdv,marca)
@@ -576,19 +617,28 @@ function skuPdv(groupDim){
     if(seen.has(k2)) continue; seen.add(k2);
     cnt.set(k,(cnt.get(k)||0)+1);
   }
-  // por grupo e mês: soma de SKUs e nº de PDVs
-  const sku=new Float64Array(24*nG), pdvs=new Float64Array(24*nG);
-  cnt.forEach((c,k)=>{const gm=Math.floor(k/nP); sku[gm]+=c; pdvs[gm]+=1;});
+  // Base Ambev: segmento usa base do próprio segmento; demais, base total
+  const AB = useAmb()? ambBase(groupDim==='seg'?'seg':null,nP) : null;
+  const sku=new Float64Array(24*nG), pdvs=new Float64Array(24*nG), num=new Float64Array(24*nG);
+  cnt.forEach((c,k)=>{const gm=Math.floor(k/nP); sku[gm]+=c; pdvs[gm]+=1;
+    if(AB){const ym=Math.floor(gm/nG), p=k%nP; if(AB.set.has(ym*nP+p)) num[gm]+=1;}});
   const cart=new Float64Array(2*nG); cartSet.forEach(k=>{cart[Math.floor(k/nP)]+=1;});
-  // gm = ym*nG+g
+  const bIdx=(ym,g)=>AB.nG===1?ym:ym*AB.nG+g;
   return {nG,sku,pdvs,cart,
     carteira(g,year){return cart[(year===CUR?1:0)*nG+g];},
     at(g,ym){const j=ym*nG+g;return pdvs[j]?sku[j]/pdvs[j]:null;},
-    period(g,year,base){ // média dos meses do período com venda; base = carteira p/ cobertura
-      let s=0,n=0,pp=0,nm=0; const off=year===CUR?12:0;
-      for(let m=state.mIni;m<=state.mFim;m++){ if(year===CUR&&m>LASTM) continue; nm++; const j=(off+m-1)*nG+g; pp+=pdvs[j]; if(pdvs[j]){s+=sku[j]/pdvs[j];n++;}}
+    period(g,year){
+      let s=0,n=0,pp=0,nm=0,cs=0,cn=0,bs=0; const off=year===CUR?12:0;
+      for(let m=state.mIni;m<=state.mFim;m++){
+        if(year===CUR&&m>LASTM) continue; nm++; const ym=off+m-1, j=ym*nG+g; pp+=pdvs[j];
+        if(pdvs[j]){s+=sku[j]/pdvs[j];n++;}
+        if(AB){const b=AB.base[bIdx(ym,g)]; if(b>0){cs+=num[j]/b;bs+=b;cn++;}}
+      }
       const pdv=nm?pp/nm:0;
-      return {v:n?s/n:null, pdv, cob:base?pdv/base:null};
+      let cob=null, base=null;
+      if(AB){ if(cn){cob=cs/cn; base=bs/cn;} }
+      else { base=this._cartBase?this._cartBase(g,year):cart[(year===CUR?1:0)*nG+g]; cob=base?pdv/base:null; }
+      return {v:n?s/n:null, pdv, cob, base};
     }};
 }
 const f2=v=>v==null?'—':v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -609,14 +659,19 @@ function renderAnal(){
 
   // Geral
   const G=skuPdv(null);
-  const cartR=G.carteira(0,CUR), cartA=G.carteira(0,PREV);
-  const r=G.period(0,CUR,cartR), a=G.period(0,PREV,cartA), d=dSku(r.v,a.v);
+  const r=G.period(0,CUR), a=G.period(0,PREV), d=dSku(r.v,a.v);
+  const cartR=r.base, cartA=a.base;
+  const AMBM=useAmb();
+  const am=ambMonths().filter(x=>Math.floor(x/100)===CUR||Math.floor(x/100)===PREV).map(x=>MESES[x%100-1]+'/'+Math.floor(x/100));
+  document.getElementById('ambInfo').innerHTML = AMBM
+    ? `<div class="banner" style="margin:0 0 16px"><b>Cobertura sobre a base de compradores Ambev</b> (PDVs que compraram Marketplace ÷ PDVs que compraram Ambev no mês). Base Ambev carregada para: <b>${am.join(', ')||'nenhum mês de '+PREV+'/'+CUR}</b>. Meses sem base ficam fora da média de cobertura — envie a base dos demais meses para comparar com o ano anterior.</div>`
+    : `<div class="banner" style="margin:0 0 16px"><b>Sem base Ambev carregada.</b> A cobertura abaixo usa como base os PDVs que compraram Marketplace ao menos uma vez no ano. Carregue a base Ambev (relatório com as linhas sem fornecedor) para calcular sobre os compradores Ambev.</div>`;
   const pd=a.pdv?r.pdv/a.pdv-1:null;
   document.getElementById('akpis').innerHTML=`
     <div class="kpi"><div class="l">SKU/PDV ${per}/${CUR}</div><div class="v">${f2(r.v)}</div><div class="s">média mensal</div></div>
     <div class="kpi"><div class="l">SKU/PDV ${per}/${PREV}</div><div class="v">${f2(a.v)}</div><div class="s">ano anterior</div></div>
     <div class="kpi"><div class="l">Variação SKU/PDV</div><div class="v ${cls(d)}">${arrow(d)}${fmtD(d)}</div><div class="s">${a.v?fmtP(r.v/a.v-1):''} vs AA</div></div>
-    <div class="kpi"><div class="l">Cobertura (média/mês)</div><div class="v">${fPc(r.cob)}</div><div class="s"><span class="${cls(dPP(r.cob,a.cob))}">${arrow(dPP(r.cob,a.cob))}${fPP(dPP(r.cob,a.cob))}</span> vs ${fPc(a.cob)} em ${PREV} · carteira ${fInt(cartR)} PDVs</div></div>
+    <div class="kpi"><div class="l">Cobertura ${AMBM?'s/ base Ambev':''} (média/mês)</div><div class="v">${fPc(r.cob)}</div><div class="s">${a.cob!=null?`<span class="${cls(dPP(r.cob,a.cob))}">${arrow(dPP(r.cob,a.cob))}${fPP(dPP(r.cob,a.cob))}</span> vs ${fPc(a.cob)} em ${PREV} · `:''}${AMBM?'base Ambev '+(cartR!=null?fInt(cartR):'—')+' PDVs/mês':'carteira '+fInt(cartR||0)+' PDVs'}</div></div>
     <div class="kpi"><div class="l">PDVs positivados (média/mês)</div><div class="v">${fInt(r.pdv)}</div><div class="s"><span class="${cls(pd)}">${arrow(pd)}${fmtP(pd)}</span> vs ${fInt(a.pdv)} em ${PREV}</div></div>`;
 
   // Linha mensal
@@ -637,8 +692,8 @@ function renderAnal(){
     const S=skuPdv(dim);
     let rows=[];
     for(let g=0;g<S.nG;g++){
-      const bR=baseMode==='own'?S.carteira(g,CUR):cartR, bA=baseMode==='own'?S.carteira(g,PREV):cartA;
-      const R=S.period(g,CUR,bR), A=S.period(g,PREV,bA);
+      if(baseMode!=='own'&&!useAmb()){S._cartBase=(gg,yy)=>yy===CUR?cartR:cartA;}
+      const R=S.period(g,CUR), A=S.period(g,PREV), bR=R.base;
       if(!R.pdv && !A.pdv) continue;
       rows.push({g,name:DB.dict[dim][g],r:R.v,a:A.v,d:dSku(R.v,A.v),pr:R.pdv,pa:A.pdv,cart:bR,cr:R.cob,ca:A.cob,dc:dPP(R.cob,A.cob)});
     }
@@ -646,11 +701,11 @@ function renderAnal(){
     const th=(k,t)=>`<th data-k="${k}">${t}${sortKey===k?(sortDir<0?' ↓':' ↑'):''}</th>`;
     const tot={name:'TOTAL',cart:cartR,pa:a.pdv,pr:r.pdv,ca:a.cob,cr:r.cob,dc:dPP(r.cob,a.cob),a:a.v,r:r.v,d:d};
     const line=(x,cl,attr)=>`<tr class="${cl}" ${attr||''}><td>${esc(x.name)}</td>
-      ${baseMode==='own'||cl==='lv0'?`<td>${fInt(x.cart)}</td>`:'<td class="muted">—</td>'}
+      ${baseMode==='own'||cl==='lv0'?`<td>${x.cart!=null?fInt(x.cart):'—'}</td>`:'<td class="muted">—</td>'}
       <td>${fInt(x.pa)}</td><td>${fInt(x.pr)}</td>
       <td>${fPc(x.ca)}</td><td><b>${fPc(x.cr)}</b></td><td class="${cls(x.dc)}">${fPP(x.dc)}</td>
       <td>${f2(x.a)}</td><td><b>${f2(x.r)}</b></td><td class="${cls(x.d)}">${x.a==null&&x.r!=null?'novo':fmtD(x.d)}</td></tr>`;
-    let h='<thead><tr>'+th('name',DIM_LABEL[dim])+th('cart','Carteira '+CUR)+th('pa','PDVs/mês '+PREV)+th('pr','PDVs/mês '+CUR)
+    let h='<thead><tr>'+th('name',DIM_LABEL[dim])+th('cart',(useAmb()?'Base Ambev/mês ':'Carteira ')+CUR)+th('pa','PDVs/mês '+PREV)+th('pr','PDVs/mês '+CUR)
       +th('ca','Cobertura '+PREV)+th('cr','Cobertura '+CUR)+th('dc','Var cob.')+th('a','SKU/PDV '+PREV)+th('r','SKU/PDV '+CUR)+th('d','Var SKU')+'</tr></thead><tbody>';
     h+=line(tot,'lv0');
     rows.forEach(x=>{h+=line(x,clickable?'click':'',`data-g="${x.g}"`);});
@@ -676,11 +731,11 @@ function renderAnal(){
     charts.a=mk('ch'+T,key+'Box','r','a',v=>f2(v),v=>v,charts.a);
     charts.b=mk('ch'+T+'Cob',key+'Box2','cr','ca',v=>(v).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%',v=>v*100,charts.b);
   }
-  document.getElementById('segSub').textContent=`Cobertura = PDVs positivados no mês ÷ carteira do segmento (PDVs que compraram ao menos 1x no ano) · médias mensais · ${per} ${CUR} vs ${PREV} · clique num segmento para filtrar`;
+  document.getElementById('segSub').textContent=(useAmb()?`Cobertura = PDVs que compraram Marketplace ÷ PDVs do segmento que compraram Ambev no mês`:`Cobertura = PDVs positivados no mês ÷ carteira do segmento (PDVs que compraram ao menos 1x no ano)`)+` · médias mensais · ${per} ${CUR} vs ${PREV} · clique num segmento para filtrar`;
   groupView('seg','seg',anal.segSort,anal.segDir,
     k=>{if(anal.segSort===k)anal.segDir*=-1;else{anal.segSort=k;anal.segDir=k==='name'?1:-1;}},chSegs,
     g=>{state.f.seg=g;render();},'own');
-  document.getElementById('indSub').textContent=`Cobertura = PDVs que compraram a indústria no mês ÷ carteira total (${fInt(cartR)} PDVs em ${CUR}) · SKU/PDV = SKUs da indústria por PDV que comprou dela · médias mensais · ${per} ${CUR} vs ${PREV} · gráficos: 15 indústrias com mais PDVs`;
+  document.getElementById('indSub').textContent=(useAmb()?`Cobertura = PDVs que compraram a indústria ÷ PDVs que compraram Ambev no mês`:`Cobertura = PDVs que compraram a indústria no mês ÷ carteira total (${fInt(cartR||0)} PDVs em ${CUR})`)+` · SKU/PDV = SKUs da indústria por PDV que comprou dela · médias mensais · ${per} ${CUR} vs ${PREV} · gráficos: 15 indústrias com mais PDVs`;
   groupView('forn','ind',anal.indSort,anal.indDir,
     k=>{if(anal.indSort===k)anal.indDir*=-1;else{anal.indSort=k;anal.indDir=k==='name'?1:-1;}},chInds,
     g=>{state.f.forn=g;render();},'total');
