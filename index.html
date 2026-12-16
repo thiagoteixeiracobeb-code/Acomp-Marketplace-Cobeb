@@ -84,6 +84,10 @@ tr.lv3 td:first-child{padding-left:56px;color:var(--text-2)}
 tr.tog td:first-child{cursor:pointer}
 .caret{display:inline-block;width:14px;color:var(--text-2)}
 .bar{display:inline-block;height:8px;border-radius:4px;background:var(--real);vertical-align:middle;margin-right:6px}
+.months{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mchip{font:inherit;font-size:13px;min-width:48px;padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text-2);cursor:pointer}
+.mchip.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.mquick{font:inherit;font-size:12px;border:0;background:none;color:var(--accent);cursor:pointer;padding:6px 6px;text-decoration:underline}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:3px 10px;font-size:12px}
 .chip button{border:0;background:none;color:var(--text-2);cursor:pointer;font-size:14px;line-height:1;padding:0}
 .empty{text-align:center;padding:60px 20px;color:var(--text-2)}
@@ -267,7 +271,7 @@ const COLS = {
 /* ---------- Armazenamento colunar ---------- */
 let DB = null;          // {dict:{dim:[nomes]}, cols:{dim:Int32Array...}, ano, mes, gmv, n}
 let FILES = [];          // metadados de arquivos
-const state = {tab:'real', level:'forn', sort:'r', dir:-1, search:'', f:{}, mIni:1, mFim:12};
+const state = {tab:'real', level:'forn', sort:'r', dir:-1, search:'', f:{}, months:new Set([1,2,3,4,5,6,7,8,9,10,11,12])};
 
 function newBuilder(){
   const dict={}, index={}, cols={};
@@ -413,10 +417,19 @@ function initPeriod(){
   LASTM=mm;
   const now=new Date();
   PARTIAL = (CUR===now.getFullYear() && LASTM===now.getMonth()+1);
-  state.mIni=1; state.mFim = LASTM;
+  state.months=new Set(Array.from({length:LASTM},(_,i)=>i+1));
 }
 
 /* ---------- Filtros ---------- */
+const inMonths=m=>state.months.has(m);
+function perLabel(){
+  const ms=[...state.months].sort((a,b)=>a-b);
+  if(ms.length===12) return 'Jan–Dez';
+  if(ms.length===1) return MESES[ms[0]-1];
+  const cont=ms.every((m,i)=>i===0||m===ms[i-1]+1);
+  if(cont) return MESES[ms[0]-1]+'–'+MESES[ms[ms.length-1]-1];
+  return ms.length<=4 ? ms.map(m=>MESES[m-1]).join(', ') : ms.length+' meses';
+}
 function passes(i,skip){
   for(const d in state.f){ if(d===skip) continue; const v=state.f[d]; if(v!=null && DB.cols[d][i]!==v) return false; }
   return true;
@@ -434,14 +447,22 @@ function buildFilters(){
     s.onchange=()=>{state.f[d]=s.value===''?null:+s.value; render();};
     l.appendChild(s); box.appendChild(l);
   });
-  const mk=(lbl,key)=>{
-    const l=document.createElement('label'); l.className='f'; l.textContent=lbl;
-    const s=document.createElement('select');
-    s.innerHTML=MESES.map((m,i)=>`<option value="${i+1}" ${state[key]===i+1?'selected':''}>${m}${(PARTIAL&&i+1===LASTM)?' (parcial)':''}</option>`).join('');
-    s.onchange=()=>{state[key]=+s.value; if(state.mIni>state.mFim){ if(key==='mIni') state.mFim=state.mIni; else state.mIni=state.mFim;} render();};
-    l.appendChild(s); box.appendChild(l);
-  };
-  mk('Mês inicial','mIni'); mk('Mês final','mFim');
+  // Meses: múltipla escolha
+  const mw=document.createElement('div'); mw.className='f'; mw.style.flexBasis='100%';
+  mw.style.cssText='flex-basis:100%;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-2)'; mw.innerHTML='<span>Meses</span>';
+  const row=document.createElement('div'); row.className='months';
+  MESES.forEach((m,i)=>{
+    const b=document.createElement('button'); const mm=i+1;
+    b.className='mchip'+(state.months.has(mm)?' on':''); b.textContent=m+((PARTIAL&&mm===LASTM)?'*':'');
+    b.title=(PARTIAL&&mm===LASTM)?'Mês parcial':'';
+    b.onclick=()=>{ if(state.months.has(mm)){ if(state.months.size>1) state.months.delete(mm);} else state.months.add(mm); render(); };
+    row.appendChild(b);
+  });
+  const q=(t,fn)=>{const b=document.createElement('button');b.className='mquick';b.textContent=t;b.onclick=()=>{fn();render();};row.appendChild(b);};
+  q('Todos',()=>{state.months=new Set(Array.from({length:12},(_,i)=>i+1));});
+  q('Só o último',()=>{state.months=new Set([LASTM]);});
+  q('Acumulado até '+MESES[LASTM-1],()=>{state.months=new Set(Array.from({length:LASTM},(_,i)=>i+1));});
+  mw.appendChild(row); box.appendChild(mw);
   // chips
   const chips=document.getElementById('chips'); chips.innerHTML='';
   const act=Object.entries(state.f).filter(([d,v])=>v!=null);
@@ -489,7 +510,7 @@ function render(){
 }
 function renderReal(){
 
-  const mI=state.mIni, mF=state.mFim, L=state.level;
+  const L=state.level;
   const monthR=new Array(12).fill(0), monthA=new Array(12).fill(0);
   const byR=new Map(), byA=new Map(), parentOf=new Map();
   let R=0,A=0;
@@ -499,12 +520,12 @@ function renderReal(){
     if(!passes(i)) continue;
     const m=DB.mes[i], v=DB.gmv[i];
     if(a===CUR) monthR[m-1]+=v; else monthA[m-1]+=v;
-    if(m<mI||m>mF) continue;
+    if(!inMonths(m)) continue;
     const k=lc[i];
     if(L!=='forn' && !parentOf.has(k)) parentOf.set(k,fc[i]);
     if(a===CUR){R+=v;byR.set(k,(byR.get(k)||0)+v);} else {A+=v;byA.set(k,(byA.get(k)||0)+v);}
   }
-  const per = mI===mF ? `${MESES[mI-1]}` : `${MESES[mI-1]}–${MESES[mF-1]}`;
+  const per = perLabel();
 
   // KPIs
   const keys=new Set([...byR.keys(),...byA.keys()]);
@@ -524,8 +545,8 @@ function renderReal(){
   const realData=monthR.map((v,i)=>i+1>LASTM?null:v);
   document.getElementById('lgReal').textContent='Real '+CUR;
   document.getElementById('lgAA').textContent='Ano anterior '+PREV;
-  document.getElementById('chartSub').textContent='Barras claras = meses fora do período filtrado'+(PARTIAL?` · * ${MESES[LASTM-1]} parcial`:'');
-  const inP=i=>i+1>=mI&&i+1<=mF;
+  document.getElementById('chartSub').textContent='Barras claras = meses não selecionados'+(PARTIAL?` · * ${MESES[LASTM-1]} parcial`:'');
+  const inP=i=>inMonths(i+1);
   const cReal=css('--real'), cAA=css('--aa'), cTxt=css('--text-2'), cGrid=css('--grid');
   const ds=[
     {label:'Ano anterior '+PREV,data:monthA,backgroundColor:monthA.map((_,i)=>inP(i)?cAA:cAA+'66'),borderRadius:4,borderSkipped:'bottom',maxBarThickness:22},
@@ -628,7 +649,7 @@ function skuPdv(groupDim){
     at(g,ym){const j=ym*nG+g;return pdvs[j]?sku[j]/pdvs[j]:null;},
     period(g,year){
       let s=0,n=0,pp=0,nm=0,cs=0,cn=0,bs=0; const off=year===CUR?12:0;
-      for(let m=state.mIni;m<=state.mFim;m++){
+      for(const m of [...state.months].sort((a,b)=>a-b)){
         if(year===CUR&&m>LASTM) continue; nm++; const ym=off+m-1, j=ym*nG+g; pp+=pdvs[j];
         if(pdvs[j]){s+=sku[j]/pdvs[j];n++;}
         if(AB){const b=AB.base[bIdx(ym,g)]; if(b>0){cs+=num[j]/b;bs+=b;cn++;}}
@@ -651,7 +672,7 @@ let chSkuMes=null; const chSegs={}, chInds={};
 const anal={segSort:'pr', segDir:-1, indSort:'pr', indDir:-1};
 
 function renderAnal(){
-  const per = state.mIni===state.mFim ? MESES[state.mIni-1] : `${MESES[state.mIni-1]}–${MESES[state.mFim-1]}`;
+  const per = perLabel();
   document.querySelectorAll('.lgAA2').forEach(e=>e.textContent='Ano anterior '+PREV);
   document.querySelectorAll('.lgReal2').forEach(e=>e.textContent='Real '+CUR);
   const cReal=css('--real'), cAA=css('--aa'), cTxt=css('--text-2'), cGrid=css('--grid');
