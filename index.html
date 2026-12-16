@@ -84,10 +84,23 @@ tr.lv3 td:first-child{padding-left:56px;color:var(--text-2)}
 tr.tog td:first-child{cursor:pointer}
 .caret{display:inline-block;width:14px;color:var(--text-2)}
 .bar{display:inline-block;height:8px;border-radius:4px;background:var(--real);vertical-align:middle;margin-right:6px}
-.months{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.mchip{font:inherit;font-size:13px;min-width:48px;padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text-2);cursor:pointer}
-.mchip.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
-.mquick{font:inherit;font-size:12px;border:0;background:none;color:var(--accent);cursor:pointer;padding:6px 6px;text-decoration:underline}
+.msel{position:relative}
+.mselBtn{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:160px;max-width:220px;font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);cursor:pointer;text-align:left}
+.mselBtn span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mselBtn.act{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.mselCaret{color:var(--text-2);font-size:11px}
+.mselPanel{position:absolute;top:100%;left:0;margin-top:4px;z-index:20;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px;min-width:240px;max-width:340px;color:var(--text);font-size:14px}
+.mselSearch{width:100%;max-width:none;margin-bottom:6px}
+.mselList{max-height:280px;overflow:auto}
+.mselOpt{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.mselOpt:hover{background:var(--bg)}
+.mselOpt.all{border-bottom:1px solid var(--border);border-radius:0;margin-bottom:4px;padding-bottom:7px}
+.mselOpt input{accent-color:var(--accent);width:15px;height:15px}
+.mselQuick{display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid var(--border);margin-top:6px;padding-top:6px}
+.mselQuick button{font:inherit;font-size:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:6px;padding:4px 8px;cursor:pointer}
+.mselFoot{display:flex;justify-content:flex-end;gap:6px;border-top:1px solid var(--border);margin-top:6px;padding-top:8px}
+.btn.small{padding:6px 12px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:default}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:3px 10px;font-size:12px}
 .chip button{border:0;background:none;color:var(--text-2);cursor:pointer;font-size:14px;line-height:1;padding:0}
 .empty{text-align:center;padding:60px 20px;color:var(--text-2)}
@@ -431,7 +444,7 @@ function perLabel(){
   return ms.length<=4 ? ms.map(m=>MESES[m-1]).join(', ') : ms.length+' meses';
 }
 function passes(i,skip){
-  for(const d in state.f){ if(d===skip) continue; const v=state.f[d]; if(v!=null && DB.cols[d][i]!==v) return false; }
+  for(const d in state.f){ if(d===skip) continue; const v=state.f[d]; if(v && !v.has(DB.cols[d][i])) return false; }
   return true;
 }
 function buildFilters(){
@@ -440,39 +453,74 @@ function buildFilters(){
     // opções em cascata: só o que existe com os demais filtros
     const seen=new Set();
     for(let i=0;i<DB.n;i++) if(passes(i,d)) seen.add(DB.cols[d][i]);
+    if(state.f[d]) state.f[d].forEach(k=>seen.add(k));
     const opts=[...seen].map(k=>[k,DB.dict[d][k]]).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR',{numeric:true}));
-    const l=document.createElement('label'); l.className='f'; l.textContent=DIM_LABEL[d];
-    const s=document.createElement('select');
-    s.innerHTML='<option value="">Todos</option>'+opts.map(([k,n])=>`<option value="${k}" ${state.f[d]===k?'selected':''}>${esc(n)}</option>`).join('');
-    s.onchange=()=>{state.f[d]=s.value===''?null:+s.value; render();};
-    l.appendChild(s); box.appendChild(l);
+    box.appendChild(msel(DIM_LABEL[d],opts,state.f[d]||null,v=>{state.f[d]=v;render();},{allowAll:true}));
   });
-  // Meses: múltipla escolha
-  const mw=document.createElement('div'); mw.className='f'; mw.style.flexBasis='100%';
-  mw.style.cssText='flex-basis:100%;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-2)'; mw.innerHTML='<span>Meses</span>';
-  const row=document.createElement('div'); row.className='months';
-  MESES.forEach((m,i)=>{
-    const b=document.createElement('button'); const mm=i+1;
-    b.className='mchip'+(state.months.has(mm)?' on':''); b.textContent=m+((PARTIAL&&mm===LASTM)?'*':'');
-    b.title=(PARTIAL&&mm===LASTM)?'Mês parcial':'';
-    b.onclick=()=>{ if(state.months.has(mm)){ if(state.months.size>1) state.months.delete(mm);} else state.months.add(mm); render(); };
-    row.appendChild(b);
-  });
-  const q=(t,fn)=>{const b=document.createElement('button');b.className='mquick';b.textContent=t;b.onclick=()=>{fn();render();};row.appendChild(b);};
-  q('Todos',()=>{state.months=new Set(Array.from({length:12},(_,i)=>i+1));});
-  q('Só o último',()=>{state.months=new Set([LASTM]);});
-  q('Acumulado até '+MESES[LASTM-1],()=>{state.months=new Set(Array.from({length:LASTM},(_,i)=>i+1));});
-  mw.appendChild(row); box.appendChild(mw);
+  const mopts=MESES.map((m,i)=>[i+1, m+((PARTIAL&&i+1===LASTM)?' (parcial)':'')]);
+  box.appendChild(msel('Meses',mopts,state.months.size===12?null:state.months,v=>{state.months=v||new Set(mopts.map(o=>o[0]));render();},
+    {allowAll:true,noSort:true,quick:[['Acumulado até '+MESES[LASTM-1],Array.from({length:LASTM},(_,i)=>i+1)],['Só '+MESES[LASTM-1],[LASTM]]]}));
   // chips
   const chips=document.getElementById('chips'); chips.innerHTML='';
-  const act=Object.entries(state.f).filter(([d,v])=>v!=null);
+  const act=Object.entries(state.f).filter(([d,v])=>v&&v.size);
   act.forEach(([d,v])=>{
+    const names=[...v].map(k=>DB.dict[d][k]);
     const c=document.createElement('span'); c.className='chip';
-    c.innerHTML=`${DIM_LABEL[d]}: <b>${esc(DB.dict[d][v])}</b> <button title="Remover">×</button>`;
+    c.innerHTML=`${DIM_LABEL[d]}: <b>${esc(names.slice(0,3).join(', '))}${names.length>3?' +'+(names.length-3):''}</b> <button title="Remover">×</button>`;
     c.querySelector('button').onclick=()=>{state.f[d]=null;render();};
     chips.appendChild(c);
   });
   if(act.length>1){const c=document.createElement('button');c.className='btn ghost small';c.textContent='Limpar filtros';c.onclick=()=>{state.f={};render();};chips.appendChild(c);}
+}
+/* Lista suspensa com múltipla escolha. sel = Set ou null (= Todos). */
+function msel(label,opts,sel,onApply,cfg){
+  cfg=cfg||{};
+  const wrap=document.createElement('div'); wrap.className='f msel';
+  const lab=document.createElement('span'); lab.textContent=label; wrap.appendChild(lab);
+  const btn=document.createElement('button'); btn.type='button'; btn.className='mselBtn';
+  const nameOf=v=>{const o=opts.find(x=>x[0]===v);return o?o[1]:v;};
+  const txt=!sel||sel.size===0||sel.size===opts.length?'Todos':(sel.size===1?nameOf([...sel][0]):(sel.size+' selecionados'));
+  btn.innerHTML=`<span>${esc(txt)}</span><span class="mselCaret">▾</span>`;
+  if(sel&&sel.size&&sel.size<opts.length) btn.classList.add('act');
+  wrap.appendChild(btn);
+  btn.onclick=e=>{
+    e.stopPropagation();
+    document.querySelectorAll('.mselPanel').forEach(p=>p.remove());
+    let cur=new Set(sel&&sel.size?sel:opts.map(o=>o[0]));
+    const P=document.createElement('div'); P.className='mselPanel';
+    P.onclick=ev=>ev.stopPropagation();
+    let h='';
+    if(opts.length>8) h+='<input type="search" class="mselSearch" placeholder="Buscar...">';
+    h+='<label class="mselOpt all"><input type="checkbox" data-all> <b>Todos</b></label><div class="mselList"></div>';
+    if(cfg.quick) h+='<div class="mselQuick">'+cfg.quick.map((q,i)=>`<button type="button" data-q="${i}">${esc(q[0])}</button>`).join('')+'</div>';
+    h+='<div class="mselFoot"><button type="button" class="btn ghost small" data-c>Cancelar</button><button type="button" class="btn small" data-ok>Aplicar</button></div>';
+    P.innerHTML=h;
+    const list=P.querySelector('.mselList'), all=P.querySelector('[data-all]'), search=P.querySelector('.mselSearch');
+    const draw=()=>{
+      const q=search?normS(search.value):'';
+      list.innerHTML=opts.filter(o=>!q||normS(o[1]).includes(q)).map(o=>`<label class="mselOpt"><input type="checkbox" value="${o[0]}" ${cur.has(o[0])?'checked':''}> ${esc(o[1])}</label>`).join('');
+      list.querySelectorAll('input').forEach(c=>c.onchange=()=>{const v=+c.value; c.checked?cur.add(v):cur.delete(v); sync();});
+      sync();
+    };
+    const sync=()=>{all.checked=cur.size===opts.length; all.indeterminate=cur.size>0&&cur.size<opts.length; P.querySelector('[data-ok]').disabled=cur.size===0;};
+    all.onchange=()=>{
+      const q=search?normS(search.value):'';
+      const vis=opts.filter(o=>!q||normS(o[1]).includes(q)).map(o=>o[0]);
+      if(all.checked) vis.forEach(v=>cur.add(v)); else vis.forEach(v=>cur.delete(v));
+      draw();
+    };
+    if(search) search.oninput=draw;
+    P.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{cur=new Set(cfg.quick[+b.dataset.q][1]);draw();});
+    const close=()=>{P.remove();document.removeEventListener('click',outside);};
+    const apply=()=>{close(); onApply(cur.size===opts.length||cur.size===0?null:new Set(cur));};
+    const outside=()=>close();
+    P.querySelector('[data-ok]').onclick=apply;
+    P.querySelector('[data-c]').onclick=close;
+    wrap.appendChild(P); draw();
+    if(search) search.focus();
+    setTimeout(()=>document.addEventListener('click',outside),0);
+  };
+  return wrap;
 }
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -604,7 +652,7 @@ function renderReal(){
 /* ---------- Análises: SKU/PDV ---------- */
 // Conta SKUs distintos por (grupo, mês, PDV). grupo = null (geral), 'seg' ou 'forn'.
 function passesAmb(j){
-  for(const d of AMB_DIMS){ if(d==='pdv') continue; const v=state.f[d]; if(v!=null && AMB[d][j]!==v) return false; }
+  for(const d of AMB_DIMS){ if(d==='pdv') continue; const v=state.f[d]; if(v && !v.has(AMB[d][j])) return false; }
   return true;
 }
 // Base Ambev por (ym, grupo): baseDim = 'seg' ou null (total)
@@ -752,11 +800,11 @@ function renderAnal(){
   document.getElementById('segSub').textContent=(useAmb()?`Cobertura = PDVs que compraram Marketplace ÷ PDVs do segmento que compraram Ambev no mês`:`Cobertura = PDVs positivados no mês ÷ carteira do segmento (PDVs que compraram ao menos 1x no ano)`)+` · médias mensais · ${per} ${CUR} vs ${PREV} · clique num segmento para filtrar`;
   groupView('seg','seg',anal.segSort,anal.segDir,
     k=>{if(anal.segSort===k)anal.segDir*=-1;else{anal.segSort=k;anal.segDir=k==='name'?1:-1;}},chSegs,
-    g=>{state.f.seg=g;render();},'own');
+    g=>{state.f.seg=new Set([g]);render();},'own');
   document.getElementById('indSub').textContent=(useAmb()?`Cobertura = PDVs que compraram a indústria ÷ PDVs que compraram Ambev no mês`:`Cobertura = PDVs que compraram a indústria no mês ÷ carteira total (${fInt(cartR||0)} PDVs em ${CUR})`)+` · SKU/PDV = SKUs da indústria por PDV que comprou dela · médias mensais · ${per} ${CUR} vs ${PREV} · gráficos: 15 indústrias com mais PDVs`;
   groupView('forn','ind',anal.indSort,anal.indDir,
     k=>{if(anal.indSort===k)anal.indDir*=-1;else{anal.indSort=k;anal.indDir=k==='name'?1:-1;}},chInds,
-    g=>{state.f.forn=g;render();},'total');
+    g=>{state.f.forn=new Set([g]);render();},'total');
 }
 
 /* ---------- Metas ---------- */
@@ -989,7 +1037,7 @@ function renderMetas(){
 }
 
 function drill(k){
-  if(state.level==='forn'){state.f.forn=k; setLevel('marca');}
+  if(state.level==='forn'){state.f.forn=new Set([k]); setLevel('marca');}
 }
 function setLevel(l){
   state.level=l;
