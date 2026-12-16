@@ -216,6 +216,15 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
         <div class="chartbox" style="height:300px"><canvas id="chSkuMes"></canvas></div>
       </section>
+      <section class="card">
+        <div class="row" style="justify-content:space-between;align-items:flex-start">
+          <div><h2>Cobertura por mês</h2>
+          <div class="sub" id="cobSub"></div></div>
+          <div class="seg" id="cobMode"><button data-m="amb" class="on">Base compradores Ambev</button><button data-m="cart">Carteira Marketplace</button></div>
+        </div>
+        <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
+        <div class="chartbox" style="height:300px"><canvas id="chCobMes"></canvas></div>
+      </section>
 
       <section class="card">
         <h2>1. SKU/PDV e cobertura por segmento</h2>
@@ -718,6 +727,12 @@ function skuPdv(groupDim){
   return {nG,sku,pdvs,cart,
     carteira(g,year){return cart[(year===CUR?1:0)*nG+g];},
     at(g,ym){const j=ym*nG+g;return pdvs[j]?sku[j]/pdvs[j]:null;},
+    cobAt(g,ym,mode){const j=ym*nG+g;
+      if(mode==='amb'){ if(!AB) return null; const b=AB.base[bIdx(ym,g)]; return b>0?num[j]/b:null; }
+      const c=cart[(ym>=12?1:0)*nG+g]; return (c&&pdvs[j])?pdvs[j]/c:null;},
+    cobPeriod(g,year,mode){ const off=year===CUR?12:0; let sm=0,n=0;
+      for(const m of [...state.months]){ if(year===CUR&&m>LASTM) continue; const v=this.cobAt(g,off+m-1,mode); if(mode==='amb'){ if(v!=null){sm+=v;n++;} } else { sm+=(v||0); n++; } }
+      return n?sm/n:null; },
     period(g,year){
       let s=0,n=0,pp=0,nm=0,cs=0,cn=0,bs=0; const off=year===CUR?12:0;
       for(const m of [...state.months].sort((a,b)=>a-b)){
@@ -739,7 +754,7 @@ const dPP=(r,a)=>(r==null||a==null)?null:(Math.round((r-a)*1000)/10||0);
 const fPP=v=>v==null?'—':(v>0?'+':'')+v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' p.p.';
 const dSku=(r,a)=>(r==null||a==null)?null:(Math.round((r-a)*100)/100||0);
 const fmtD=v=>v==null?'—':(v>0?'+':'')+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-let chSkuMes=null; const chSegs={}, chInds={};
+let chSkuMes=null, chCobMes=null, COBMODE='amb'; const chSegs={}, chInds={};
 const anal={segSort:'pr', segDir:-1, indSort:'pr', indDir:-1};
 
 function renderAnal(){
@@ -769,7 +784,7 @@ function renderAnal(){
   if(chSkuMes) chSkuMes.destroy();
   const vpct=MESES.map((_,i)=>(lr[i]!=null&&la[i])?lr[i]/la[i]-1:null);
   // coluna extra: acumulado do ano (meses selecionados)
-  const labelsAc=[...labels,'Acum. '+per]; lr.push(r.v); la.push(a.v); vpct.push((r.v!=null&&a.v)?r.v/a.v-1:null);
+  const labelsAc=[...labels,['Acum.',per]]; lr.push(r.v); la.push(a.v); vpct.push((r.v!=null&&a.v)?r.v/a.v-1:null);
   const cUp2=css('--up'), cDn2=css('--down'), cTx=css('--text');
   chSkuMes=new Chart(document.getElementById('chSkuMes'),{type:'bar',
     data:{labels:labelsAc,datasets:[
@@ -779,8 +794,34 @@ function renderAnal(){
       layout:{padding:{top:18,bottom:18}},
       datasets:{bar:{categoryPercentage:.78,barPercentage:.92}},
       plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${f2(c.parsed.y)}`,footer:it=>{const v=vpct[it[0].dataIndex];return v==null?'':`${CUR} vs ${PREV}: ${fmtP(v)}`;}}}},
-      scales:{x:{grid:{display:false},ticks:{color:cTxt,font:{weight:'600'}}},y:{beginAtZero:true,grace:'8%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>f2(v)}}}},
+      scales:{x:{grid:{display:false},ticks:{color:cTxt,font:{weight:'600'},maxRotation:0,autoSkip:false}},y:{beginAtZero:true,grace:'8%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>f2(v)}}}},
     plugins:[barLabelsPlugin(v=>f2(v),vpct),{id:'sepAcum',beforeDatasetsDraw(ch){
+      const xs=ch.scales.x, a=ch.chartArea, x=(xs.getPixelForValue(11)+xs.getPixelForValue(12))/2, c=ch.ctx;
+      c.save(); c.strokeStyle=css('--border'); c.setLineDash([4,4]); c.lineWidth=1.5; c.beginPath(); c.moveTo(x,a.top); c.lineTo(x,a.bottom+34); c.stroke(); c.restore();}}]});
+
+  // Cobertura por mês (mesmo formato)
+  const mode=(COBMODE==='amb'&&!useAmb())?'cart':COBMODE;
+  document.querySelectorAll('#cobMode button').forEach(b=>{b.classList.toggle('on',b.dataset.m===mode);b.onclick=()=>{COBMODE=b.dataset.m;renderAnal();};});
+  const cr=MESES.map((_,i)=>i+1>LASTM?null:G.cobAt(0,12+i,mode)), ca=MESES.map((_,i)=>G.cobAt(0,i,mode));
+  const cAcR=G.cobPeriod(0,CUR,mode), cAcA=G.cobPeriod(0,PREV,mode);
+  cr.push(cAcR); ca.push(cAcA);
+  const cp=cr.map((v,i)=>(v!=null&&ca[i])?v/ca[i]-1:null);
+  const ambM=ambMonths().filter(x=>Math.floor(x/100)===CUR||Math.floor(x/100)===PREV).map(x=>MESES[x%100-1]+'/'+String(Math.floor(x/100)).slice(2));
+  document.getElementById('cobSub').textContent = mode==='amb'
+    ? `PDVs que compraram Marketplace ÷ PDVs que compraram Ambev no mês · base Ambev carregada: ${ambM.join(', ')||'nenhum mês'} · % embaixo = variação do ano atual sobre o anterior`
+    : `PDVs que compraram Marketplace no mês ÷ carteira (PDVs que compraram Marketplace ao menos 1x no ano) · % embaixo = variação do ano atual sobre o anterior`;
+  const fp=v=>(v*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+  if(chCobMes) chCobMes.destroy();
+  chCobMes=new Chart(document.getElementById('chCobMes'),{type:'bar',
+    data:{labels:labelsAc,datasets:[
+      {label:'Ano anterior '+PREV,data:ca.map(v=>v==null?null:v*100),backgroundColor:ca.map((_,i)=>i===12?css('--aa-strong'):cAA),borderRadius:4,borderSkipped:'bottom',maxBarThickness:26},
+      {label:'Real '+CUR,data:cr.map(v=>v==null?null:v*100),backgroundColor:cr.map((_,i)=>i===12?css('--real-strong'):cReal),borderRadius:4,borderSkipped:'bottom',maxBarThickness:26}]},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      layout:{padding:{top:18,bottom:18}},
+      datasets:{bar:{categoryPercentage:.78,barPercentage:.92}},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y==null?'—':fp(c.parsed.y/100)}`,footer:it=>{const v=cp[it[0].dataIndex];return v==null?'':`${CUR} vs ${PREV}: ${fmtP(v)}`;}}}},
+      scales:{x:{grid:{display:false},ticks:{color:cTxt,font:{weight:'600'},maxRotation:0,autoSkip:false}},y:{beginAtZero:true,grace:'8%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>v+'%'}}}},
+    plugins:[barLabelsPlugin(v=>(v).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}),cp),{id:'sepAcum',beforeDatasetsDraw(ch){
       const xs=ch.scales.x, a=ch.chartArea, x=(xs.getPixelForValue(11)+xs.getPixelForValue(12))/2, c=ch.ctx;
       c.save(); c.strokeStyle=css('--border'); c.setLineDash([4,4]); c.lineWidth=1.5; c.beginPath(); c.moveTo(x,a.top); c.lineTo(x,a.bottom+34); c.stroke(); c.restore();}}]});
 
