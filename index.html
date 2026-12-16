@@ -51,11 +51,11 @@ main{padding:20px 24px;max-width:1400px;margin:0 auto}
 .banner b{font-weight:650}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-2);min-width:130px}
 select,input[type=search]{font:inherit;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);max-width:220px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
-.kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
-.kpi .l{font-size:12px;color:var(--text-2)}
-.kpi .v{font-size:24px;font-weight:650;margin-top:4px;font-variant-numeric:tabular-nums}
-.kpi .s{font-size:12px;color:var(--text-2);margin-top:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 14px}
+.kpi .l{font-size:11.5px;color:var(--text-2)}
+.kpi .v{font-size:20px;font-weight:650;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:11.5px;color:var(--text-2);margin-top:2px}
 .up{color:var(--up)} .down{color:var(--down)}
 .grid2{display:grid;grid-template-columns:3fr 2fr;gap:16px}
 @media (max-width:1000px){.grid2{grid-template-columns:1fr}}
@@ -588,6 +588,7 @@ function renderReal(){
   const monthR=new Array(12).fill(0), monthA=new Array(12).fill(0);
   const byR=new Map(), byA=new Map(), parentOf=new Map();
   let R=0,A=0;
+  const posSet=new Set(), nPdv=DB.dict.pdv.length, pcol=DB.cols.pdv;
   const lc=DB.cols[L], fc=DB.cols.forn;
   for(let i=0;i<DB.n;i++){
     const a=DB.ano[i]; if(a!==CUR&&a!==PREV) continue;
@@ -595,6 +596,7 @@ function renderReal(){
     const m=DB.mes[i], v=DB.gmv[i];
     if(a===CUR) monthR[m-1]+=v; else monthA[m-1]+=v;
     if(!inMonths(m)) continue;
+    posSet.add(((a===CUR?12:0)+m-1)*nPdv+pcol[i]);
     const k=lc[i];
     if(L!=='forn' && !parentOf.has(k)) parentOf.set(k,fc[i]);
     if(a===CUR){R+=v;byR.set(k,(byR.get(k)||0)+v);} else {A+=v;byA.set(k,(byA.get(k)||0)+v);}
@@ -606,12 +608,15 @@ function renderReal(){
   let cres=0,caiu=0,novos=0,perdidos=0;
   keys.forEach(k=>{const r=byR.get(k)||0,a=byA.get(k)||0; if(a===0&&r>0)novos++; else if(r===0&&a>0)perdidos++; else if(r>a)cres++; else if(r<a)caiu++;});
   const dv=R-A, dp=pct(R,A);
+  let posR=0,posA=0; posSet.forEach(k=>{ if(Math.floor(k/nPdv)>=12) posR++; else posA++; });
+  const tkR=posR?R/posR:null, tkA=posA?A/posA:null, tkP=(tkR!=null&&tkA)?tkR/tkA-1:null;
   document.getElementById('kpis').innerHTML=`
     <div class="kpi"><div class="l">Real ${per}/${CUR}</div><div class="v">${fmtR(R)}</div><div class="s">${fmtFull(R)}</div></div>
     <div class="kpi"><div class="l">Ano anterior ${per}/${PREV}</div><div class="v">${fmtR(A)}</div><div class="s">${fmtFull(A)}</div></div>
     <div class="kpi"><div class="l">Variação R$</div><div class="v ${cls(dv)}">${arrow(dv)}${fmtR(dv)}</div><div class="s">${fmtFull(dv)}</div></div>
     <div class="kpi"><div class="l">Variação %</div><div class="v ${cls(dv)}">${arrow(dv)}${fmtP(dp)}</div><div class="s">Real ÷ AA − 1</div></div>
-    <div class="kpi"><div class="l">${DIM_LABEL[L]}s</div><div class="v">${cres} <span class="up" style="font-size:14px">▲ crescendo</span></div><div class="s"><span class="down">▼ ${caiu} caindo</span> · ${novos} novos · ${perdidos} sem venda em ${CUR}</div></div>`;
+    <div class="kpi"><div class="l">Ticket médio por cliente</div><div class="v">${tkR!=null?fmtFull(tkR):'—'}</div><div class="s"><span class="${cls(tkP)}">${arrow(tkP)}${fmtP(tkP)}</span> vs ${tkA!=null?fmtFull(tkA):'—'} em ${PREV}</div></div>
+    <div class="kpi"><div class="l">${DIM_LABEL[L]}s</div><div class="v">${cres} <span class="up" style="font-size:12px">▲ crescendo</span></div><div class="s"><span class="down">▼ ${caiu} caindo</span> · ${novos} novos · ${perdidos} sem venda em ${CUR}</div></div>`;
 
   // Gráfico mensal
   const lastShown = CUR===PREV+1 ? LASTM : 12;
