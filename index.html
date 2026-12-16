@@ -623,7 +623,7 @@ function renderReal(){
   if(chM) chM.destroy();
   const mx=Math.max(...monthA,...realData.map(v=>v||0));
   const unitMi=mx>=1e6;
-  const fv=v=>unitMi?(v/1e6).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):(v/1e3).toLocaleString('pt-BR',{maximumFractionDigits:0});
+  const fv=v=>unitMi?(v/1e6).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}):(v/1e3).toLocaleString('pt-BR',{maximumFractionDigits:0});
   const mp=MESES.map((_,i)=>(i+1<=LASTM&&monthA[i])?monthR[i]/monthA[i]-1:null);
   document.getElementById('chartSub').textContent=`Valores em R$ ${unitMi?'milhões':'mil'} · % embaixo = ${CUR} sobre ${PREV} · barras claras = meses não selecionados`+(PARTIAL?` · * ${MESES[LASTM-1]} parcial`:'');
   chM=new Chart(document.getElementById('chMonth'),{type:'bar',data:{labels,datasets:ds},
