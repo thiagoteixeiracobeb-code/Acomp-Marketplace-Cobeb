@@ -149,7 +149,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <h2>Faturamento GMV por mês</h2>
         <div class="sub" id="chartSub"></div>
         <div class="legend"><span><i style="background:var(--aa)"></i><span id="lgAA"></span></span><span><i style="background:var(--real)"></i><span id="lgReal"></span></span></div>
-        <div class="chartbox"><canvas id="chMonth"></canvas></div>
+        <div class="chartbox" style="height:360px"><canvas id="chMonth"></canvas></div>
         <details><summary>Ver em tabela</summary><div id="monthTable"></div></details>
       </section>
       <section class="card">
@@ -212,7 +212,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <div class="kpis" id="akpis"></div>
       <section class="card">
         <h2>SKU/PDV por mês</h2>
-        <div class="sub">Média de SKUs diferentes comprados por PDV positivado no mês · % = variação do ano atual sobre o anterior · respeita os filtros (exceto meses)</div>
+        <div class="sub">Média de SKUs diferentes comprados por PDV positivado no mês · % embaixo = variação do ano atual sobre o anterior · respeita os filtros (exceto meses)</div>
         <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
         <div class="chartbox" style="height:300px"><canvas id="chSkuMes"></canvas></div>
       </section>
@@ -420,6 +420,23 @@ const cls=v=>v>0?'up':(v<0?'down':'');
 const arrow=v=>v>0?'▲ ':(v<0?'▼ ':'');
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
+/* Rótulos: valor em cima de cada coluna e % (ano sobre ano) embaixo do mês */
+function barLabelsPlugin(fmtVal,pcts){
+  return {id:'barLabels',afterDatasetsDraw(ch){
+    const c=ch.ctx, up=css('--up'), dn=css('--down'), tx=css('--text-2'), t1=css('--text');
+    c.save(); c.textAlign='center';
+    c.font='600 10.5px system-ui,-apple-system,Segoe UI,sans-serif'; c.textBaseline='bottom';
+    ch.data.datasets.forEach((ds,di)=>{ const meta=ch.getDatasetMeta(di); if(meta.hidden) return;
+      meta.data.forEach((bar,i)=>{ const v=ds.data[i]; if(v==null||!isFinite(v)) return;
+        c.fillStyle=di===0?tx:t1; c.fillText(fmtVal(v),bar.x,bar.y-3); }); });
+    c.font='700 11px system-ui,-apple-system,Segoe UI,sans-serif'; c.textBaseline='top';
+    const xs=ch.scales.x, yb=xs.bottom+2;
+    pcts.forEach((p,i)=>{ if(p==null||!isFinite(p)) return;
+      c.fillStyle=p>0?up:(p<0?dn:tx);
+      c.fillText((p>0?'▲ ':(p<0?'▼ ':''))+Math.abs(p*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%',xs.getPixelForValue(i),yb); });
+    c.restore();
+  }};
+}
 /* ---------- Período ---------- */
 let CUR=null, PREV=null, LASTM=12, PARTIAL=false;
 function initPeriod(){
@@ -593,7 +610,6 @@ function renderReal(){
   const realData=monthR.map((v,i)=>i+1>LASTM?null:v);
   document.getElementById('lgReal').textContent='Real '+CUR;
   document.getElementById('lgAA').textContent='Ano anterior '+PREV;
-  document.getElementById('chartSub').textContent='Barras claras = meses não selecionados'+(PARTIAL?` · * ${MESES[LASTM-1]} parcial`:'');
   const inP=i=>inMonths(i+1);
   const cReal=css('--real'), cAA=css('--aa'), cTxt=css('--text-2'), cGrid=css('--grid');
   const ds=[
@@ -605,11 +621,18 @@ function renderReal(){
     footer:items=>{const i=items[0].dataIndex;const r=monthR[i],a=monthA[i]; if(i+1>LASTM) return ''; return `Var: ${fmtFull(r-a)} (${fmtP(pct(r,a))})`;}
   }};
   if(chM) chM.destroy();
+  const mx=Math.max(...monthA,...realData.map(v=>v||0));
+  const unitMi=mx>=1e6;
+  const fv=v=>unitMi?(v/1e6).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):(v/1e3).toLocaleString('pt-BR',{maximumFractionDigits:0});
+  const mp=MESES.map((_,i)=>(i+1<=LASTM&&monthA[i])?monthR[i]/monthA[i]-1:null);
+  document.getElementById('chartSub').textContent=`Valores em R$ ${unitMi?'milhões':'mil'} · % embaixo = ${CUR} sobre ${PREV} · barras claras = meses não selecionados`+(PARTIAL?` · * ${MESES[LASTM-1]} parcial`:'');
   chM=new Chart(document.getElementById('chMonth'),{type:'bar',data:{labels,datasets:ds},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-      datasets:{bar:{categoryPercentage:.7,barPercentage:.9}},
+      layout:{padding:{top:18,bottom:18}},
+      datasets:{bar:{categoryPercentage:.78,barPercentage:.92}},
       plugins:{legend:{display:false},tooltip:tip},
-      scales:{x:{grid:{display:false},ticks:{color:cTxt}},y:{grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>fmtR(v)}}}}});
+      scales:{x:{grid:{display:false},ticks:{color:cTxt,font:{weight:'600'}}},y:{beginAtZero:true,grace:'8%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>fmtR(v)}}}},
+    plugins:[barLabelsPlugin(fv,mp)]});
   // tabela mensal
   let mt='<table><thead><tr><th>Mês</th><th>AA '+PREV+'</th><th>Real '+CUR+'</th><th>Var R$</th><th>Var %</th></tr></thead><tbody>';
   for(let i=0;i<12;i++){ if(i+1>LASTM) continue; const r=monthR[i],a=monthA[i];
@@ -751,19 +774,11 @@ function renderAnal(){
       {label:'Ano anterior '+PREV,data:la,backgroundColor:cAA,borderRadius:4,borderSkipped:'bottom',maxBarThickness:26},
       {label:'Real '+CUR,data:lr,backgroundColor:cReal,borderRadius:4,borderSkipped:'bottom',maxBarThickness:26}]},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-      layout:{padding:{top:26}},
-      datasets:{bar:{categoryPercentage:.72,barPercentage:.9}},
+      layout:{padding:{top:18,bottom:18}},
+      datasets:{bar:{categoryPercentage:.78,barPercentage:.92}},
       plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${f2(c.parsed.y)}`,footer:it=>{const v=vpct[it[0].dataIndex];return v==null?'':`${CUR} vs ${PREV}: ${fmtP(v)}`;}}}},
-      scales:{x:{grid:{display:false},ticks:{color:cTxt}},y:{beginAtZero:true,grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>f2(v)}}}},
-    plugins:[{id:'pctLabels',afterDatasetsDraw(ch){
-      const c=ch.ctx, m0=ch.getDatasetMeta(0), m1=ch.getDatasetMeta(1);
-      c.save(); c.textAlign='center'; c.textBaseline='bottom'; c.font='600 12px system-ui,-apple-system,Segoe UI,sans-serif';
-      vpct.forEach((v,i)=>{ if(v==null) return;
-        const b0=m0.data[i], b1=m1.data[i]; if(!b0||!b1) return;
-        const x=(b0.x+b1.x)/2, y=Math.min(b0.y,b1.y)-6;
-        c.fillStyle=v>0?cUp2:(v<0?cDn2:cTx);
-        c.fillText((v>0?'▲ +':(v<0?'▼ ':''))+(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%',x,y);
-      }); c.restore();}}]});
+      scales:{x:{grid:{display:false},ticks:{color:cTxt,font:{weight:'600'}}},y:{beginAtZero:true,grace:'8%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>f2(v)}}}},
+    plugins:[barLabelsPlugin(v=>f2(v),vpct)]});
 
   // Tabela/gráfico genérico por grupo
   // Tabela + 2 gráficos por grupo. baseMode: 'own' = carteira do próprio grupo; 'total' = carteira total
