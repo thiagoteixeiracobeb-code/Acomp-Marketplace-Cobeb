@@ -97,7 +97,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <button class="active" data-tab="real">Real vs Ano Anterior</button>
     <button data-tab="anal">Análises</button>
     <button data-tab="metas">Metas</button>
-    <button disabled>Setor / GV / RN <small>em breve</small></button>
+    <button disabled>GV / RN <small>em breve</small></button>
     <button disabled>Cidades e regiões <small>em breve</small></button>
   </nav>
 </header>
@@ -173,13 +173,13 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       </section>
       <div class="kpis" id="mkpis"></div>
       <section class="card">
-        <h2>Meta vs Real por operação, sala e setor</h2>
-        <div class="sub">Clique numa operação ou sala para abrir os níveis abaixo · Lacuna = Meta − Real · Tendência = Real ÷ dias úteis passados × dias úteis do mês · MN = média por dia útil necessária para bater a meta</div>
+        <h2>Meta vs Real por operação, GV e RN</h2>
+        <div class="sub">Clique numa operação ou GV para abrir os níveis abaixo · Lacuna = Meta − Real · Tendência = Real ÷ dias úteis passados × dias úteis do mês · MN = média por dia útil necessária para bater a meta</div>
         <div class="row" style="margin-bottom:10px"><button class="btn ghost small" id="mExp">Abrir tudo</button><button class="btn ghost small" id="mCol">Fechar tudo</button></div>
         <div class="tablewrap" style="max-height:none"><table id="tMetas"></table></div>
       </section>
       <section class="card">
-        <h2>Tendência % da meta por sala</h2>
+        <h2>Tendência % da meta por GV</h2>
         <div class="sub">Linha tracejada = 100% da meta</div>
         <div class="chartbox" id="mBox"><canvas id="chMetas"></canvas></div>
       </section>
@@ -237,7 +237,7 @@ const EMB_METAS = /*__METAS__*/null;
 
 const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const DIMS = ['op','gv','setor','cidade','seg','forn','fam','marca','pdv'];
-const DIM_LABEL = {op:'Operação',gv:'GV',setor:'Setor',cidade:'Cidade',seg:'Segmento',forn:'Indústria',fam:'Família',marca:'Produto',pdv:'PDV'};
+const DIM_LABEL = {op:'Operação',gv:'GV',setor:'RN',cidade:'Cidade',seg:'Segmento',forn:'Indústria',fam:'Família',marca:'Produto',pdv:'PDV'};
 const COLS = {
   op:['Operação','Operacao'], gv:['Código GV','Codigo GV'], setor:['5. Código Setor','Código Setor'],
   cidade:['Cidade'], seg:['Segmentação Primária','Segmentacao Primaria'],
@@ -765,7 +765,7 @@ function renderMetas(){
   // Confere com o resumo da planilha
   for(const [c,o] of Object.entries(METAS.ops)){
     const n=opNameFor(c), calc=ops[n]?ops[n].meta:0;
-    if(Math.abs(calc-o.meta)>1) warn.push(`${n}: soma dos setores ${fmtFull(calc)} ≠ meta da planilha ${fmtFull(o.meta)}`);
+    if(Math.abs(calc-o.meta)>1) warn.push(`${n}: soma dos RNs ${fmtFull(calc)} ≠ meta da planilha ${fmtFull(o.meta)}`);
   }
   let metaTT=Object.values(ops).reduce((a,o)=>a+o.meta,0);
   if(METAS.tt!=null&&Math.abs(METAS.tt-metaTT)>1) warn.push(`Cobeb TT: soma ${fmtFull(metaTT)} ≠ planilha ${fmtFull(METAS.tt)}`);
@@ -787,15 +787,15 @@ function renderMetas(){
     let rSalas=0;
     for(const sa of Object.keys(o.salas).sort((a,b)=>+a-+b)){
       const so=o.salas[sa]; const rS=realGv.get(op+'|'+sa)||0; rSalas+=rS;
-      rows.push({lv:2,id:op+'|'+sa,par:op,name:'Sala '+sa,...calc(so.meta,rS)});
+      rows.push({lv:2,id:op+'|'+sa,par:op,name:'GV '+sa,...calc(so.meta,rS)});
       let rSet=0;
       for(const st of so.setores.sort((a,b)=>+a.setor-+b.setor)){
         const r=realSet.get(op+'|'+sa+'|'+st.setor)||0; rSet+=r;
-        rows.push({lv:3,id:op+'|'+sa+'|'+st.setor,par:op+'|'+sa,name:'Setor '+st.setor,...calc(st.meta,r)});
+        rows.push({lv:3,id:op+'|'+sa+'|'+st.setor,par:op+'|'+sa,name:'RN '+st.setor,...calc(st.meta,r)});
       }
-      if(so.setores.length&&rS-rSet>1) rows.push({lv:3,id:op+'|'+sa+'|x',par:op+'|'+sa,name:'Outros setores (sem meta)',...calc(0,rS-rSet),nometa:true});
+      if(so.setores.length&&rS-rSet>1) rows.push({lv:3,id:op+'|'+sa+'|x',par:op+'|'+sa,name:'Outros RNs (sem meta)',...calc(0,rS-rSet),nometa:true});
     }
-    if(rOp-rSalas>1) rows.push({lv:2,id:op+'|x',par:op,name:'Outras salas (sem meta)',...calc(0,rOp-rSalas),nometa:true});
+    if(rOp-rSalas>1) rows.push({lv:2,id:op+'|x',par:op,name:'Outros GVs (sem meta)',...calc(0,rOp-rSalas),nometa:true});
   }
   const TT=calc(metaTT,realTT);
   rows.unshift({lv:0,id:'TT',par:null,name:'Cobeb TT',...TT});
@@ -814,7 +814,7 @@ function renderMetas(){
   const visible=r=>{ if(r.lv===0) return true; if(r.lv===1) return isOpen('TT'); if(r.lv===2) return isOpen('TT')&&isOpen(r.par); return isOpen('TT')&&isOpen(r.par.split('|')[0])&&isOpen(r.par); };
   const hasKids=id=>rows.some(r=>r.par===id);
   const pctTxt=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
-  let h='<thead><tr><th>Operação / Sala / Setor</th><th>Meta</th><th>Real</th><th>Lacuna</th><th>Tendência</th><th>Tendência %</th><th>MN</th><th></th></tr></thead><tbody>';
+  let h='<thead><tr><th>Operação / GV / RN</th><th>Meta</th><th>Real</th><th>Lacuna</th><th>Tendência</th><th>Tendência %</th><th>MN</th><th></th></tr></thead><tbody>';
   rows.filter(visible).forEach(r=>{
     const kids=hasKids(r.id);
     const caret=kids?`<span class="caret">${isOpen(r.id)?'▾':'▸'}</span>`:'<span class="caret"></span>';
