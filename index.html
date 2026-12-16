@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestão Marketplace COBEB</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f5f6f8; --surface:#ffffff; --border:#e3e5e9;
+  --text:#191919; --text-2:#666666; --text-3:#8a8f98;
+  --real:#257de0; --aa:#b7c3d3;
+  --up:#008a17; --down:#d63a3b; --accent:#257de0;
+  --warn-bg:#fff4e0; --warn-border:#f2a600; --warn-text:#6b4a00;
+  --grid:#eceef1;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme:dark;
+    --bg:#111214; --surface:#191919; --border:#2c2e33;
+    --text:#efefef; --text-2:#9c9c9c; --text-3:#7a7f88;
+    --real:#338ced; --aa:#4a5566;
+    --up:#0aac23; --down:#eb6263; --accent:#338ced;
+    --warn-bg:#2e2410; --warn-border:#d28e05; --warn-text:#f3d79a;
+    --grid:#26282c;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+header{background:var(--surface);border-bottom:1px solid var(--border);padding:14px 24px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:650}
+header h1 span{color:var(--text-2);font-weight:400}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{border:0;background:none;padding:8px 12px;border-radius:8px;color:var(--text-2);font:inherit;cursor:pointer}
+nav button.active{background:var(--bg);color:var(--text);font-weight:600}
+nav button:disabled{cursor:default;opacity:.55}
+nav button small{font-size:11px;margin-left:4px}
+main{padding:20px 24px;max-width:1400px;margin:0 auto}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.upload{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer}
+.btn.ghost{background:none;color:var(--text);border:1px solid var(--border);font-weight:500}
+.muted{color:var(--text-2)}
+.small{font-size:12px}
+.banner{background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);border-radius:10px;padding:10px 14px;margin-top:12px;font-size:13px;line-height:1.45}
+.banner b{font-weight:650}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-2);min-width:130px}
+select,input[type=search]{font:inherit;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);max-width:220px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.kpi .l{font-size:12px;color:var(--text-2)}
+.kpi .v{font-size:24px;font-weight:650;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:12px;color:var(--text-2);margin-top:2px}
+.up{color:var(--up)} .down{color:var(--down)}
+.grid2{display:grid;grid-template-columns:3fr 2fr;gap:16px}
+@media (max-width:1000px){.grid2{grid-template-columns:1fr}}
+h2{font-size:15px;margin:0 0 2px;font-weight:650}
+.sub{font-size:12px;color:var(--text-2);margin-bottom:12px}
+.chartbox{position:relative;height:320px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--surface);color:var(--text-2);padding:7px 12px;font:inherit;cursor:pointer}
+.seg button.on{background:var(--accent);color:#fff;font-weight:600}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap}
+th{font-size:12px;color:var(--text-2);font-weight:600;cursor:pointer;user-select:none;position:sticky;top:0;background:var(--surface)}
+th:first-child,td:first-child{text-align:left}
+td:first-child{white-space:normal}
+tbody tr:hover{background:var(--bg)}
+tbody tr.click{cursor:pointer}
+.tablewrap{max-height:460px;overflow:auto}
+.bar{display:inline-block;height:8px;border-radius:4px;background:var(--real);vertical-align:middle;margin-right:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:3px 10px;font-size:12px}
+.chip button{border:0;background:none;color:var(--text-2);cursor:pointer;font-size:14px;line-height:1;padding:0}
+.empty{text-align:center;padding:60px 20px;color:var(--text-2)}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--text-2);margin-bottom:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Gestão Marketplace <span>COBEB</span></h1>
+  <nav>
+    <button class="active">Real vs Ano Anterior</button>
+    <button disabled>Metas <small>em breve</small></button>
+    <button disabled>Setor / GV / RN <small>em breve</small></button>
+    <button disabled>Cidades e regiões <small>em breve</small></button>
+  </nav>
+</header>
+
+<main>
+  <section class="card">
+    <div class="upload">
+      <button class="btn" id="btnUpload">Carregar relatório (.xlsx)</button>
+      <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple hidden>
+      <button class="btn ghost" id="btnClear" hidden>Limpar dados</button>
+      <span class="muted small" id="fileInfo">Nenhum arquivo carregado. Você pode selecionar vários arquivos de uma vez (ex.: um por operação) — eles são somados.</span>
+    </div>
+    <div id="warnings"></div>
+  </section>
+
+  <div id="app" hidden>
+    <section class="card">
+      <div class="row" id="filters"></div>
+      <div class="row" style="margin-top:10px" id="chips"></div>
+    </section>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="grid2">
+      <section class="card">
+        <h2>Faturamento GMV por mês</h2>
+        <div class="sub" id="chartSub"></div>
+        <div class="legend"><span><i style="background:var(--aa)"></i><span id="lgAA"></span></span><span><i style="background:var(--real)"></i><span id="lgReal"></span></span></div>
+        <div class="chartbox"><canvas id="chMonth"></canvas></div>
+        <details><summary>Ver em tabela</summary><div id="monthTable"></div></details>
+      </section>
+      <section class="card">
+        <h2>Quem mais puxou a variação</h2>
+        <div class="sub" id="topSub"></div>
+        <div class="chartbox"><canvas id="chTop"></canvas></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <div>
+          <h2>Ranking Real vs AA</h2>
+          <div class="sub" style="margin:0" id="rankSub"></div>
+        </div>
+        <div class="row">
+          <div class="seg" id="levelSeg">
+            <button data-l="forn" class="on">Indústria</button>
+            <button data-l="fam">Família</button>
+            <button data-l="marca">Produto</button>
+          </div>
+          <input type="search" id="search" placeholder="Buscar...">
+        </div>
+      </div>
+      <div class="tablewrap"><table id="rank"></table></div>
+    </section>
+  </div>
+
+  <div class="card empty" id="emptyState">
+    Carregue o relatório de faturamento do Marketplace (export com as colunas Operação, Código GV, Ano, Mês, Faturamento Market Place (GMV), Marca, Nome Fornec. Mktplace…) para ver o Real vs Ano Anterior.
+  </div>
+</main>
+
+<script>
+/* Dados embutidos opcionais (versão local com dados). No repositório fica vazio. */
+const EMBEDDED = /*__DATA__*/null;
+
+const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const DIMS = ['op','gv','setor','cidade','seg','forn','fam','marca'];
+const DIM_LABEL = {op:'Operação',gv:'GV',setor:'Setor',cidade:'Cidade',seg:'Segmento',forn:'Indústria',fam:'Família',marca:'Produto'};
+const COLS = {
+  op:['Operação','Operacao'], gv:['Código GV','Codigo GV'], setor:['5. Código Setor','Código Setor'],
+  cidade:['Cidade'], seg:['Segmentação Primária','Segmentacao Primaria'],
+  forn:['Nome Fornec. Mktplace','Fornecedor'], fam:['Familia','Família'], marca:['Marca'],
+  ano:['Ano'], mes:['Mês','Mes'], gmv:['Faturamento Market Place (GMV)','Faturamento']
+};
+
+/* ---------- Armazenamento colunar ---------- */
+let DB = null;          // {dict:{dim:[nomes]}, cols:{dim:Int32Array...}, ano, mes, gmv, n}
+let FILES = [];          // metadados de arquivos
+const state = {level:'forn', sort:'r', dir:-1, search:'', f:{}, mIni:1, mFim:12};
+
+function newBuilder(){
+  const dict={}, index={}, cols={};
+  DIMS.forEach(d=>{dict[d]=[];index[d]=new Map();cols[d]=[];});
+  return {dict,index,cols,ano:[],mes:[],gmv:[]};
+}
+function code(b,d,v){
+  let k = (v===null||v===undefined||v==='' ) ? 'Indefinido' : String(v).trim();
+  if(k==='-1') k='Indefinido';
+  let i=b.index[d].get(k);
+  if(i===undefined){i=b.dict[d].length;b.dict[d].push(k);b.index[d].set(k,i);}
+  return i;
+}
+function addRow(b,r){
+  DIMS.forEach(d=>b.cols[d].push(code(b,d,r[d])));
+  b.ano.push(r.ano); b.mes.push(r.mes); b.gmv.push(r.gmv);
+}
+function finalize(b){
+  const out={dict:b.dict,cols:{},n:b.ano.length};
+  DIMS.forEach(d=>out.cols[d]=Int32Array.from(b.cols[d]));
+  out.ano=Int16Array.from(b.ano); out.mes=Int8Array.from(b.mes); out.gmv=Float64Array.from(b.gmv);
+  return out;
+}
+let BUILDER = newBuilder();
+
+function fromEmbedded(E){
+  const b=newBuilder();
+  DIMS.forEach(d=>{E.dict[d].forEach(k=>{b.index[d].set(k,b.dict[d].length);b.dict[d].push(k);});});
+  DIMS.forEach(d=>b.cols[d]=E.cols[d]);
+  b.ano=E.ano; b.mes=E.mes; b.gmv=E.gmv;
+  return b;
+}
+
+/* ---------- Leitura de arquivo ---------- */
+function findCol(header,keys){
+  const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+  const H=header.map(norm);
+  for(const k of keys){const i=H.indexOf(norm(k)); if(i>=0) return i;}
+  return -1;
+}
+async function readFile(file){
+  const buf=await file.arrayBuffer();
+  const wb=XLSX.read(buf,{type:'array'});
+  const ws=wb.Sheets[wb.SheetNames[0]];
+  const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null});
+  let h=rows.findIndex(r=>r&&r.some(c=>String(c||'').includes('Faturamento')));
+  if(h<0) throw new Error('Não encontrei a coluna de Faturamento (GMV).');
+  const header=rows[h], ix={};
+  for(const k in COLS){ix[k]=findCol(header,COLS[k]);}
+  const missing=['ano','mes','gmv','op'].filter(k=>ix[k]<0);
+  if(missing.length) throw new Error('Colunas ausentes: '+missing.map(m=>COLS[m][0]).join(', '));
+  const meta={name:file.name,rows:0,sum:0,total:null,truncated:false,filtros:null};
+  for(let i=h+1;i<rows.length;i++){
+    const r=rows[i]; if(!r) continue;
+    const first=String(r[0]??'');
+    if(first.startsWith('Exported data exceeded')){meta.truncated=true;continue;}
+    if(first.startsWith('Filtros aplicados')){meta.filtros=first;continue;}
+    if(first==='Total'){meta.total=+r[ix.gmv];continue;}
+    const ano=+r[ix.ano], mes=+r[ix.mes], gmv=+r[ix.gmv];
+    if(!ano||!mes||isNaN(gmv)) continue;
+    const o={ano,mes,gmv};
+    DIMS.forEach(d=>{o[d]=ix[d]>=0?r[ix[d]]:null;});
+    addRow(BUILDER,o); meta.rows++; meta.sum+=gmv;
+  }
+  return meta;
+}
+
+document.getElementById('btnUpload').onclick=()=>document.getElementById('file').click();
+document.getElementById('btnClear').onclick=()=>{BUILDER=newBuilder();FILES=[];DB=null;render();};
+document.getElementById('file').onchange=async e=>{
+  const info=document.getElementById('fileInfo');
+  for(const f of e.target.files){
+    info.textContent='Lendo '+f.name+'…';
+    try{FILES.push(await readFile(f));}
+    catch(err){FILES.push({name:f.name,error:err.message});}
+  }
+  e.target.value='';
+  DB=BUILDER.ano.length?finalize(BUILDER):null;
+  initPeriod(); render();
+};
+
+/* ---------- Formatação ---------- */
+const fmtR=v=>{const a=Math.abs(v);let s;
+  if(a>=1e6) s=(v/1e6).toLocaleString('pt-BR',{maximumFractionDigits:2})+' mi';
+  else if(a>=1e3) s=(v/1e3).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil';
+  else s=v.toLocaleString('pt-BR',{maximumFractionDigits:0});
+  return 'R$ '+s;};
+const fmtFull=v=>'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:0});
+const fmtP=v=>(v===null||!isFinite(v))?'—':((v>0?'+':'')+(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%');
+const pct=(r,a)=>a>0?r/a-1:(r>0?null:null);
+const cls=v=>v>0?'up':(v<0?'down':'');
+const arrow=v=>v>0?'▲ ':(v<0?'▼ ':'');
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* ---------- Período ---------- */
+let CUR=null, PREV=null, LASTM=12, PARTIAL=false;
+function initPeriod(){
+  if(!DB) return;
+  let maxA=0; for(let i=0;i<DB.n;i++) if(DB.ano[i]>maxA) maxA=DB.ano[i];
+  CUR=maxA; PREV=maxA-1;
+  let mm=0; for(let i=0;i<DB.n;i++) if(DB.ano[i]===CUR&&DB.mes[i]>mm) mm=DB.mes[i];
+  LASTM=mm;
+  const now=new Date();
+  PARTIAL = (CUR===now.getFullYear() && LASTM===now.getMonth()+1);
+  state.mIni=1; state.mFim = PARTIAL && LASTM>1 ? LASTM-1 : LASTM;
+}
+
+/* ---------- Filtros ---------- */
+function passes(i,skip){
+  for(const d in state.f){ if(d===skip) continue; const v=state.f[d]; if(v!=null && DB.cols[d][i]!==v) return false; }
+  return true;
+}
+function buildFilters(){
+  const box=document.getElementById('filters'); box.innerHTML='';
+  ['op','gv','setor','cidade','seg','forn'].forEach(d=>{
+    // opções em cascata: só o que existe com os demais filtros
+    const seen=new Set();
+    for(let i=0;i<DB.n;i++) if(passes(i,d)) seen.add(DB.cols[d][i]);
+    const opts=[...seen].map(k=>[k,DB.dict[d][k]]).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR',{numeric:true}));
+    const l=document.createElement('label'); l.className='f'; l.textContent=DIM_LABEL[d];
+    const s=document.createElement('select');
+    s.innerHTML='<option value="">Todos</option>'+opts.map(([k,n])=>`<option value="${k}" ${state.f[d]===k?'selected':''}>${esc(n)}</option>`).join('');
+    s.onchange=()=>{state.f[d]=s.value===''?null:+s.value; render();};
+    l.appendChild(s); box.appendChild(l);
+  });
+  const mk=(lbl,key)=>{
+    const l=document.createElement('label'); l.className='f'; l.textContent=lbl;
+    const s=document.createElement('select');
+    s.innerHTML=MESES.map((m,i)=>`<option value="${i+1}" ${state[key]===i+1?'selected':''}>${m}${(PARTIAL&&i+1===LASTM)?' (parcial)':''}</option>`).join('');
+    s.onchange=()=>{state[key]=+s.value; if(state.mIni>state.mFim){ if(key==='mIni') state.mFim=state.mIni; else state.mIni=state.mFim;} render();};
+    l.appendChild(s); box.appendChild(l);
+  };
+  mk('Mês inicial','mIni'); mk('Mês final','mFim');
+  // chips
+  const chips=document.getElementById('chips'); chips.innerHTML='';
+  const act=Object.entries(state.f).filter(([d,v])=>v!=null);
+  act.forEach(([d,v])=>{
+    const c=document.createElement('span'); c.className='chip';
+    c.innerHTML=`${DIM_LABEL[d]}: <b>${esc(DB.dict[d][v])}</b> <button title="Remover">×</button>`;
+    c.querySelector('button').onclick=()=>{state.f[d]=null;render();};
+    chips.appendChild(c);
+  });
+  if(act.length>1){const c=document.createElement('button');c.className='btn ghost small';c.textContent='Limpar filtros';c.onclick=()=>{state.f={};render();};chips.appendChild(c);}
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- Avisos ---------- */
+function renderWarnings(){
+  const w=document.getElementById('warnings'); let h='';
+  FILES.forEach(f=>{
+    if(f.error){h+=`<div class="banner"><b>${esc(f.name)}:</b> ${esc(f.error)}</div>`;return;}
+    if(f.truncated||(f.total&&f.sum<f.total*0.995)){
+      const share=f.total?` O arquivo trouxe <b>${fmtR(f.sum)}</b> de um total de <b>${fmtR(f.total)}</b> (${(f.sum/f.total*100).toLocaleString('pt-BR',{maximumFractionDigits:0})}%).`:'';
+      h+=`<div class="banner"><b>Export incompleto (${esc(f.name)}).</b> O sistema avisou que o volume passou do limite e cortou linhas.${share} Os números abaixo ficam subestimados — principalmente das operações que aparecem por último no arquivo. Exporte em partes menores (ex.: uma operação ou um ano por arquivo) e carregue todos juntos.</div>`;
+    }
+  });
+  if(PARTIAL) h+=`<div class="banner"><b>${MESES[LASTM-1]}/${CUR} ainda está em andamento</b> e o relatório não traz o dia, então comparar com o mês cheio do ano anterior sempre faz ele parecer pior. Por isso o período padrão vai até ${MESES[LASTM-2]||MESES[0]}; você pode incluí-lo no filtro de mês final.</div>`;
+  w.innerHTML=h;
+}
+
+/* ---------- Render ---------- */
+let chM=null, chT=null;
+function render(){
+  const has=!!DB;
+  document.getElementById('app').hidden=!has;
+  document.getElementById('emptyState').hidden=has;
+  document.getElementById('btnClear').hidden=!FILES.length;
+  const ok=FILES.filter(f=>!f.error);
+  document.getElementById('fileInfo').textContent = !FILES.length ? (has?'Dados de exemplo carregados.':'Nenhum arquivo carregado.')
+    : ok.length+' arquivo(s): '+ok.map(f=>f.name).join(', ')+' — '+(has?DB.n.toLocaleString('pt-BR'):0)+' linhas';
+  renderWarnings();
+  if(!has) return;
+  buildFilters();
+
+  const mI=state.mIni, mF=state.mFim, L=state.level;
+  const monthR=new Array(12).fill(0), monthA=new Array(12).fill(0);
+  const byR=new Map(), byA=new Map(), parentOf=new Map();
+  let R=0,A=0;
+  const lc=DB.cols[L], fc=DB.cols.forn;
+  for(let i=0;i<DB.n;i++){
+    const a=DB.ano[i]; if(a!==CUR&&a!==PREV) continue;
+    if(!passes(i)) continue;
+    const m=DB.mes[i], v=DB.gmv[i];
+    if(a===CUR) monthR[m-1]+=v; else monthA[m-1]+=v;
+    if(m<mI||m>mF) continue;
+    const k=lc[i];
+    if(L!=='forn' && !parentOf.has(k)) parentOf.set(k,fc[i]);
+    if(a===CUR){R+=v;byR.set(k,(byR.get(k)||0)+v);} else {A+=v;byA.set(k,(byA.get(k)||0)+v);}
+  }
+  const per = mI===mF ? `${MESES[mI-1]}` : `${MESES[mI-1]}–${MESES[mF-1]}`;
+
+  // KPIs
+  const keys=new Set([...byR.keys(),...byA.keys()]);
+  let cres=0,caiu=0,novos=0,perdidos=0;
+  keys.forEach(k=>{const r=byR.get(k)||0,a=byA.get(k)||0; if(a===0&&r>0)novos++; else if(r===0&&a>0)perdidos++; else if(r>a)cres++; else if(r<a)caiu++;});
+  const dv=R-A, dp=pct(R,A);
+  document.getElementById('kpis').innerHTML=`
+    <div class="kpi"><div class="l">Real ${per}/${CUR}</div><div class="v">${fmtR(R)}</div><div class="s">${fmtFull(R)}</div></div>
+    <div class="kpi"><div class="l">Ano anterior ${per}/${PREV}</div><div class="v">${fmtR(A)}</div><div class="s">${fmtFull(A)}</div></div>
+    <div class="kpi"><div class="l">Variação R$</div><div class="v ${cls(dv)}">${arrow(dv)}${fmtR(dv)}</div><div class="s">${fmtFull(dv)}</div></div>
+    <div class="kpi"><div class="l">Variação %</div><div class="v ${cls(dv)}">${arrow(dv)}${fmtP(dp)}</div><div class="s">Real ÷ AA − 1</div></div>
+    <div class="kpi"><div class="l">${DIM_LABEL[L]}s</div><div class="v">${cres} <span class="up" style="font-size:14px">▲ crescendo</span></div><div class="s"><span class="down">▼ ${caiu} caindo</span> · ${novos} novos · ${perdidos} sem venda em ${CUR}</div></div>`;
+
+  // Gráfico mensal
+  const lastShown = CUR===PREV+1 ? LASTM : 12;
+  const labels=MESES.map((m,i)=>m+((PARTIAL&&i+1===LASTM)?'*':''));
+  const realData=monthR.map((v,i)=>i+1>LASTM?null:v);
+  document.getElementById('lgReal').textContent='Real '+CUR;
+  document.getElementById('lgAA').textContent='Ano anterior '+PREV;
+  document.getElementById('chartSub').textContent='Barras claras = meses fora do período filtrado'+(PARTIAL?` · * ${MESES[LASTM-1]} parcial`:'');
+  const inP=i=>i+1>=mI&&i+1<=mF;
+  const cReal=css('--real'), cAA=css('--aa'), cTxt=css('--text-2'), cGrid=css('--grid');
+  const ds=[
+    {label:'Ano anterior '+PREV,data:monthA,backgroundColor:monthA.map((_,i)=>inP(i)?cAA:cAA+'66'),borderRadius:4,borderSkipped:'bottom',maxBarThickness:22},
+    {label:'Real '+CUR,data:realData,backgroundColor:realData.map((_,i)=>inP(i)?cReal:cReal+'55'),borderRadius:4,borderSkipped:'bottom',maxBarThickness:22}
+  ];
+  const tip={callbacks:{
+    label:c=>`${c.dataset.label}: ${fmtFull(c.parsed.y||0)}`,
+    footer:items=>{const i=items[0].dataIndex;const r=monthR[i],a=monthA[i]; if(i+1>LASTM) return ''; return `Var: ${fmtFull(r-a)} (${fmtP(pct(r,a))})`;}
+  }};
+  if(chM) chM.destroy();
+  chM=new Chart(document.getElementById('chMonth'),{type:'bar',data:{labels,datasets:ds},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      datasets:{bar:{categoryPercentage:.7,barPercentage:.9}},
+      plugins:{legend:{display:false},tooltip:tip},
+      scales:{x:{grid:{display:false},ticks:{color:cTxt}},y:{grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>fmtR(v)}}}}});
+  // tabela mensal
+  let mt='<table><thead><tr><th>Mês</th><th>AA '+PREV+'</th><th>Real '+CUR+'</th><th>Var R$</th><th>Var %</th></tr></thead><tbody>';
+  for(let i=0;i<12;i++){ if(i+1>LASTM) continue; const r=monthR[i],a=monthA[i];
+    mt+=`<tr><td>${labels[i]}</td><td>${fmtFull(a)}</td><td>${fmtFull(r)}</td><td class="${cls(r-a)}">${fmtFull(r-a)}</td><td class="${cls(r-a)}">${fmtP(pct(r,a))}</td></tr>`;}
+  document.getElementById('monthTable').innerHTML=mt+'</tbody></table>';
+
+  // Ranking
+  let list=[...keys].map(k=>{const r=byR.get(k)||0,a=byA.get(k)||0;return{k,name:DB.dict[L][k],par:L!=='forn'?DB.dict.forn[parentOf.get(k)]:'',r,a,d:r-a,p:pct(r,a),sh:R?r/R:0};});
+  // Top contribuidores (gráfico)
+  const sorted=[...list].sort((x,y)=>y.d-x.d);
+  const top=sorted.slice(0,5).filter(x=>x.d>0), bot=sorted.slice(-5).filter(x=>x.d<0);
+  const tl=[...top,...bot];
+  document.getElementById('topSub').textContent=`Maiores altas e quedas em R$ por ${DIM_LABEL[L].toLowerCase()} · ${per} ${CUR} vs ${PREV}`;
+  const cUp=css('--up'), cDn=css('--down');
+  if(chT) chT.destroy();
+  chT=new Chart(document.getElementById('chTop'),{type:'bar',
+    data:{labels:tl.map(x=>x.name.length>26?x.name.slice(0,25)+'…':x.name),datasets:[{data:tl.map(x=>x.d),backgroundColor:tl.map(x=>x.d>=0?cUp:cDn),borderRadius:4,borderSkipped:false,maxBarThickness:18}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{title:it=>tl[it[0].dataIndex].name,label:c=>{const x=tl[c.dataIndex];return[`Var: ${fmtFull(x.d)} (${fmtP(x.p)})`,`Real: ${fmtFull(x.r)} · AA: ${fmtFull(x.a)}`];}}}},
+      onClick:(e,els)=>{if(els.length) drill(tl[els[0].index].k);},
+      scales:{x:{grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>fmtR(v)}},y:{grid:{display:false},ticks:{color:cTxt}}}}});
+
+  // Tabela ranking
+  const q=state.search.toLowerCase();
+  if(q) list=list.filter(x=>x.name.toLowerCase().includes(q)||x.par.toLowerCase().includes(q));
+  const sk=state.sort, dir=state.dir;
+  list.sort((x,y)=>{let a=x[sk],b=y[sk]; if(sk==='name') return dir*String(a).localeCompare(b,'pt-BR'); a=a??-Infinity;b=b??-Infinity; return dir*(a-b);});
+  const maxR=Math.max(1,...list.map(x=>x.r));
+  const th=(k,t)=>`<th data-k="${k}">${t}${sk===k?(dir<0?' ↓':' ↑'):''}</th>`;
+  let h='<thead><tr>'+th('name',DIM_LABEL[L])+(L!=='forn'?th('par','Indústria'):'')+th('a','AA '+PREV)+th('r','Real '+CUR)+th('d','Var R$')+th('p','Var %')+th('sh','Part. %')+'</tr></thead><tbody>';
+  list.slice(0,500).forEach(x=>{
+    h+=`<tr class="${L==='forn'?'click':''}" data-k="${x.k}"><td>${esc(x.name)}</td>${L!=='forn'?`<td style="text-align:left" class="muted">${esc(x.par)}</td>`:''}<td>${fmtFull(x.a)}</td><td><span class="bar" style="width:${Math.round(x.r/maxR*60)}px"></span>${fmtFull(x.r)}</td><td class="${cls(x.d)}">${fmtFull(x.d)}</td><td class="${cls(x.d)}">${x.a===0&&x.r>0?'novo':fmtP(x.p)}</td><td>${(x.sh*100).toLocaleString('pt-BR',{maximumFractionDigits:1})}%</td></tr>`;
+  });
+  h+='</tbody>';
+  const tb=document.getElementById('rank'); tb.innerHTML=h;
+  tb.querySelectorAll('th').forEach(t=>t.onclick=()=>{const k=t.dataset.k; if(state.sort===k) state.dir*=-1; else {state.sort=k; state.dir=k==='name'||k==='par'?1:-1;} render();});
+  if(L==='forn') tb.querySelectorAll('tbody tr').forEach(tr=>tr.onclick=()=>drill(+tr.dataset.k));
+  document.getElementById('rankSub').textContent=`${list.length.toLocaleString('pt-BR')} itens · ${per} ${CUR} vs ${PREV}`+(L==='forn'?' · clique numa indústria para ver os produtos dela':'')+(list.length>500?' · mostrando 500 primeiros':'');
+}
+function drill(k){
+  if(state.level==='forn'){state.f.forn=k; setLevel('marca');}
+}
+function setLevel(l){
+  state.level=l;
+  document.querySelectorAll('#levelSeg button').forEach(b=>b.classList.toggle('on',b.dataset.l===l));
+  render();
+}
+document.querySelectorAll('#levelSeg button').forEach(b=>b.onclick=()=>setLevel(b.dataset.l));
+document.getElementById('search').oninput=e=>{state.search=e.target.value;render();};
+
+if(EMBEDDED){ BUILDER=fromEmbedded(EMBEDDED); FILES=EMBEDDED.files||[]; DB=finalize(BUILDER); initPeriod(); }
+render();
+</script>
+</body>
+</html>
