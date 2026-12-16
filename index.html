@@ -212,9 +212,9 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <div class="kpis" id="akpis"></div>
       <section class="card">
         <h2>SKU/PDV por mês</h2>
-        <div class="sub">Média de SKUs diferentes comprados por PDV positivado no mês · respeita os filtros (exceto período)</div>
+        <div class="sub">Média de SKUs diferentes comprados por PDV positivado no mês · % = variação do ano atual sobre o anterior · respeita os filtros (exceto meses)</div>
         <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
-        <div class="chartbox" style="height:240px"><canvas id="chSkuMes"></canvas></div>
+        <div class="chartbox" style="height:300px"><canvas id="chSkuMes"></canvas></div>
       </section>
 
       <section class="card">
@@ -744,13 +744,26 @@ function renderAnal(){
   const labels=MESES.map((m,i)=>m+((PARTIAL&&i+1===LASTM)?'*':''));
   const lr=MESES.map((_,i)=>i+1>LASTM?null:G.at(0,12+i)), la=MESES.map((_,i)=>G.at(0,i));
   if(chSkuMes) chSkuMes.destroy();
-  chSkuMes=new Chart(document.getElementById('chSkuMes'),{type:'line',
+  const vpct=MESES.map((_,i)=>(lr[i]!=null&&la[i])?lr[i]/la[i]-1:null);
+  const cUp2=css('--up'), cDn2=css('--down'), cTx=css('--text');
+  chSkuMes=new Chart(document.getElementById('chSkuMes'),{type:'bar',
     data:{labels,datasets:[
-      {label:'Ano anterior '+PREV,data:la,borderColor:cAA,backgroundColor:cAA,borderWidth:2,pointRadius:4,tension:.25},
-      {label:'Real '+CUR,data:lr,borderColor:cReal,backgroundColor:cReal,borderWidth:2,pointRadius:4,tension:.25}]},
+      {label:'Ano anterior '+PREV,data:la,backgroundColor:cAA,borderRadius:4,borderSkipped:'bottom',maxBarThickness:26},
+      {label:'Real '+CUR,data:lr,backgroundColor:cReal,borderRadius:4,borderSkipped:'bottom',maxBarThickness:26}]},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${f2(c.parsed.y)}`}}},
-      scales:{x:{grid:{display:false},ticks:{color:cTxt}},y:{grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>f2(v)}}}}});
+      layout:{padding:{top:26}},
+      datasets:{bar:{categoryPercentage:.72,barPercentage:.9}},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${f2(c.parsed.y)}`,footer:it=>{const v=vpct[it[0].dataIndex];return v==null?'':`${CUR} vs ${PREV}: ${fmtP(v)}`;}}}},
+      scales:{x:{grid:{display:false},ticks:{color:cTxt}},y:{beginAtZero:true,grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>f2(v)}}}},
+    plugins:[{id:'pctLabels',afterDatasetsDraw(ch){
+      const c=ch.ctx, m0=ch.getDatasetMeta(0), m1=ch.getDatasetMeta(1);
+      c.save(); c.textAlign='center'; c.textBaseline='bottom'; c.font='600 12px system-ui,-apple-system,Segoe UI,sans-serif';
+      vpct.forEach((v,i)=>{ if(v==null) return;
+        const b0=m0.data[i], b1=m1.data[i]; if(!b0||!b1) return;
+        const x=(b0.x+b1.x)/2, y=Math.min(b0.y,b1.y)-6;
+        c.fillStyle=v>0?cUp2:(v<0?cDn2:cTx);
+        c.fillText((v>0?'▲ +':(v<0?'▼ ':''))+(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%',x,y);
+      }); c.restore();}}]});
 
   // Tabela/gráfico genérico por grupo
   // Tabela + 2 gráficos por grupo. baseMode: 'own' = carteira do próprio grupo; 'total' = carteira total
