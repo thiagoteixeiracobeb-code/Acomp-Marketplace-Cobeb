@@ -71,6 +71,15 @@ td:first-child{white-space:normal}
 tbody tr:hover{background:var(--bg)}
 tbody tr.click{cursor:pointer}
 .tablewrap{max-height:460px;overflow:auto}
+.st{font-size:12px;font-weight:600;white-space:nowrap}
+.st.ok{color:var(--up)} .st.at{color:var(--warn-text)} .st.bad{color:var(--down)}
+tr.lv0 td{font-weight:700;background:var(--bg)}
+tr.lv1 td{font-weight:600}
+tr.lv1 td:first-child{padding-left:14px}
+tr.lv2 td:first-child{padding-left:34px}
+tr.lv3 td:first-child{padding-left:56px;color:var(--text-2)}
+tr.tog td:first-child{cursor:pointer}
+.caret{display:inline-block;width:14px;color:var(--text-2)}
 .bar{display:inline-block;height:8px;border-radius:4px;background:var(--real);vertical-align:middle;margin-right:6px}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:3px 10px;font-size:12px}
 .chip button{border:0;background:none;color:var(--text-2);cursor:pointer;font-size:14px;line-height:1;padding:0}
@@ -87,7 +96,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
   <nav>
     <button class="active" data-tab="real">Real vs Ano Anterior</button>
     <button data-tab="anal">Análises</button>
-    <button disabled>Metas <small>em breve</small></button>
+    <button data-tab="metas">Metas</button>
     <button disabled>Setor / GV / RN <small>em breve</small></button>
     <button disabled>Cidades e regiões <small>em breve</small></button>
   </nav>
@@ -105,7 +114,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
   </section>
 
   <div id="app" hidden>
-    <section class="card">
+    <section class="card" id="filterCard">
       <div class="row" id="filters"></div>
       <div class="row" style="margin-top:10px" id="chips"></div>
     </section>
@@ -145,6 +154,35 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       </div>
       <div class="tablewrap"><table id="rank"></table></div>
     </section>
+    </div>
+
+    <div id="tabMetas" hidden>
+      <section class="card">
+        <div class="row" style="align-items:center;gap:16px">
+          <button class="btn" id="btnMetas">Carregar metas (.xlsx)</button>
+          <input type="file" id="fileMetas" accept=".xlsx,.xls" hidden>
+          <span class="muted small" id="metasInfo">Nenhuma planilha de metas carregada.</span>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <label class="f">Mês das metas<select id="mMes"></select></label>
+          <label class="f">Dados até (dia)<input type="date" id="mAte" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></label>
+          <label class="f" style="flex-direction:row;align-items:center;gap:6px;min-width:auto;padding-bottom:8px"><input type="checkbox" id="mSab"> Sábado conta como dia útil</label>
+          <span class="muted small" id="mDU" style="padding-bottom:8px"></span>
+        </div>
+        <div id="metasWarn"></div>
+      </section>
+      <div class="kpis" id="mkpis"></div>
+      <section class="card">
+        <h2>Meta vs Real por operação, sala e setor</h2>
+        <div class="sub">Clique numa operação ou sala para abrir os níveis abaixo · Lacuna = Meta − Real · Tendência = Real ÷ dias úteis passados × dias úteis do mês · MN = média por dia útil necessária para bater a meta</div>
+        <div class="row" style="margin-bottom:10px"><button class="btn ghost small" id="mExp">Abrir tudo</button><button class="btn ghost small" id="mCol">Fechar tudo</button></div>
+        <div class="tablewrap" style="max-height:none"><table id="tMetas"></table></div>
+      </section>
+      <section class="card">
+        <h2>Tendência % da meta por sala</h2>
+        <div class="sub">Linha tracejada = 100% da meta</div>
+        <div class="chartbox" id="mBox"><canvas id="chMetas"></canvas></div>
+      </section>
     </div>
 
     <div id="tabAnal" hidden>
@@ -195,6 +233,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 <script>
 /* Dados embutidos opcionais (versão local com dados). No repositório fica vazio. */
 const EMBEDDED = /*__DATA__*/null;
+const EMB_METAS = /*__METAS__*/null;
 
 const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const DIMS = ['op','gv','setor','cidade','seg','forn','fam','marca','pdv'];
@@ -405,7 +444,9 @@ function render(){
   buildFilters();
   document.getElementById('tabReal').hidden = state.tab!=='real';
   document.getElementById('tabAnal').hidden = state.tab!=='anal';
-  if(state.tab==='anal') renderAnal(); else renderReal();
+  document.getElementById('tabMetas').hidden = state.tab!=='metas';
+  document.getElementById('filterCard').hidden = state.tab==='metas';
+  if(state.tab==='anal') renderAnal(); else if(state.tab==='metas') renderMetas(); else renderReal();
 }
 function renderReal(){
 
@@ -603,6 +644,208 @@ function renderAnal(){
     g=>{state.f.forn=g;render();});
 }
 
+/* ---------- Metas ---------- */
+let METAS=null;   // {name, tt, ops:{LP:{meta,salas:{22:v}}}, setores:[{setor,sala,meta}]}
+const MS={mes:null, ate:null, sab:false, open:new Set(['TT'])};
+const OPKEY={AB:'abaete',LP:'lp',PM:'para de minas'};
+const normS=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+function opNameFor(code){
+  const k=OPKEY[code]; const names=DB?DB.dict.op:[];
+  return names.find(n=>{const x=normS(n); return k==='lp'? /\blp\b/.test(x) : x.includes(k);}) || ('Cobeb '+code);
+}
+function parseMetas(rows,name){
+  const M={name,tt:null,ops:{},setores:[]}; let op=null, sala=null, blocks=false;
+  for(const r of rows){
+    if(!r) continue;
+    const cells=r.filter(c=>c!==null&&c!==undefined&&String(c).trim()!=='');
+    if(cells.length<2) continue;
+    const [lab,val]=[cells[cells.length-2],cells[cells.length-1]];
+    const L=String(lab).trim(), num=typeof val==='number'?val:parseFloat(String(val).replace(/\./g,'').replace(',','.'));
+    let m;
+    if(/^cobeb\s*tt$/i.test(L)){M.tt=num;continue;}
+    if((m=L.match(/^cobeb\s+(\w+)$/i))&&!isNaN(num)){op=m[1].toUpperCase();M.ops[op]={meta:num,salas:{}};continue;}
+    if((m=L.match(/^sala\s*(\d+)$/i))){
+      if(isNaN(num)){blocks=true;sala=m[1];continue;}
+      if(!blocks&&op){M.ops[op].salas[m[1]]=num;}
+      continue;
+    }
+    if(blocks&&sala&&/^\d+$/.test(L)&&!isNaN(num)) M.setores.push({setor:L,sala,meta:num});
+  }
+  if(!M.setores.length&&!Object.keys(M.ops).length) throw new Error('Não reconheci o formato da planilha de metas.');
+  return M;
+}
+document.getElementById('btnMetas').onclick=()=>document.getElementById('fileMetas').click();
+document.getElementById('fileMetas').onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{
+    const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+    METAS=parseMetas(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null}),f.name);
+  }catch(err){alert('Erro ao ler metas: '+err.message);}
+  e.target.value=''; render();
+};
+document.getElementById('mMes').onchange=e=>{MS.mes=+e.target.value;MS.ate=null;render();};
+document.getElementById('mAte').onchange=e=>{MS.ate=e.target.value;render();};
+document.getElementById('mSab').onchange=e=>{MS.sab=e.target.checked;render();};
+document.getElementById('mExp').onclick=()=>{MS.open=new Set(['ALL']);render();};
+document.getElementById('mCol').onclick=()=>{MS.open=new Set();render();};
+
+const FERIADOS=['01-01','04-21','05-01','09-07','10-12','11-02','11-15','11-20','12-25'];
+function diasUteis(y,m,ateDia){
+  const last=new Date(y,m,0).getDate(); let tot=0,pas=0;
+  for(let d=1;d<=last;d++){
+    const dt=new Date(y,m-1,d), w=dt.getDay();
+    const key=String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+    const util = w!==0 && (w!==6||MS.sab) && !FERIADOS.includes(key);
+    if(util){tot++; if(d<=ateDia) pas++;}
+  }
+  return {tot,pas,rest:tot-pas};
+}
+function stTag(p){
+  if(p==null||!isFinite(p)) return '';
+  if(p>=1) return '<span class="st ok">✓ na meta</span>';
+  if(p>=0.9) return '<span class="st at">! perto</span>';
+  return '<span class="st bad">▼ abaixo</span>';
+}
+let chMetas=null;
+function renderMetas(){
+  const info=document.getElementById('metasInfo');
+  // mês
+  const sel=document.getElementById('mMes');
+  if(MS.mes==null) MS.mes=LASTM;
+  sel.innerHTML=MESES.map((m,i)=>`<option value="${i+1}" ${MS.mes===i+1?'selected':''}>${m}/${CUR}</option>`).join('');
+  const y=CUR, m=MS.mes, last=new Date(y,m,0).getDate();
+  // dados até: padrão = ontem se for o mês corrente, senão fim do mês
+  if(!MS.ate){
+    const now=new Date(); let d;
+    if(now.getFullYear()===y&&now.getMonth()+1===m){const t=new Date(now);t.setDate(t.getDate()-1);d=Math.max(1,t.getMonth()+1===m?t.getDate():1);}
+    else d=last;
+    MS.ate=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  }
+  const ate=document.getElementById('mAte'); ate.value=MS.ate; ate.min=`${y}-${String(m).padStart(2,'0')}-01`; ate.max=`${y}-${String(m).padStart(2,'0')}-${last}`;
+  document.getElementById('mSab').checked=MS.sab;
+  const ateDia=Math.min(last,Math.max(1,+MS.ate.slice(8,10)));
+  const DU=diasUteis(y,m,ateDia);
+  document.getElementById('mDU').textContent=`Dias úteis: ${DU.pas} passados de ${DU.tot} · faltam ${DU.rest}`;
+
+  if(!METAS){info.textContent='Nenhuma planilha de metas carregada.';['mkpis','tMetas','metasWarn'].forEach(i=>document.getElementById(i).innerHTML='');if(chMetas){chMetas.destroy();chMetas=null;}return;}
+  info.textContent='Metas: '+METAS.name;
+
+  // Real por op / gv / setor no mês
+  const realOp=new Map(), realGv=new Map(), realSet=new Map(), setOwner=new Map();
+  for(let i=0;i<DB.n;i++){
+    if(DB.ano[i]!==y||DB.mes[i]!==m) continue;
+    const op=DB.dict.op[DB.cols.op[i]], gv=DB.dict.gv[DB.cols.gv[i]], st=DB.dict.setor[DB.cols.setor[i]], v=DB.gmv[i];
+    realOp.set(op,(realOp.get(op)||0)+v);
+    realGv.set(op+'|'+gv,(realGv.get(op+'|'+gv)||0)+v);
+    realSet.set(op+'|'+gv+'|'+st,(realSet.get(op+'|'+gv+'|'+st)||0)+v);
+    if(!setOwner.has(st)) setOwner.set(st,new Map());
+    const o=setOwner.get(st); o.set(op,(o.get(op)||0)+v);
+  }
+  // Monta árvore a partir dos setores com meta
+  const ops={}; const warn=[];
+  const opOfSala=s=>{const c=Object.entries(METAS.ops).filter(([k,o])=>s in o.salas).map(([k])=>k);return c.length===1?c[0]:null;};
+  for(const s of METAS.setores){
+    let opName=null;
+    const own=setOwner.get(s.setor);
+    if(own){opName=[...own.entries()].sort((a,b)=>b[1]-a[1])[0][0];}
+    else{const c=opOfSala(s.sala); if(c) opName=opNameFor(c);}
+    if(!opName){
+      // tenta pela sala: qual op tem esse GV no histórico
+      for(let i=0;i<DB.n&&!opName;i++) if(DB.dict.gv[DB.cols.gv[i]]===s.sala) opName=DB.dict.op[DB.cols.op[i]];
+    }
+    opName=opName||'Sem operação';
+    ops[opName]=ops[opName]||{meta:0,salas:{}};
+    const so=ops[opName].salas[s.sala]=ops[opName].salas[s.sala]||{meta:0,setores:[]};
+    so.meta+=s.meta; ops[opName].meta+=s.meta; so.setores.push(s);
+  }
+  // Se não houver setores, usa resumo por operação/sala
+  if(!METAS.setores.length){
+    for(const [c,o] of Object.entries(METAS.ops)){const n=opNameFor(c);ops[n]={meta:o.meta,salas:{}};for(const [sa,v] of Object.entries(o.salas)) ops[n].salas[sa]={meta:v,setores:[]};}
+  }
+  // Confere com o resumo da planilha
+  for(const [c,o] of Object.entries(METAS.ops)){
+    const n=opNameFor(c), calc=ops[n]?ops[n].meta:0;
+    if(Math.abs(calc-o.meta)>1) warn.push(`${n}: soma dos setores ${fmtFull(calc)} ≠ meta da planilha ${fmtFull(o.meta)}`);
+  }
+  let metaTT=Object.values(ops).reduce((a,o)=>a+o.meta,0);
+  if(METAS.tt!=null&&Math.abs(METAS.tt-metaTT)>1) warn.push(`Cobeb TT: soma ${fmtFull(metaTT)} ≠ planilha ${fmtFull(METAS.tt)}`);
+  // operações com venda e sem meta
+  for(const [op,v] of realOp) if(!ops[op]&&v>0) warn.push(`${op} vendeu ${fmtFull(v)} em ${MESES[m-1]} e não tem meta na planilha (fica fora do total).`);
+  document.getElementById('metasWarn').innerHTML=warn.map(w=>`<div class="banner">${esc(w)}</div>`).join('');
+
+  const calc=(meta,real)=>{
+    const lac=meta-real, tend=DU.pas?real/DU.pas*DU.tot:null, tp=tend!=null&&meta?tend/meta:null;
+    const mn=DU.rest>0?Math.max(0,lac)/DU.rest:null;
+    return {meta,real,lac,tend,tp,mn,ating:meta?real/meta:null};
+  };
+  // linhas
+  const rows=[]; let realTT=0;
+  const opNames=Object.keys(ops).sort((a,b)=>ops[b].meta-ops[a].meta);
+  for(const op of opNames){
+    const o=ops[op]; const rOp=realOp.get(op)||0; realTT+=rOp;
+    rows.push({lv:1,id:op,par:'TT',name:op,...calc(o.meta,rOp)});
+    let rSalas=0;
+    for(const sa of Object.keys(o.salas).sort((a,b)=>+a-+b)){
+      const so=o.salas[sa]; const rS=realGv.get(op+'|'+sa)||0; rSalas+=rS;
+      rows.push({lv:2,id:op+'|'+sa,par:op,name:'Sala '+sa,...calc(so.meta,rS)});
+      let rSet=0;
+      for(const st of so.setores.sort((a,b)=>+a.setor-+b.setor)){
+        const r=realSet.get(op+'|'+sa+'|'+st.setor)||0; rSet+=r;
+        rows.push({lv:3,id:op+'|'+sa+'|'+st.setor,par:op+'|'+sa,name:'Setor '+st.setor,...calc(st.meta,r)});
+      }
+      if(so.setores.length&&rS-rSet>1) rows.push({lv:3,id:op+'|'+sa+'|x',par:op+'|'+sa,name:'Outros setores (sem meta)',...calc(0,rS-rSet),nometa:true});
+    }
+    if(rOp-rSalas>1) rows.push({lv:2,id:op+'|x',par:op,name:'Outras salas (sem meta)',...calc(0,rOp-rSalas),nometa:true});
+  }
+  const TT=calc(metaTT,realTT);
+  rows.unshift({lv:0,id:'TT',par:null,name:'Cobeb TT',...TT});
+
+  // KPIs
+  document.getElementById('mkpis').innerHTML=`
+    <div class="kpi"><div class="l">Meta ${MESES[m-1]}/${y}</div><div class="v">${fmtR(TT.meta)}</div><div class="s">${fmtFull(TT.meta)}</div></div>
+    <div class="kpi"><div class="l">Real</div><div class="v">${fmtR(TT.real)}</div><div class="s">${fmtP(TT.ating).replace('+','')} da meta atingido</div></div>
+    <div class="kpi"><div class="l">Lacuna</div><div class="v ${TT.lac>0?'down':'up'}">${TT.lac>0?fmtR(TT.lac):'Superou'}</div><div class="s">${TT.lac>0?'falta para a meta':fmtFull(-TT.lac)+' acima'}</div></div>
+    <div class="kpi"><div class="l">Tendência</div><div class="v">${TT.tend!=null?fmtR(TT.tend):'—'}</div><div class="s">projeção para o fim do mês</div></div>
+    <div class="kpi"><div class="l">Tendência %</div><div class="v ${TT.tp>=1?'up':(TT.tp>=.9?'':'down')}">${TT.tp!=null?(TT.tp*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—'}</div><div class="s">${stTag(TT.tp)}</div></div>
+    <div class="kpi"><div class="l">MN (por dia útil)</div><div class="v">${TT.mn!=null?fmtR(TT.mn):'—'}</div><div class="s">${DU.rest} dias úteis restantes</div></div>`;
+
+  // tabela
+  const isOpen=id=>MS.open.has('ALL')||MS.open.has(id);
+  const visible=r=>{ if(r.lv===0) return true; if(r.lv===1) return isOpen('TT'); if(r.lv===2) return isOpen('TT')&&isOpen(r.par); return isOpen('TT')&&isOpen(r.par.split('|')[0])&&isOpen(r.par); };
+  const hasKids=id=>rows.some(r=>r.par===id);
+  const pctTxt=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+  let h='<thead><tr><th>Operação / Sala / Setor</th><th>Meta</th><th>Real</th><th>Lacuna</th><th>Tendência</th><th>Tendência %</th><th>MN</th><th></th></tr></thead><tbody>';
+  rows.filter(visible).forEach(r=>{
+    const kids=hasKids(r.id);
+    const caret=kids?`<span class="caret">${isOpen(r.id)?'▾':'▸'}</span>`:'<span class="caret"></span>';
+    h+=`<tr class="lv${r.lv} ${kids?'tog':''}" data-id="${esc(r.id)}"><td>${caret}${esc(r.name)}</td>
+      <td>${r.nometa?'—':fmtFull(r.meta)}</td><td>${fmtFull(r.real)}</td>
+      <td class="${r.nometa?'':(r.lac>0?'down':'up')}">${r.nometa?'—':fmtFull(r.lac)}</td>
+      <td>${r.tend!=null?fmtFull(r.tend):'—'}</td>
+      <td class="${r.nometa?'':(r.tp>=1?'up':(r.tp>=.9?'':'down'))}">${r.nometa?'—':pctTxt(r.tp)}</td>
+      <td>${r.nometa||r.mn==null?'—':fmtFull(r.mn)}</td><td>${r.nometa?'':stTag(r.tp)}</td></tr>`;
+  });
+  const t=document.getElementById('tMetas'); t.innerHTML=h+'</tbody>';
+  t.querySelectorAll('tr.tog').forEach(tr=>tr.onclick=()=>{
+    const id=tr.dataset.id;
+    if(MS.open.has('ALL')){MS.open=new Set(rows.filter(r=>hasKids(r.id)).map(r=>r.id));}
+    MS.open.has(id)?MS.open.delete(id):MS.open.add(id); render();});
+
+  // gráfico por sala
+  const salas=rows.filter(r=>r.lv===2&&!r.nometa).sort((a,b)=>(b.tp??0)-(a.tp??0));
+  const cUp=css('--up'), cDn=css('--down'), cAt=css('--warn-border'), cTxt=css('--text-2'), cGrid=css('--grid'), cLine=css('--text-2');
+  document.getElementById('mBox').style.height=Math.max(220,salas.length*34+60)+'px';
+  if(chMetas) chMetas.destroy();
+  const opShort=n=>{const x=normS(n);return x.includes('abaete')?'AB':(/\blp\b/.test(x)?'LP':(x.includes('para de minas')?'PM':n));};
+  chMetas=new Chart(document.getElementById('chMetas'),{type:'bar',
+    data:{labels:salas.map(r=>`${r.name} · ${opShort(r.par)}`),datasets:[{data:salas.map(r=>r.tp!=null?r.tp*100:0),
+      backgroundColor:salas.map(r=>r.tp>=1?cUp:(r.tp>=.9?cAt:cDn)),borderRadius:4,borderSkipped:'left',maxBarThickness:18}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const r=salas[c.dataIndex];return[`Tendência: ${pctTxt(r.tp)} da meta`,`Meta ${fmtFull(r.meta)} · Real ${fmtFull(r.real)}`,`Tendência ${fmtFull(r.tend||0)} · MN ${r.mn!=null?fmtFull(r.mn):'—'}/dia`];}}}},
+      scales:{x:{beginAtZero:true,grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>v+'%'}},y:{grid:{display:false},ticks:{color:cTxt}}}},
+    plugins:[{id:'meta100',afterDatasetsDraw(ch){const x=ch.scales.x.getPixelForValue(100),a=ch.chartArea,c=ch.ctx;c.save();c.strokeStyle=cLine;c.setLineDash([5,4]);c.lineWidth=1.5;c.beginPath();c.moveTo(x,a.top);c.lineTo(x,a.bottom);c.stroke();c.restore();}}]});
+}
+
 function drill(k){
   if(state.level==='forn'){state.f.forn=k; setLevel('marca');}
 }
@@ -616,7 +859,7 @@ document.getElementById('search').oninput=e=>{state.search=e.target.value;render
 
 document.querySelectorAll('nav button[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;document.querySelectorAll('nav button[data-tab]').forEach(x=>x.classList.toggle('active',x===b));render();});
 (async()=>{
-  if(EMBEDDED){ document.getElementById('fileInfo').textContent='Carregando dados…'; DB=await fromEmbedded(EMBEDDED); FROM_EMB=true; FILES=EMBEDDED.files||[]; initPeriod(); }
+  if(EMBEDDED){ document.getElementById('fileInfo').textContent='Carregando dados…'; DB=await fromEmbedded(EMBEDDED); FROM_EMB=true; if(EMB_METAS) METAS=EMB_METAS; FILES=EMBEDDED.files||[]; initPeriod(); }
   render();
 })();
 </script>
