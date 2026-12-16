@@ -397,7 +397,7 @@ async function readFile(file,onlyAmb){
 }
 
 document.getElementById('btnUpload').onclick=()=>document.getElementById('file').click();
-document.getElementById('btnClear').onclick=()=>{BUILDER=newBuilder();AMB=newAmb();FILES=[];DB=null;render();};
+document.getElementById('btnClear').onclick=()=>{ if(!confirm('Tem certeza que quer limpar todos os dados carregados? (Para recuperar, recarregue a página ou carregue os arquivos de novo.)')) return; BUILDER=newBuilder();AMB=newAmb();FILES=[];DB=null;render();};
 document.getElementById('btnAmb').onclick=()=>{ if(!DB){alert('Carregue primeiro o relatório de faturamento.');return;} document.getElementById('fileAmb').click(); };
 document.getElementById('fileAmb').onchange=async e=>{
   for(const f of e.target.files){ try{ const m=await readFile(f,true); m.name+=' (base Ambev)'; FILES.push(m);}catch(err){FILES.push({name:f.name,error:err.message});} }
