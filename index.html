@@ -465,7 +465,6 @@ function renderWarnings(){
       h+=`<div class="banner"><b>Export incompleto (${esc(f.name)}).</b> O sistema avisou que o volume passou do limite e cortou linhas.${share} Os números abaixo ficam subestimados — principalmente das operações que aparecem por último no arquivo. Exporte em partes menores (ex.: uma operação ou um ano por arquivo) e carregue todos juntos.</div>`;
     }
   });
-  if(PARTIAL) h+=`<div class="banner"><b>${MESES[LASTM-1]}/${CUR} ainda está em andamento</b> e o relatório não traz o dia, então ele tende a parecer pior que o mês cheio do ano anterior. O acumulado já inclui ${MESES[LASTM-1]}; para comparar só meses fechados, mude o mês final para ${MESES[LASTM-2]||MESES[0]}.</div>`;
   w.innerHTML=h;
 }
 
@@ -663,9 +662,7 @@ function renderAnal(){
   const cartR=r.base, cartA=a.base;
   const AMBM=useAmb();
   const am=ambMonths().filter(x=>Math.floor(x/100)===CUR||Math.floor(x/100)===PREV).map(x=>MESES[x%100-1]+'/'+Math.floor(x/100));
-  document.getElementById('ambInfo').innerHTML = AMBM
-    ? `<div class="banner" style="margin:0 0 16px"><b>Cobertura sobre a base de compradores Ambev</b> (PDVs que compraram Marketplace ÷ PDVs que compraram Ambev no mês). Base Ambev carregada para: <b>${am.join(', ')||'nenhum mês de '+PREV+'/'+CUR}</b>. Meses sem base ficam fora da média de cobertura — envie a base dos demais meses para comparar com o ano anterior.</div>`
-    : `<div class="banner" style="margin:0 0 16px"><b>Sem base Ambev carregada.</b> A cobertura abaixo usa como base os PDVs que compraram Marketplace ao menos uma vez no ano. Carregue a base Ambev (relatório com as linhas sem fornecedor) para calcular sobre os compradores Ambev.</div>`;
+  document.getElementById('ambInfo').innerHTML='';
   const pd=a.pdv?r.pdv/a.pdv-1:null;
   document.getElementById('akpis').innerHTML=`
     <div class="kpi"><div class="l">SKU/PDV ${per}/${CUR}</div><div class="v">${f2(r.v)}</div><div class="s">média mensal</div></div>
