@@ -271,7 +271,7 @@ function initPeriod(){
   LASTM=mm;
   const now=new Date();
   PARTIAL = (CUR===now.getFullYear() && LASTM===now.getMonth()+1);
-  state.mIni=1; state.mFim = PARTIAL && LASTM>1 ? LASTM-1 : LASTM;
+  state.mIni=1; state.mFim = LASTM;
 }
 
 /* ---------- Filtros ---------- */
@@ -323,7 +323,7 @@ function renderWarnings(){
       h+=`<div class="banner"><b>Export incompleto (${esc(f.name)}).</b> O sistema avisou que o volume passou do limite e cortou linhas.${share} Os números abaixo ficam subestimados — principalmente das operações que aparecem por último no arquivo. Exporte em partes menores (ex.: uma operação ou um ano por arquivo) e carregue todos juntos.</div>`;
     }
   });
-  if(PARTIAL) h+=`<div class="banner"><b>${MESES[LASTM-1]}/${CUR} ainda está em andamento</b> e o relatório não traz o dia, então comparar com o mês cheio do ano anterior sempre faz ele parecer pior. Por isso o período padrão vai até ${MESES[LASTM-2]||MESES[0]}; você pode incluí-lo no filtro de mês final.</div>`;
+  if(PARTIAL) h+=`<div class="banner"><b>${MESES[LASTM-1]}/${CUR} ainda está em andamento</b> e o relatório não traz o dia, então ele tende a parecer pior que o mês cheio do ano anterior. O acumulado já inclui ${MESES[LASTM-1]}; para comparar só meses fechados, mude o mês final para ${MESES[LASTM-2]||MESES[0]}.</div>`;
   w.innerHTML=h;
 }
 
