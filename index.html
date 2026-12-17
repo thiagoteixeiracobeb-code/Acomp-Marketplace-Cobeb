@@ -181,6 +181,20 @@ tr.tog td:first-child{cursor:pointer}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 #tabAnal .tablewrap{max-height:560px}
 details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px}
+#matTable .grpHead th{position:static;font-size:11px;padding:6px 8px;text-align:center;letter-spacing:.08em}
+#matTable .grpHead .gAc{background:#e8eef7;color:var(--brand)}
+#matTable .grpHead .gPd{background:var(--brand-y);color:#3a2a00;border-radius:8px 8px 0 0}
+#matTable .grpHead th:first-child{background:transparent}
+#matTable thead tr:nth-child(2) th{position:static}
+#matTable thead tr:nth-child(2) th.pd{background:#c99410;color:#fff}
+#matTable td.pd{background:#fff8e1}
+#matTable tr.lv0 td.pd{background:#ffefbf}
+#matTable .pd1{border-left:3px solid var(--brand-y)}
+#matTable{table-layout:fixed;width:100%}
+#matTable thead tr:nth-child(2) th:not(:first-child),#matTable tbody td:not(:first-child){text-align:center;padding-left:6px;padding-right:6px}
+#matTable .grpHead th:first-child,#matTable thead tr:nth-child(2) th:first-child,#matTable tbody td:first-child{width:28%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#matTable thead tr:nth-child(2) th{white-space:normal;line-height:1.2;vertical-align:middle}
+@media (prefers-color-scheme: dark){#matTable td.pd{background:#2e2610}#matTable tr.lv0 td.pd{background:#3a3014}#matTable .grpHead .gAc{background:#1d2a3d;color:#9cc2f0}}
 </style>
 </head>
 <body>
@@ -368,7 +382,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       </div>
       <div id="tkWarn"></div>
     </section>
-    <div class="seg" id="tkSub" style="margin:0 0 12px"><button data-s="main" class="on">📊 Acompanhamento</button><button data-s="opo">🎯 Oportunidades da rota</button></div>
+    <div class="seg" id="tkSub" style="margin:0 0 12px"><button data-s="main" class="on">📊 Acompanhamento</button><button data-s="opo">🎯 Oportunidades da rota</button><button data-s="mat">☀ Matinal</button></div>
     <div id="tkMain">
     <div class="kpis" id="tkKpis"></div>
     <section class="card">
@@ -396,6 +410,16 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <div class="tablewrap"><table id="tkTipo"></table></div>
       </section>
     </div>
+    </div>
+    <div id="tkMat" hidden>
+      <section class="card">
+        <div class="row" style="justify-content:space-between;align-items:flex-start">
+          <div><h2 id="matTitle">Matinal · Tarefas Marketplace</h2><div class="sub" id="matSub"></div></div>
+          <div class="row" style="align-items:center;gap:8px"><span class="muted small">Ver até:</span><div class="seg" id="matLvl"><button data-l="op">Operação</button><button data-l="gv">GV</button><button data-l="rn">RN</button></div></div>
+        </div>
+        <div class="kpis" id="matKpis" style="margin-top:12px"></div>
+        <div class="tablewrap" style="max-height:none;margin-top:6px"><table id="matTable"></table></div>
+      </section>
     </div>
     <div id="tkOpo" hidden>
       <section class="card">
@@ -1526,7 +1550,8 @@ async function salesLoad(){
   DB.dict=b.dict; BUILDER=b; FROM_EMB=true; SALES_SAVED=v.at; initPeriod();
 }
 const TK_SAVED={};
-let STORE_FAIL=false;   // navegador não deixou gravar
+let STORE_FAIL=false;
+let TK_LAST=null;   // navegador não deixou gravar
 function storeWarn(){ if(document.getElementById('storeWarn')) return; const d=document.createElement('div'); d.id='storeWarn'; d.className='banner'; d.style.margin='8px 16px';
   d.innerHTML='⚠ Este navegador não deixou <b>gravar</b> os arquivos carregados — eles somem ao fechar o painel. Baixe o arquivo do painel e abra-o direto no <b>Edge ou Chrome</b> (clique duplo no arquivo na pasta Downloads), não pela visualização do chat.';
   document.body.insertBefore(d,document.body.firstChild.nextSibling); }
@@ -1760,6 +1785,7 @@ function renderTarefas(){
       <td class="pd ${r.gap==null?'':(r.gap>=0?'up':'down')}"><b>${r.gap==null?'—':(r.gap>0?'▲ +':'▼ ')+f1(Math.abs(r.gap))}</b></td></tr>`; });
   document.querySelectorAll('#tkLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===TK.lvl));
   const tb=document.getElementById('tkTable'); tb.innerHTML=h+'</tbody>';
+  TK_LAST={rows,isOpen,kids,vis,ritmo,DU,TT,m,y};
   tb.querySelectorAll('tr.tog').forEach(tr=>tr.onclick=()=>{ const id=tr.dataset.id; if(TK.open.has('ALL')) TK.open=new Set(rows.filter(r=>kids(r.id)).map(r=>r.id)); TK.open.has(id)?TK.open.delete(id):TK.open.add(id); TK.lvl=null; render(); });
   // por dia
   const byDay=new Array(last).fill(0); TK.tasks.rows.forEach(t=>{ if(t.dia&&t.dia<=last) byDay[t.dia-1]++; });
@@ -1915,6 +1941,30 @@ document.getElementById('tkmPdf').onclick=async()=>{
 };
 
 
+
+/* ---------- Matinal (para o GV apresentar de manhã) ---------- */
+document.querySelectorAll('#matLvl button').forEach(b=>b.onclick=()=>{ document.querySelector(`#tkLvl button[data-l="${b.dataset.l}"]`).click(); });
+function renderMatinal(){
+  const L=TK_LAST; if(!L){ document.getElementById('matTable').innerHTML=''; return; }
+  const {rows,isOpen,kids,vis,ritmo,DU,TT}=L, n0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), n1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>v==null?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+  document.querySelectorAll('#matLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===TK.lvl));
+  const hoje=new Date(), dia=DIA_ORD[(hoje.getDay()+6)%7];
+  document.getElementById('matTitle').textContent=`☀ Matinal · Tarefas Marketplace · ${dia} ${hoje.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}`;
+  document.getElementById('matSub').textContent=`Acumulado do mês até ${DU.pas} de ${DU.tot} dias úteis (${pc(ritmo)} do mês) · M.N = tarefas que precisa validar por dia útil para bater a meta (${DU.rest} dias restantes) · Oport. baixa = tarefas fáceis nos PDVs com visita hoje`;
+  document.getElementById('matKpis').innerHTML=`
+    <div class="kpi"><div class="l">Meta do mês</div><div class="v">${n0(TT.meta)}</div><div class="s">tarefas</div></div>
+    <div class="kpi"><div class="l">Validadas</div><div class="v">${n0(TT.val)}</div><div class="s">${pc(TT.pct)} da meta · ritmo do mês ${pc(ritmo)}</div></div>
+    <div class="kpi"><div class="l">Falta para a meta</div><div class="v down">${n0(Math.max(0,TT.meta-TT.val))}</div><div class="s">tarefas</div></div>
+    <div class="kpi"><div class="l">M.N de hoje</div><div class="v">${n1(TT.mn)}</div><div class="s">tarefas a validar hoje</div></div>
+    <div class="kpi"><div class="l">Oport. baixa hoje</div><div class="v up">${n0(TT.opo)}</div><div class="s">tarefas fáceis na rota de ${dia}</div></div>`;
+  let h='<colgroup><col style="width:34%">'+'<col style="width:11%">'.repeat(6)+'</colgroup><thead><tr class="grpHead"><th></th><th colspan="4" class="gAc">Acumulado do mês</th><th colspan="2" class="gPd">☀ Para hoje</th></tr><tr><th>'+(TK.grp==='gv'?'GV / RN':'Operação / GV / RN')+'</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd">Oport. baixa</th></tr></thead><tbody>';
+  rows.filter(vis).forEach(r=>{ const k=kids(r.id);
+    h+=`<tr class="lv${r.lv} ${k?'tog':''}" data-id="${esc(r.id)}"><td>${k?`<span class="caret">${isOpen(r.id)?'▾':'▸'}</span>`:'<span class="caret"></span>'}${esc(r.name)}</td>
+      <td>${r.meta?n0(r.meta):'—'}</td><td>${n0(r.tt)}</td><td>${n0(r.val)}</td>
+      <td class="${r.pct==null?'':(r.pct>=ritmo?'up':'down')}">${pc(r.pct)}</td><td class="pd pd1"><b>${n1(r.mn)}</b></td><td class="pd">${n0(r.opo)}</td></tr>`; });
+  const tb=document.getElementById('matTable'); tb.innerHTML=h+'</tbody>';
+  tb.querySelectorAll('tr.tog').forEach(tr=>tr.onclick=()=>{ document.querySelector(`#tkTable tr[data-id="${CSS.escape(tr.dataset.id)}"]`)?.click(); });
+}
 /* ---------- Oportunidades da rota (aba dentro de Tarefas) ---------- */
 const opN=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR');
 const OP={lvl:'rn',sub:'main',dia:null,f:{},crit:{f1:true,f2:true,fat:true},ped:'all'};
@@ -1956,6 +2006,8 @@ function opSummary(rows){
 function renderOpo(){
   document.getElementById('tkMain').hidden=OP.sub!=='main';
   document.getElementById('tkOpo').hidden=OP.sub!=='opo';
+  document.getElementById('tkMat').hidden=OP.sub!=='mat';
+  if(OP.sub==='mat'){ renderMatinal(); }
   document.querySelectorAll('#tkSub button').forEach(b=>b.classList.toggle('on',b.dataset.s===OP.sub));
   if(OP.sub!=='opo') return;
   const dia=OP.dia||opHojeCod();
