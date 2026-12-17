@@ -118,6 +118,14 @@ tr.tog td:first-child{cursor:pointer}
 .mselFoot{display:flex;justify-content:flex-end;gap:6px;border-top:1px solid var(--border);margin-top:6px;padding-top:8px}
 .btn.small{padding:6px 12px;font-size:13px}
 .btn:disabled{opacity:.5;cursor:default}
+.modal{position:fixed;inset:0;background:rgba(10,20,40,.45);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:30px 16px;overflow:auto}
+.modal[hidden]{display:none}
+.modalBox{background:var(--surface);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.3);padding:18px 20px;width:min(1300px,100%)}
+#tkmFilters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+@media (max-width:900px){#tkmFilters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#tkmList th,#tkmList td{text-align:left}
+.stTag{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.stTag.v{background:#e3f4e6;color:#0b6b1c}.stTag.h{background:#fff3cf;color:#7a5600}.stTag.p{background:#eef1f5;color:#556}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:3px 10px;font-size:12px}
 .chip button{border:0;background:none;color:var(--text-2);cursor:pointer;font-size:14px;line-height:1;padding:0}
 .empty{text-align:center;padding:60px 20px;color:var(--text-2)}
@@ -302,7 +310,8 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <button class="btn ghost small" id="tkUpMes" title="03.05.09 – vendas do mês por cliente/produto">⬆ Vendas do mês (03.05.09)</button>
         <button class="btn ghost small" id="tkUpCad" title="Cadastro: RNs, nomes, metas, tarefas×indústria e produtos">⬆ Cadastro / metas</button>
         <input type="file" id="tkFile" accept=".xlsx,.xls" multiple hidden>
-        <span class="muted small" id="tkInfo"></span>
+        <button class="btn small" id="tkListBtn" style="margin-left:auto;background:var(--brand-y);color:#1a1a1a">📋 Tarefas por indústria e cluster</button>
+        <span class="muted small" id="tkInfo" style="flex-basis:100%"></span>
       </div>
       <div class="row" style="margin-top:12px">
         <label class="f">Dados até (dia)<input type="date" id="tkAte" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></label>
@@ -336,6 +345,19 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <div class="sub">Cluster secundário do BEES Force</div>
         <div class="tablewrap"><table id="tkTipo"></table></div>
       </section>
+    </div>
+  </div>
+
+  <div id="tkModal" class="modal" hidden>
+    <div class="modalBox">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+        <div><h2 style="font-size:17px">Tarefas por indústria e cluster</h2><div class="sub" style="margin:0" id="tkmSub"></div></div>
+        <div class="row"><button class="btn small" id="tkmXls">⬇ Baixar Excel</button><button class="btn ghost small" id="tkmClose">Fechar ✕</button></div>
+      </div>
+      <div id="tkmFilters"></div>
+      <div id="tkmChips" class="row" style="margin:8px 0"></div>
+      <div class="tablewrap" style="max-height:260px;margin-bottom:14px"><table id="tkmPivot"></table></div>
+      <div class="tablewrap" style="max-height:420px"><table id="tkmList"></table></div>
     </div>
   </div>
 
@@ -1507,6 +1529,70 @@ function renderTarefas(){
   document.getElementById('tkInd').innerHTML=tbl(indList,'Indústria');
   document.getElementById('tkTipo').innerHTML=tbl(grp(t=>t.cl),'Tipo');
 }
+
+
+/* ---------- Lista de tarefas por indústria e cluster ---------- */
+const TKM={f:{}};
+function tkStatus(t){ return t.val===1?'Validada':(t.hoje?'Completa hoje':'Pendente'); }
+function tkIndName(k){ return k==='MKP'?'Marketplace (mix de SKUs)':(k==='PERNOD RICARD'?'PERNOD':k); }
+function tkRowFields(t){ const op=opShortTK(t.op); return {op, gv:t.gv, rn:t.setor, ind:tkIndName(t.ind||'—'), cl:t.cl, st:tkStatus(t)}; }
+const TKM_DIMS=[['op','Operação'],['gv','GV'],['rn','RN'],['ind','Indústria'],['cl','Cluster'],['st','Status']];
+function tkmLabel(d,v){ if(d==='gv'&&gvName(v)) return v+' · '+gvName(v); if(d==='rn'&&rnName(v)) return v+' · '+rnName(v); return v; }
+function tkmRender(){
+  if(!TK.tasks) return;
+  tkCompute();
+  const all=TK.tasks.rows.map(t=>({t,F:tkRowFields(t)}));
+  const pass=(x,skip)=>{ for(const [d] of TKM_DIMS){ if(d===skip) continue; const v=TKM.f[d]; if(v&&!v.has(x.F[d])) return false; } return true; };
+  // filtros (cascata) — msel usa ids numéricos
+  const box=document.getElementById('tkmFilters'); box.innerHTML='';
+  TKM_DIMS.forEach(([d,label])=>{
+    const vals=[...new Set(all.filter(x=>pass(x,d)).map(x=>x.F[d]))].sort((a,b)=>String(a).localeCompare(String(b),'pt-BR',{numeric:true}));
+    if(TKM.f[d]) TKM.f[d].forEach(v=>{ if(!vals.includes(v)) vals.push(v); });
+    const opts=vals.map((v,i)=>[i,tkmLabel(d,v)]);
+    const sel=TKM.f[d]?new Set(vals.map((v,i)=>TKM.f[d].has(v)?i:-1).filter(i=>i>=0)):null;
+    box.appendChild(msel(label,opts,sel,set=>{ TKM.f[d]=set?new Set([...set].map(i=>vals[i])):null; tkmRender(); },{allowAll:true}));
+  });
+  const ch=document.getElementById('tkmChips'); ch.innerHTML='';
+  const act=Object.entries(TKM.f).filter(([,v])=>v&&v.size);
+  if(act.length){ const b=document.createElement('button'); b.className='btn ghost small'; b.textContent='Limpar filtros'; b.onclick=()=>{TKM.f={};tkmRender();}; ch.appendChild(b); }
+  const rows=all.filter(x=>pass(x));
+  const nV=rows.filter(x=>x.t.val===1).length, nH=rows.filter(x=>x.t.hoje&&x.t.val!==1).length;
+  document.getElementById('tkmSub').textContent=`${rows.length.toLocaleString('pt-BR')} tarefas · ${nV.toLocaleString('pt-BR')} validadas · ${nH.toLocaleString('pt-BR')} completas hoje · ${(rows.length-nV-nH).toLocaleString('pt-BR')} pendentes · ${new Set(rows.map(x=>x.t.unb+'|'+x.t.pdv)).size.toLocaleString('pt-BR')} PDVs`;
+  // pivot indústria × cluster (pendentes / total)
+  const cls=[...new Set(rows.map(x=>x.F.cl))].sort();
+  const piv=new Map(); rows.forEach(x=>{ let r=piv.get(x.F.ind); if(!r){r={};piv.set(x.F.ind,r);} const c=r[x.F.cl]=r[x.F.cl]||{tt:0,pend:0,val:0}; c.tt++; if(x.t.val===1) c.val++; else if(!x.t.hoje) c.pend++; });
+  const indList=[...piv.entries()].map(([k,r])=>[k,r,Object.values(r).reduce((a,c)=>a+c.tt,0)]).sort((a,b)=>b[2]-a[2]);
+  const cell=c=>c?`<span title="${c.val} validadas">${c.tt.toLocaleString('pt-BR')}</span> <span class="muted small">(${c.pend.toLocaleString('pt-BR')} pend.)</span>`:'<span class="muted">—</span>';
+  let h='<thead><tr><th>Indústria</th>'+cls.map(c=>`<th>${esc(c)}</th>`).join('')+'<th>Total</th><th>Conversão</th></tr></thead><tbody>';
+  indList.forEach(([k,r,tt])=>{ const v=Object.values(r).reduce((a,c)=>a+c.val,0), p=Object.values(r).reduce((a,c)=>a+c.pend,0);
+    h+=`<tr class="click" data-ind="${esc(k)}"><td>${esc(k)}</td>`+cls.map(c=>`<td>${cell(r[c])}</td>`).join('')+`<td><b>${tt.toLocaleString('pt-BR')}</b> <span class="muted small">(${p.toLocaleString('pt-BR')} pend.)</span></td><td>${(tt?v/tt*100:0).toLocaleString('pt-BR',{maximumFractionDigits:1})}%</td></tr>`; });
+  const pv=document.getElementById('tkmPivot'); pv.innerHTML=h+'</tbody>';
+  pv.querySelectorAll('tr[data-ind]').forEach(tr=>tr.onclick=()=>{ TKM.f.ind=new Set([tr.dataset.ind]); tkmRender(); });
+  // lista
+  const order={'Pendente':0,'Completa hoje':1,'Validada':2};
+  const list=[...rows].sort((a,b)=>(order[a.F.st]-order[b.F.st])||(+a.F.rn-+b.F.rn)||(+a.t.pdv-+b.t.pdv));
+  const tag=st=>`<span class="stTag ${st==='Validada'?'v':(st==='Completa hoje'?'h':'p')}">${st}</span>`;
+  let l='<thead><tr><th>Status</th><th>Operação</th><th>GV</th><th>RN</th><th>PDV</th><th>Indústria</th><th>Cluster</th><th style="text-align:left">Tarefa</th></tr></thead><tbody>';
+  list.slice(0,800).forEach(x=>{ l+=`<tr><td style="text-align:left">${tag(x.F.st)}</td><td>${x.F.op}</td><td>${esc(tkmLabel('gv',x.F.gv))}</td><td>${esc(tkmLabel('rn',x.F.rn))}</td><td>${x.t.pdv}</td><td>${esc(x.F.ind)}</td><td>${esc(x.F.cl)}</td><td style="text-align:left;white-space:normal;min-width:320px">${esc(x.t.txt)}</td></tr>`; });
+  if(list.length>800) l+=`<tr><td colspan="8" class="muted" style="text-align:center">Mostrando 800 de ${list.length.toLocaleString('pt-BR')} — use os filtros ou baixe o Excel para ver todas.</td></tr>`;
+  document.getElementById('tkmList').innerHTML=l+'</tbody>';
+  TKM.rows=list;
+}
+document.getElementById('tkListBtn').onclick=()=>{ if(!TK.tasks){alert('Carregue primeiro o export de tarefas do BEES.');return;} document.getElementById('tkModal').hidden=false; tkmRender(); };
+document.getElementById('tkmClose').onclick=()=>{ document.getElementById('tkModal').hidden=true; };
+document.getElementById('tkModal').onclick=e=>{ if(e.target.id==='tkModal') e.target.hidden=true; };
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') document.getElementById('tkModal').hidden=true; });
+document.getElementById('tkmXls').onclick=()=>{
+  const list=TKM.rows||[];
+  const data=list.map(x=>({'Status':x.F.st,'Operação':opLongTK[x.F.op]||x.F.op,'GV':+x.F.gv,'Nome GV':gvName(x.F.gv),'RN':+x.F.rn,'Nome RN':rnName(x.F.rn),'PDV':+x.t.pdv,'Indústria':x.F.ind,'Cluster':x.F.cl,'Tarefa':x.t.txt}));
+  const ws=XLSX.utils.json_to_sheet(data); ws['!cols']=[{wch:14},{wch:20},{wch:5},{wch:22},{wch:5},{wch:24},{wch:8},{wch:24},{wch:12},{wch:90}];
+  ws['!autofilter']={ref:ws['!ref']};
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Tarefas');
+  // resumo por RN
+  const res=new Map(); list.forEach(x=>{ const k=x.F.rn; let r=res.get(k); if(!r){r={'RN':+k,'Nome RN':rnName(k),'GV':+x.F.gv,'Nome GV':gvName(x.F.gv),'Tarefas':0,'Validadas':0,'Completas hoje':0,'Pendentes':0};res.set(k,r);} r['Tarefas']++; if(x.F.st==='Validada') r['Validadas']++; else if(x.F.st==='Completa hoje') r['Completas hoje']++; else r['Pendentes']++; });
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([...res.values()].sort((a,b)=>a.RN-b.RN)),'Resumo por RN');
+  const d=new Date(); XLSX.writeFile(wb,`Tarefas MKTP ${String(d.getDate()).padStart(2,'0')}-${String(d.getMonth()+1).padStart(2,'0')}.xlsx`);
+};
 
 function drill(k){
   if(state.level==='forn'){state.f.forn=new Set([k]); setLevel('marca');}
