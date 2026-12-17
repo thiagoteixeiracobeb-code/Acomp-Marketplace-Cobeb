@@ -1444,6 +1444,25 @@ function cadFromEmb(E){
   E.fil.forEach(r=>cad.fil.set(String(r[0]),String(r[1])));
   return cad;
 }
+// Guarda no navegador os arquivos de Tarefas carregados, para valerem também em versões novas do painel
+const TKSTORE={
+  _db:null,
+  open(){ if(this._db) return this._db; this._db=new Promise((res,rej)=>{ try{ const r=indexedDB.open('cobeb-mkp',1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);}catch(e){rej(e);} }); return this._db; },
+  async tx(mode,fn){ try{ const db=await this.open(); return await new Promise(res=>{ const t=db.transaction('kv',mode), st=t.objectStore('kv'); const q=fn(st); t.oncomplete=()=>res(q&&q.result); t.onerror=()=>res(null); t.onabort=()=>res(null); }); }catch(e){ return null; } },
+  set(k,v){ return this.tx('readwrite',st=>st.put(v,'tk_'+k)); },
+  get(k){ return this.tx('readonly',st=>st.get('tk_'+k)); },
+  clear(){ return this.tx('readwrite',st=>{['cad','tasks','ped','mes'].forEach(k=>st.delete('tk_'+k));}); }
+};
+const TK_SAVED={};  // kind -> data/hora em que foi salvo
+async function tkLoadSaved(){
+  const hoje=new Date().toDateString(); let n=0;
+  for(const k of ['cad','tasks','mes','ped']){
+    const v=await TKSTORE.get(k); if(!v||!v.data) continue;
+    if(k==='ped'&&new Date(v.at).toDateString()!==hoje) continue;   // pedidos do dia só valem no próprio dia
+    TK[k]=v.data; TK.names[k]=v.name; TK_SAVED[k]=v.at; n++;
+  }
+  if(n) TK.ver++;
+}
 // CSV (ex.: consulta-pedidos): detecta acentuação (UTF-8 ou Windows-1252) e separador (; , ou tab)
 async function readCsvWb(file){
   const buf=await file.arrayBuffer();
@@ -1463,12 +1482,13 @@ async function tkUpload(file){
   const wb=/\.(csv|txt)$/i.test(file.name)?await readCsvWb(file):XLSX.read(await file.arrayBuffer(),{type:'array'});
   const msg=[];
   // cadastro?
-  if(wb.SheetNames.some(n=>normS(n)==='rn')){ const c=tkParseCad(wb); if(c){TK.cad=c; TK.names.cad=file.name; msg.push('cadastro');} }
+  const save=k=>{ TK_SAVED[k]=Date.now(); TKSTORE.set(k,{data:TK[k],name:file.name,at:TK_SAVED[k]}); };
+  if(wb.SheetNames.some(n=>normS(n)==='rn')){ const c=tkParseCad(wb); if(c){TK.cad=c; TK.names.cad=file.name; save('cad'); msg.push('cadastro');} }
   for(const sn of wb.SheetNames){
     const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null});
-    let t=tkParseTasks(rows); if(t&&t.rows.length){TK.tasks=t; TK.names.tasks=file.name; msg.push('tarefas'); continue;}
-    let p=tkParsePed(rows); if(p&&p.length){TK.ped=p; TK.names.ped=file.name; msg.push('pedidos do dia'); continue;}
-    let m=tkParseMes(rows); if(m&&m.length){TK.mes=m; TK.names.mes=file.name; msg.push('vendas do mês'); continue;}
+    let t=tkParseTasks(rows); if(t&&t.rows.length){TK.tasks=t; TK.names.tasks=file.name; save('tasks'); msg.push('tarefas'); continue;}
+    let p=tkParsePed(rows); if(p&&p.length){TK.ped=p; TK.names.ped=file.name; save('ped'); msg.push('pedidos do dia'); continue;}
+    let m=tkParseMes(rows); if(m&&m.length){TK.mes=m; TK.names.mes=file.name; save('mes'); msg.push('vendas do mês'); continue;}
   }
   TK.ver++;
   if(!msg.length) alert('Não reconheci o arquivo '+file.name+'. Esperado: export de tarefas do BEES Force, pedidos do dia, 03.05.09 ou cadastro.');
@@ -1588,8 +1608,10 @@ function tkDU(y,m,ateDia){ const last=new Date(y,m,0).getDate(); let tot=0,pas=0
 
 let tkChDia=null;
 function renderTarefas(){
-  const info=[]; if(TK.names.tasks) info.push('Tarefas: '+TK.names.tasks); if(TK.names.ped) info.push('Pedidos: '+TK.names.ped); if(TK.names.mes) info.push('Vendas mês: '+TK.names.mes); if(TK.names.cad) info.push('Cadastro: '+TK.names.cad);
-  document.getElementById('tkInfo').textContent=info.join(' · ')||'Carregue o export de tarefas do BEES Force e o cadastro de metas.';
+  const sv=k=>TK_SAVED[k]?` (salvo ${new Date(TK_SAVED[k]).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})})`:'';
+  const info=[]; if(TK.names.tasks) info.push('Tarefas: '+TK.names.tasks+sv('tasks')); if(TK.names.ped) info.push('Pedidos: '+TK.names.ped+sv('ped')); if(TK.names.mes) info.push('Vendas mês: '+TK.names.mes+sv('mes')); if(TK.names.cad) info.push('Cadastro: '+TK.names.cad+sv('cad'));
+  const tki=document.getElementById('tkInfo'); tki.textContent=info.join(' · ')||'Carregue o export de tarefas do BEES Force e o cadastro de metas.';
+  if(Object.keys(TK_SAVED).length){ tki.insertAdjacentHTML('beforeend',' · <a href="#" id="tkForget">usar os dados que vêm no arquivo</a>'); document.getElementById('tkForget').onclick=async e=>{ e.preventDefault(); if(!confirm('Esquecer os arquivos de Tarefas salvos neste navegador e voltar para os dados que vêm no arquivo?')) return; await TKSTORE.clear(); location.reload(); }; }
   const warn=[]; if(TK.tasks&&!TK.cad) warn.push('Sem cadastro: as metas, nomes e indústrias das tarefas não aparecem. Carregue o arquivo de cadastro.');
   if(TK.tasks&&!TK.ped) warn.push('Sem pedidos do dia: a coluna "Hoje" fica zerada.');
   if(TK.ped&&!TK.mes) warn.push('Sem vendas do mês (03.05.09): o "Hoje" considera como já atingidas só as tarefas validadas no BEES.');
@@ -1828,6 +1850,7 @@ document.getElementById('search').oninput=e=>{state.search=e.target.value;render
 document.querySelectorAll('nav button[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;document.querySelectorAll('nav button[data-tab]').forEach(x=>x.classList.toggle('active',x===b));render();});
 (async()=>{
   if(EMBEDDED){ document.getElementById('fileInfo').textContent='Carregando dados…'; DB=await fromEmbedded(EMBEDDED); FROM_EMB=true; if(EMB_METAS) METAS=EMB_METAS; if(EMB_TAREFAS){ TK.cad=cadFromEmb(EMB_TAREFAS.cad); TK.tasks={rows:EMB_TAREFAS.tasks.map(r=>({unb:r[0],pdv:r[1],op:r[2],gv:r[3],setor:r[4],cl:r[5],txt:EMB_TAREFAS.txt[r[6]],val:r[7],comp:r[8],dia:r[9]})),ym:EMB_TAREFAS.ym}; TK.ped=EMB_TAREFAS.ped.map(r=>({key:r[0],prod:r[1],val:r[2]})); TK.mes=EMB_TAREFAS.mes.map(r=>({fil:r[0],cli:r[1],prod:r[2],val:r[3]})); TK.names=EMB_TAREFAS.names; TK.ver++; } FILES=EMBEDDED.files||[]; initPeriod(); }
+  await tkLoadSaved();
   render();
 })();
 </script>
