@@ -1483,7 +1483,7 @@ async function tkLoadSaved(){
   for(const k of ['cad','tasks','mes','ped']){
     const v=await TKSTORE.get(k); if(!v||!v.data) continue;
     if(k==='ped'&&new Date(v.at).toDateString()!==hoje) continue;   // pedidos do dia só valem no próprio dia
-    if(k!=='cad'&&EMBEDDED&&EMBEDDED.dataAt&&v.at<EMBEDDED.dataAt) continue;   // dados do arquivo são mais novos
+    if(k==='tasks'&&EMBEDDED&&EMBEDDED.dataAt&&v.at<EMBEDDED.dataAt) continue;   // export do arquivo é mais novo
     TK[k]=v.data; TK.names[k]=v.name; TK_SAVED[k]=v.at; n++;
   }
   if(n) TK.ver++;
