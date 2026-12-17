@@ -133,6 +133,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
   <nav>
     <button class="active" data-tab="real">Visão Geral</button>
     <button data-tab="metas">Metas</button>
+    <button data-tab="tarefas">Tarefas</button>
     <button disabled>GV / RN <small>em breve</small></button>
     <button disabled>Cidades e regiões <small>em breve</small></button>
   </nav>
@@ -293,6 +294,51 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     </div>
   </div>
 
+  <div id="tabTarefas" hidden>
+    <section class="card">
+      <div class="row" style="align-items:center;gap:10px">
+        <button class="btn small" id="tkUpTasks" title="Export de tarefas do BEES Force (Dez/26, operações, cluster Marketplace)">⬆ Tarefas BEES</button>
+        <button class="btn ghost small" id="tkUpPed" title="Relatório de pedidos do dia (o mesmo colado na aba cora)">⬆ Pedidos do dia</button>
+        <button class="btn ghost small" id="tkUpMes" title="03.05.09 – vendas do mês por cliente/produto">⬆ Vendas do mês (03.05.09)</button>
+        <button class="btn ghost small" id="tkUpCad" title="Cadastro: RNs, nomes, metas, tarefas×indústria e produtos">⬆ Cadastro / metas</button>
+        <input type="file" id="tkFile" accept=".xlsx,.xls" multiple hidden>
+        <span class="muted small" id="tkInfo"></span>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <label class="f">Dados até (dia)<input type="date" id="tkAte" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></label>
+        <label class="f" style="flex-direction:row;align-items:center;gap:6px;min-width:auto;padding-bottom:8px"><input type="checkbox" id="tkSab"> Sábado conta como dia útil</label>
+        <span class="muted small" id="tkDU" style="padding-bottom:8px"></span>
+      </div>
+      <div id="tkWarn"></div>
+    </section>
+    <div class="kpis" id="tkKpis"></div>
+    <section class="card">
+      <div class="row" style="justify-content:space-between;align-items:flex-start">
+        <div><h2>Tarefas validadas por operação, GV e RN</h2>
+        <div class="sub">% = validadas ÷ meta · M.N = (meta − validadas) ÷ dias úteis restantes · Hoje = tarefas que os pedidos do dia completam (parcial) · GAP = hoje − M.N</div></div>
+        <div class="row"><button class="btn ghost small" id="tkExp">Abrir tudo</button><button class="btn ghost small" id="tkCol">Fechar tudo</button></div>
+      </div>
+      <div class="tablewrap" style="max-height:none;margin-top:10px"><table id="tkTable"></table></div>
+    </section>
+    <section class="card">
+      <h2>Validações por dia</h2>
+      <div class="sub" id="tkDiaSub"></div>
+      <div class="chartbox" style="height:280px"><canvas id="tkChDia"></canvas></div>
+    </section>
+    <div class="grid2" style="grid-template-columns:3fr 2fr">
+      <section class="card">
+        <h2>Tarefas por indústria</h2>
+        <div class="sub">Conversão = validadas ÷ tarefas criadas · ordenado por nº de tarefas</div>
+        <div class="tablewrap"><table id="tkInd"></table></div>
+      </section>
+      <section class="card">
+        <h2>Tarefas por tipo</h2>
+        <div class="sub">Cluster secundário do BEES Force</div>
+        <div class="tablewrap"><table id="tkTipo"></table></div>
+      </section>
+    </div>
+  </div>
+
   <div class="card empty" id="emptyState">
     Carregue o relatório de faturamento do Marketplace (export com as colunas Operação, Código GV, Ano, Mês, Faturamento Market Place (GMV), Marca, Nome Fornec. Mktplace…) para ver o Real vs Ano Anterior.
   </div>
@@ -302,6 +348,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 /* Dados embutidos opcionais (versão local com dados). No repositório fica vazio. */
 const EMBEDDED = /*__DATA__*/null;
 const EMB_METAS = /*__METAS__*/null;
+const EMB_TAREFAS = /*__TAREFAS__*/null;
 
 const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const DIMS = ['op','gv','setor','cidade','seg','forn','fam','marca','pdv'];
@@ -529,7 +576,8 @@ function buildFilters(){
     const seen=new Set();
     for(let i=0;i<DB.n;i++) if(passes(i,d)) seen.add(DB.cols[d][i]);
     if(state.f[d]) state.f[d].forEach(k=>seen.add(k));
-    const opts=[...seen].map(k=>[k,DB.dict[d][k]]).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR',{numeric:true}));
+    const lab=k=>{const v=DB.dict[d][k]; if(d==='gv'&&gvName(v)) return v+' · '+gvName(v); if(d==='setor'&&rnName(v)) return v+' · '+rnName(v); return v;};
+    const opts=[...seen].map(k=>[k,lab(k)]).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR',{numeric:true}));
     box.appendChild(msel(DIM_LABEL[d],opts,state.f[d]||null,v=>{state.f[d]=v;render();},{allowAll:true}));
   });
   const mopts=MESES.map((m,i)=>[i+1, m+((PARTIAL&&i+1===LASTM)?' (parcial)':'')]);
@@ -624,6 +672,8 @@ function render(){
   fi.textContent = !FILES.length ? (has?'Dados de exemplo carregados':'Nenhum arquivo carregado')
     : `${FILES.filter(f=>!f.error).length} arquivo(s) · ${(has?DB.n:0).toLocaleString('pt-BR')} linhas`;
   renderWarnings();
+  document.getElementById('tabTarefas').hidden = state.tab!=='tarefas';
+  if(state.tab==='tarefas'){ document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; renderTarefas(); return; }
   if(!has) return;
   buildFilters();
   document.getElementById('tabReal').hidden = state.tab!=='real';
@@ -1154,11 +1204,11 @@ function renderMetas(){
     let rSalas=0;
     for(const sa of Object.keys(o.salas).sort((a,b)=>+a-+b)){
       const so=o.salas[sa]; const rS=realGv.get(op+'|'+sa)||0; rSalas+=rS;
-      rows.push({lv:2,id:op+'|'+sa,par:op,name:'GV '+sa,...calc(so.meta,rS)});
+      rows.push({lv:2,id:op+'|'+sa,par:op,name:'GV '+sa+(gvName(sa)?' · '+gvName(sa):''),...calc(so.meta,rS)});
       let rSet=0;
       for(const st of so.setores.sort((a,b)=>+a.setor-+b.setor)){
         const r=realSet.get(op+'|'+sa+'|'+st.setor)||0; rSet+=r;
-        rows.push({lv:3,id:op+'|'+sa+'|'+st.setor,par:op+'|'+sa,name:'RN '+st.setor,...calc(st.meta,r)});
+        rows.push({lv:3,id:op+'|'+sa+'|'+st.setor,par:op+'|'+sa,name:'RN '+st.setor+(rnName(st.setor)?' · '+rnName(st.setor):''),...calc(st.meta,r)});
       }
       if(so.setores.length&&rS-rSet>1) rows.push({lv:3,id:op+'|'+sa+'|x',par:op+'|'+sa,name:'Outros RNs (sem meta)',...calc(0,rS-rSet),nometa:true});
     }
@@ -1179,11 +1229,11 @@ function renderMetas(){
     for(const gv of Object.keys(gvMeta).sort((a,b)=>+a-+b)){
       const G=gvMeta[gv], rg=rGv.get(gv)||0; rIn+=rg;
       const opsG=[...new Set(G.rns.map(x=>opShortN(rnOp[x.setor])))].join(' + ');
-      rows.push({lv:1,id:'GV'+gv,par:'TT',name:'GV '+gv+(opsG?' · '+opsG:''),isGv:true,...calc(G.meta,rg)});
+      rows.push({lv:1,id:'GV'+gv,par:'TT',name:'GV '+gv+(gvName(gv)?' · '+gvName(gv):'')+(opsG?' · '+opsG:''),isGv:true,...calc(G.meta,rg)});
       let rs=0;
       for(const st of G.rns.sort((a,b)=>+a.setor-+b.setor)){
         const r=rRn.get(gv+'|'+st.setor)||0; rs+=r;
-        rows.push({lv:2,id:'GV'+gv+'|'+st.setor,par:'GV'+gv,name:'RN '+st.setor+' · '+opShortN(rnOp[st.setor]),...calc(st.meta,r)});
+        rows.push({lv:2,id:'GV'+gv+'|'+st.setor,par:'GV'+gv,name:'RN '+st.setor+(rnName(st.setor)?' · '+rnName(st.setor):'')+' · '+opShortN(rnOp[st.setor]),...calc(st.meta,r)});
       }
       if(rg-rs>1) rows.push({lv:2,id:'GV'+gv+'|x',par:'GV'+gv,name:'Outros RNs (sem meta)',...calc(0,rg-rs),nometa:true});
     }
@@ -1239,6 +1289,225 @@ function renderMetas(){
     plugins:[{id:'meta100',afterDatasetsDraw(ch){const x=ch.scales.x.getPixelForValue(100),a=ch.chartArea,c=ch.ctx;c.save();c.strokeStyle=cLine;c.setLineDash([5,4]);c.lineWidth=1.5;c.beginPath();c.moveTo(x,a.top);c.lineTo(x,a.bottom);c.stroke();c.restore();}}]});
 }
 
+/* ---------- Tarefas (BEES Force) ---------- */
+const TK={tasks:null, ped:null, mes:null, cad:null, ate:null, sab:false, open:new Set(['TT']), names:{}, mode:null, ver:0};
+const FIL_DEF={1:'772003',2:'1883003',5:'984507'};
+const upN=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();
+const opShortTK=n=>{const x=normS(n);return x.includes('abaete')?'AB':(/\blp\b/.test(x)?'LP':(x.includes('para de minas')?'PM':String(n)));};
+const opLongTK={PM:'Cobeb Para de Minas',LP:'Cobeb LP',AB:'Cobeb - Abaete'};
+function gvName(gv){ const n=TK.cad&&TK.cad.gv.get(String(gv)); return n||''; }
+function rnName(rn){ const r=TK.cad&&TK.cad.rn.get(String(rn)); return r?r.nome:''; }
+function xlDay(v){ if(v==null||v==='') return null; if(typeof v==='number'){ const d=new Date(Math.round((v-25569)*864e5)); return {y:d.getUTCFullYear(),m:d.getUTCMonth()+1,d:d.getUTCDate()}; }
+  const s=String(v); let m=s.match(/(\d{4})-(\d{2})-(\d{2})/); if(m) return {y:+m[1],m:+m[2],d:+m[3]}; m=s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if(m) return {y:+m[3],m:+m[2],d:+m[1]}; return null; }
+function hdrFind(rows,must){ for(let i=0;i<Math.min(rows.length,30);i++){ const r=rows[i]; if(!r) continue; const H=r.map(normS); if(must.every(k=>H.includes(normS(k)))) return i; } return -1; }
+function cIdx(header,names){ const H=header.map(normS); for(const n of names){const i=H.indexOf(normS(n)); if(i>=0) return i;} return -1; }
+const keyOf=(unb,cli)=>String(parseInt(unb))+'|'+String(parseInt(cli));
+
+function tkParseTasks(rows){
+  const h=hdrFind(rows,['Texto da Tarefa','Setor']); if(h<0) return null;
+  const H=rows[h], c=n=>cIdx(H,n);
+  const ix={unb:c(['Unb']),pdv:c(['Pdv']),op:c(['Operação','Operacao']),gv:c(['GV']),setor:c(['Setor']),cl:c(['Cluster Secundário','Cluster Secundario']),
+    txt:c(['Texto da Tarefa']),val:c(['Validada']),comp:c(['Completa']),dc:c(['Data Conclusão Tarefa','Data Conclusao Tarefa']),ma:c(['Mês/ Ano','Mes/ Ano','Mês/Ano'])};
+  const out=[]; let ym=null;
+  for(let i=h+1;i<rows.length;i++){ const r=rows[i]; if(!r||r[ix.setor]==null||r[ix.setor]===''||r[ix.pdv]==null) continue;
+    if(isNaN(parseInt(r[ix.setor]))) continue;
+    const dc=xlDay(r[ix.dc]);
+    out.push({unb:String(parseInt(r[ix.unb])),pdv:String(parseInt(r[ix.pdv])),op:String(r[ix.op]??''),gv:String(parseInt(r[ix.gv])),setor:String(parseInt(r[ix.setor])),
+      cl:String(r[ix.cl]??'—'),txt:String(r[ix.txt]??'').trim(),val:+r[ix.val]||0,comp:+r[ix.comp]||0,dia:dc&&+r[ix.val]===1?dc.d:null});
+    if(!ym&&ix.ma>=0&&r[ix.ma]) ym=String(r[ix.ma]);
+  }
+  return {rows:out, ym};
+}
+function tkParsePed(rows){
+  const h=hdrFind(rows,['Cód. produto','Cód. cliente']); if(h<0) return null;
+  const H=rows[h], c=n=>cIdx(H,n);
+  const ix={unb:c(['Cód. unidade entrega']),cli:c(['Cód. cliente']),prod:c(['Cód. produto']),val:c(['Valor sem ADF','Valor líquido item']),canc:c(['Data/hora cancelamento'])};
+  const out=[]; for(let i=h+1;i<rows.length;i++){ const r=rows[i]; if(!r||r[ix.cli]==null||r[ix.prod]==null) continue; if(ix.canc>=0&&r[ix.canc]) continue;
+    out.push({key:keyOf(r[ix.unb],r[ix.cli]),prod:String(parseInt(r[ix.prod])),val:+r[ix.val]||0}); }
+  return out;
+}
+function tkParseMes(rows){
+  const h=hdrFind(rows,['Cod.Produto','Total Venda']); if(h<0) return null;
+  const H=rows[h], c=n=>cIdx(H,n);
+  const ix={cli:c(['Cliente']),prod:c(['Cod.Produto']),val:c(['Total Venda']),fil:c(['Filial'])};
+  const out=[]; for(let i=h+1;i<rows.length;i++){ const r=rows[i]; if(!r||r[ix.cli]==null||r[ix.prod]==null||isNaN(parseInt(r[ix.cli]))) continue;
+    out.push({fil:String(parseInt(r[ix.fil])),cli:String(parseInt(r[ix.cli])),prod:String(parseInt(r[ix.prod])),val:+r[ix.val]||0}); }
+  return out;
+}
+function tkParseCad(wb){
+  const sh=n=>{const k=wb.SheetNames.find(x=>normS(x)===normS(n)); return k?XLSX.utils.sheet_to_json(wb.Sheets[k],{header:1,raw:true,defval:null}):null;};
+  const R=sh('RN'); if(!R) return null;
+  const cad={rn:new Map(),gv:new Map(),cfg:new Map(),prod:new Map(),fil:new Map()};
+  const H=R[0],c=n=>cIdx(H,n), ix={rn:c(['RN']),nome:c(['Nome RN']),gv:c(['GV']),ngv:c(['Nome GV']),op:c(['Operação','Operacao']),meta:c(['Meta Tarefas','Meta'])};
+  R.slice(1).forEach(r=>{ if(!r||r[ix.rn]==null) return; const rn=String(parseInt(r[ix.rn])), gv=String(parseInt(r[ix.gv]));
+    cad.rn.set(rn,{nome:String(r[ix.nome]??'').trim(),gv,op:String(r[ix.op]??''),meta:+r[ix.meta]||0}); if(r[ix.ngv]) cad.gv.set(gv,String(r[ix.ngv]).trim()); });
+  const T=sh('Tarefas'); if(T){ const h=T[0],c2=n=>cIdx(h,n),j={t:c2(['Texto da Tarefa','Texto']),i:c2(['Industria','Indústria']),q:c2(['Quantidade']),p:c2(['Tipo'])};
+    T.slice(1).forEach(r=>{ if(r&&r[j.t]) cad.cfg.set(String(r[j.t]).trim(),{ind:r[j.i],qtd:r[j.q],tipo:r[j.p]}); }); }
+  const P=sh('Produtos'); if(P){ const h=P[0],c2=n=>cIdx(h,n),j={c:c2(['Código','Codigo']),t:c2(['Tipo']),i:c2(['Industria','Indústria']),s:c2(['Segmento'])};
+    P.slice(1).forEach(r=>{ if(r&&r[j.c]!=null) cad.prod.set(String(parseInt(r[j.c])),{tipo:upN(r[j.t]),ind:upN(r[j.i]),seg:upN(r[j.s])}); }); }
+  const F=sh('Filiais'); if(F){ const h=F[0],c2=n=>cIdx(h,n),j={f:c2(['Filial']),u:c2(['UNB'])}; F.slice(1).forEach(r=>{ if(r&&r[j.f]!=null) cad.fil.set(String(parseInt(r[j.f])),String(parseInt(r[j.u]))); }); }
+  return cad;
+}
+function cadFromEmb(E){
+  const cad={rn:new Map(),gv:new Map(),cfg:new Map(),prod:new Map(),fil:new Map()};
+  E.rn.forEach(r=>{cad.rn.set(String(r[0]),{nome:r[1],gv:String(r[2]),op:r[4],meta:r[5]}); cad.gv.set(String(r[2]),r[3]);});
+  E.cfg.forEach(r=>cad.cfg.set(r[0],{ind:r[1],qtd:r[2],tipo:r[3]}));
+  E.prod.forEach(r=>cad.prod.set(String(r[0]),{tipo:upN(r[1]),ind:upN(r[2]),seg:upN(r[3])}));
+  E.fil.forEach(r=>cad.fil.set(String(r[0]),String(r[1])));
+  return cad;
+}
+async function tkUpload(file){
+  const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+  const msg=[];
+  // cadastro?
+  if(wb.SheetNames.some(n=>normS(n)==='rn')){ const c=tkParseCad(wb); if(c){TK.cad=c; TK.names.cad=file.name; msg.push('cadastro');} }
+  for(const sn of wb.SheetNames){
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null});
+    let t=tkParseTasks(rows); if(t&&t.rows.length){TK.tasks=t; TK.names.tasks=file.name; msg.push('tarefas'); continue;}
+    let p=tkParsePed(rows); if(p&&p.length){TK.ped=p; TK.names.ped=file.name; msg.push('pedidos do dia'); continue;}
+    let m=tkParseMes(rows); if(m&&m.length){TK.mes=m; TK.names.mes=file.name; msg.push('vendas do mês'); continue;}
+  }
+  TK.ver++;
+  if(!msg.length) alert('Não reconheci o arquivo '+file.name+'. Esperado: export de tarefas do BEES Force, pedidos do dia, 03.05.09 ou cadastro.');
+}
+['tkUpTasks','tkUpPed','tkUpMes','tkUpCad'].forEach(id=>document.getElementById(id).onclick=()=>document.getElementById('tkFile').click());
+document.getElementById('tkFile').onchange=async e=>{ for(const f of e.target.files){ try{await tkUpload(f);}catch(err){alert('Erro em '+f.name+': '+err.message);} } e.target.value=''; render(); };
+document.getElementById('tkAte').onchange=e=>{TK.ate=e.target.value;render();};
+document.getElementById('tkSab').onchange=e=>{TK.sab=e.target.checked;render();};
+document.getElementById('tkExp').onclick=()=>{TK.open=new Set(['ALL']);render();};
+document.getElementById('tkCol').onclick=()=>{TK.open=new Set();render();};
+
+function tkMetrics(rows,isMes){
+  const M=new Map(); if(!rows) return M;
+  const prod=TK.cad?TK.cad.prod:new Map(), fil=TK.cad&&TK.cad.fil.size?TK.cad.fil:new Map(Object.entries(FIL_DEF));
+  for(const r of rows){
+    const key=isMes?keyOf(fil.get(r.fil)||r.fil,r.cli):r.key;
+    let x=M.get(key); if(!x){x={fat:0,merc:0,agua:0,mkp:0,ind:new Map()};M.set(key,x);}
+    const p=prod.get(r.prod); if(!p) continue;
+    const mk=p.tipo==='MKP'||p.tipo==='RB';
+    if(mk){x.fat+=r.val;x.mkp++;}
+    if(p.seg==='MERCEARIA') x.merc++;
+    if(p.ind==='MIDAS'||p.ind==='MINALBA') x.agua++;
+    x.ind.set(p.ind,(x.ind.get(p.ind)||0)+1);
+  }
+  return M;
+}
+function tkVal(x,C,E){ if(!x) return 0; C=upN(C); E=upN(E);
+  if(E==='FAT') return x.fat; if(C==='MERCEARIA') return x.merc; if(C==='AGUA') return x.agua; if(E==='SKU'&&C==='MKP') return x.mkp; return x.ind.get(C)||0; }
+let _tkC={ver:-1};
+function tkCompute(){
+  if(_tkC.ver===TK.ver) return _tkC;
+  const mesM=tkMetrics(TK.mes,true), hojeM=tkMetrics(TK.ped,false), hasMes=!!TK.mes, hasPed=!!TK.ped;
+  const rows=TK.tasks?TK.tasks.rows:[];
+  for(const t of rows){
+    const cfg=TK.cad&&TK.cad.cfg.get(t.txt);
+    t.ind=cfg?upN(cfg.ind):'SEM CADASTRO';
+    t.hoje=0;
+    if(!cfg||!hasPed) continue;
+    const q=cfg.qtd, num=typeof q==='number'||(q!==''&&q!=null&&!isNaN(+q)); if(!num) continue;
+    const k=t.unb+'|'+t.pdv, f=tkVal(mesM.get(k),cfg.ind,cfg.tipo), m=tkVal(hojeM.get(k),cfg.ind,cfg.tipo);
+    const okMes = hasMes ? f>=+q : t.val===1;
+    if(!okMes && f+m>=+q) t.hoje=1;
+  }
+  _tkC={ver:TK.ver}; return _tkC;
+}
+function tkDU(y,m,ateDia){ const last=new Date(y,m,0).getDate(); let tot=0,pas=0;
+  for(let d=1;d<=last;d++){ const w=new Date(y,m-1,d).getDay(), key=String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+    if(w!==0&&(w!==6||TK.sab)&&!FERIADOS.includes(key)){tot++; if(d<=ateDia) pas++;} }
+  return {tot,pas,rest:tot-pas}; }
+
+let tkChDia=null;
+function renderTarefas(){
+  const info=[]; if(TK.names.tasks) info.push('Tarefas: '+TK.names.tasks); if(TK.names.ped) info.push('Pedidos: '+TK.names.ped); if(TK.names.mes) info.push('Vendas mês: '+TK.names.mes); if(TK.names.cad) info.push('Cadastro: '+TK.names.cad);
+  document.getElementById('tkInfo').textContent=info.join(' · ')||'Carregue o export de tarefas do BEES Force e o cadastro de metas.';
+  const warn=[]; if(TK.tasks&&!TK.cad) warn.push('Sem cadastro: as metas, nomes e indústrias das tarefas não aparecem. Carregue o arquivo de cadastro.');
+  if(TK.tasks&&!TK.ped) warn.push('Sem pedidos do dia: a coluna "Hoje" fica zerada.');
+  if(TK.ped&&!TK.mes) warn.push('Sem vendas do mês (03.05.09): o "Hoje" considera como já atingidas só as tarefas validadas no BEES.');
+  document.getElementById('tkWarn').innerHTML=warn.map(w=>`<div class="banner" style="margin-top:10px">${esc(w)}</div>`).join('');
+  if(!TK.tasks){ ['tkKpis','tkTable','tkInd','tkTipo'].forEach(i=>document.getElementById(i).innerHTML=''); if(tkChDia){tkChDia.destroy();tkChDia=null;} return; }
+  tkCompute();
+  // mês das tarefas
+  let y=new Date().getFullYear(), m=new Date().getMonth()+1;
+  const ma=TK.tasks.ym&&TK.tasks.ym.match(/([A-Za-zç]{3})\/?(\d{2,4})/);
+  if(ma){ const mi=MESES.findIndex(x=>normS(x)===normS(ma[1])); if(mi>=0){m=mi+1; y=+ma[2]<100?2000+ +ma[2]:+ma[2];} }
+  const last=new Date(y,m,0).getDate();
+  if(!TK.ate){ const now=new Date(); let d; if(now.getFullYear()===y&&now.getMonth()+1===m){const t=new Date(now);t.setDate(t.getDate()-1);d=t.getMonth()+1===m?t.getDate():1;} else d=last;
+    TK.ate=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
+  const ate=document.getElementById('tkAte'); ate.value=TK.ate; document.getElementById('tkSab').checked=TK.sab;
+  const ateDia=Math.min(last,Math.max(1,+TK.ate.slice(8,10))), DU=tkDU(y,m,ateDia);
+  document.getElementById('tkDU').textContent=`${MESES[m-1]}/${y} · dias úteis: ${DU.pas} passados de ${DU.tot} · faltam ${DU.rest}`;
+  // agregação por RN
+  const agg=new Map(); // setor -> {tt,val,hoje,op,gv}
+  for(const t of TK.tasks.rows){ let a=agg.get(t.setor); if(!a){a={tt:0,val:0,hoje:0,ops:new Map(),gv:t.gv};agg.set(t.setor,a);} a.tt++; a.val+=t.val; a.hoje+=t.hoje; a.ops.set(t.op,(a.ops.get(t.op)||0)+1); }
+  const rns=new Set([...agg.keys(), ...(TK.cad?[...TK.cad.rn.keys()]:[])]);
+  const tree={};
+  for(const rn of rns){ const a=agg.get(rn)||{tt:0,val:0,hoje:0,ops:new Map(),gv:null}, c=TK.cad&&TK.cad.rn.get(rn);
+    const opL=c&&c.op?c.op:([...a.ops.entries()].sort((x,y)=>y[1]-x[1])[0]||['—'])[0], op=opShortTK(opL), gv=c?c.gv:(a.gv||String(Math.floor(+rn/10)));
+    tree[op]=tree[op]||{}; tree[op][gv]=tree[op][gv]||[]; tree[op][gv].push({rn,meta:c?c.meta:0,tt:a.tt,val:a.val,hoje:a.hoje}); }
+  const calc=(meta,tt,val,hoje)=>{ const mn=DU.rest>0?Math.max(0,meta-val)/DU.rest:null; return {meta,tt,val,hoje,pct:meta?val/meta:null,mn,gap:mn!=null?hoje-mn:null}; };
+  const rows=[]; let T={meta:0,tt:0,val:0,hoje:0};
+  const opOrder=['PM','LP','AB'].filter(o=>tree[o]).concat(Object.keys(tree).filter(o=>!['PM','LP','AB'].includes(o)));
+  for(const op of opOrder){ const O={meta:0,tt:0,val:0,hoje:0}; const opRows=[];
+    for(const gv of Object.keys(tree[op]).sort((a,b)=>+a-+b)){ const G={meta:0,tt:0,val:0,hoje:0}; const rnRows=[];
+      for(const r of tree[op][gv].sort((a,b)=>+a.rn-+b.rn)){ ['meta','tt','val','hoje'].forEach(k=>G[k]+=r[k]);
+        rnRows.push({lv:3,id:op+'|'+gv+'|'+r.rn,par:op+'|'+gv,name:`RN ${r.rn}`+(rnName(r.rn)?' · '+rnName(r.rn):''),...calc(r.meta,r.tt,r.val,r.hoje)}); }
+      ['meta','tt','val','hoje'].forEach(k=>O[k]+=G[k]);
+      opRows.push({lv:2,id:op+'|'+gv,par:op,name:`GV ${gv}`+(gvName(gv)?' · '+gvName(gv):''),...calc(G.meta,G.tt,G.val,G.hoje)},...rnRows); }
+    ['meta','tt','val','hoje'].forEach(k=>T[k]+=O[k]);
+    rows.push({lv:1,id:op,par:'TT',name:opLongTK[op]||op,...calc(O.meta,O.tt,O.val,O.hoje)},...opRows); }
+  const TT=calc(T.meta,T.tt,T.val,T.hoje); rows.unshift({lv:0,id:'TT',par:null,name:'Cobeb Total',...TT});
+  const ritmo=DU.tot?DU.pas/DU.tot:null, tend=DU.pas?TT.val/DU.pas*DU.tot:null, tendP=tend!=null&&TT.meta?tend/TT.meta:null;
+  const f0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), f1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+  document.getElementById('tkKpis').innerHTML=`
+    <div class="kpi"><div class="l">Meta validadas ${MESES[m-1]}</div><div class="v">${f0(TT.meta)}</div><div class="s">${f0(TT.tt)} tarefas criadas</div></div>
+    <div class="kpi"><div class="l">Validadas</div><div class="v">${f0(TT.val)}</div><div class="s"><span class="${TT.pct>=ritmo?'up':'down'}">${pc(TT.pct)} da meta</span> · ritmo ideal ${pc(ritmo)}</div></div>
+    <div class="kpi"><div class="l">Hoje (parcial)</div><div class="v">${f0(TT.hoje)}</div><div class="s">tarefas completadas pelos pedidos do dia</div></div>
+    <div class="kpi"><div class="l">M.N por dia</div><div class="v">${f1(TT.mn)}</div><div class="s">${DU.rest} dias úteis restantes</div></div>
+    <div class="kpi"><div class="l">GAP hoje</div><div class="v ${TT.gap>=0?'up':'down'}">${TT.gap==null?'—':(TT.gap>0?'+':'')+f1(TT.gap)}</div><div class="s">hoje − M.N</div></div>
+    <div class="kpi"><div class="l">Tendência</div><div class="v ${tendP>=1?'up':'down'}">${pc(tendP)}</div><div class="s">${f0(tend)} validadas no fim do mês</div></div>`;
+  // tabela
+  const isOpen=id=>TK.open.has('ALL')||TK.open.has(id);
+  const vis=r=>{ if(r.lv===0) return true; if(r.lv===1) return isOpen('TT'); if(r.lv===2) return isOpen('TT')&&isOpen(r.par); return isOpen('TT')&&isOpen(r.par.split('|')[0])&&isOpen(r.par); };
+  const kids=id=>rows.some(r=>r.par===id);
+  let h='<thead><tr><th>Operação / GV / RN</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th>M.N</th><th>Hoje</th><th>GAP</th></tr></thead><tbody>';
+  rows.filter(vis).forEach(r=>{ const k=kids(r.id);
+    h+=`<tr class="lv${r.lv} ${k?'tog':''}" data-id="${esc(r.id)}"><td>${k?`<span class="caret">${isOpen(r.id)?'▾':'▸'}</span>`:'<span class="caret"></span>'}${esc(r.name)}</td>
+      <td>${r.meta?f0(r.meta):'—'}</td><td>${f0(r.tt)}</td><td>${f0(r.val)}</td>
+      <td class="${r.pct==null?'':(r.pct>=ritmo?'up':'down')}">${pc(r.pct)}</td><td>${f1(r.mn)}</td><td><b>${f0(r.hoje)}</b></td>
+      <td class="${r.gap==null?'':(r.gap>=0?'up':'down')}">${r.gap==null?'—':(r.gap>0?'+':'')+f1(r.gap)}</td></tr>`; });
+  const tb=document.getElementById('tkTable'); tb.innerHTML=h+'</tbody>';
+  tb.querySelectorAll('tr.tog').forEach(tr=>tr.onclick=()=>{ const id=tr.dataset.id; if(TK.open.has('ALL')) TK.open=new Set(rows.filter(r=>kids(r.id)).map(r=>r.id)); TK.open.has(id)?TK.open.delete(id):TK.open.add(id); render(); });
+  // por dia
+  const byDay=new Array(last).fill(0); TK.tasks.rows.forEach(t=>{ if(t.dia&&t.dia<=last) byDay[t.dia-1]++; });
+  const today=new Date(), isCur=today.getFullYear()===y&&today.getMonth()+1===m, td=today.getDate();
+  const hojeArr=byDay.map((_,i)=>isCur&&i+1===td?TT.hoje:null);
+  const metaDia=DU.tot?TT.meta/DU.tot:0;
+  document.getElementById('tkDiaSub').textContent=`Validações do BEES pela data de conclusão · amarelo = hoje (parcial, pelos pedidos do dia) · linha tracejada = meta diária (${f1(metaDia)}) · linha laranja = M.N (${f1(TT.mn)})`;
+  if(tkChDia) tkChDia.destroy();
+  const cTxt=css('--text-2'), cGrid=css('--grid');
+  tkChDia=new Chart(document.getElementById('tkChDia'),{type:'bar',
+    data:{labels:byDay.map((_,i)=>String(i+1)),datasets:[
+      {label:'Validadas',data:byDay.map((v,i)=>v||null),backgroundColor:css('--real'),borderRadius:4,borderSkipped:'bottom',maxBarThickness:22},
+      {label:'Hoje (parcial)',data:hojeArr,backgroundColor:css('--ambev'),borderRadius:4,borderSkipped:'bottom',maxBarThickness:22}]},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},datasets:{bar:{grouped:false}},layout:{padding:{top:16}},
+      plugins:{legend:{display:false},tooltip:{callbacks:{title:it=>`Dia ${it[0].label}`,label:c=>c.parsed.y==null?null:`${c.dataset.label}: ${f0(c.parsed.y)}`}}},
+      scales:{x:{grid:{display:false},ticks:{color:cTxt}},y:{beginAtZero:true,grace:'10%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,precision:0}}}},
+    plugins:[{id:'lab',afterDatasetsDraw(ch){const c=ch.ctx;c.save();c.font='600 10.5px system-ui,-apple-system,Segoe UI,sans-serif';c.textAlign='center';c.textBaseline='bottom';
+        ch.data.datasets.forEach((ds,di)=>ch.getDatasetMeta(di).data.forEach((b,i)=>{const v=ds.data[i]; if(v){c.fillStyle=css('--text');c.fillText(f0(v),b.x,b.y-3);}}));
+        const ys=ch.scales.y,a=ch.chartArea; const line=(v,col)=>{ if(!v) return; const yy=ys.getPixelForValue(v); c.strokeStyle=col;c.setLineDash([5,4]);c.lineWidth=1.5;c.beginPath();c.moveTo(a.left,yy);c.lineTo(a.right,yy);c.stroke(); };
+        line(metaDia,css('--text-2')); line(TT.mn,'#e07b00'); c.restore();}}]});
+  // indústria e tipo
+  const grp=(keyFn)=>{ const g=new Map(); TK.tasks.rows.forEach(t=>{ const k=keyFn(t); let x=g.get(k); if(!x){x={tt:0,val:0,hoje:0};g.set(k,x);} x.tt++;x.val+=t.val;x.hoje+=t.hoje; }); return [...g.entries()].sort((a,b)=>b[1].tt-a[1].tt); };
+  const indName=k=>k==='MKP'?'Marketplace (mix de SKUs)':(k==='PERNOD RICARD'?'PERNOD':k);
+  const tbl=(list,label)=>{ let mx=Math.max(...list.map(([,x])=>x.tt?x.val/x.tt:0),0.01);
+    let s=`<thead><tr><th>${label}</th><th>Tarefas</th><th>Validadas</th><th>Conversão</th><th>Hoje</th></tr></thead><tbody>`;
+    list.forEach(([k,x])=>{ const cv=x.tt?x.val/x.tt:0; s+=`<tr><td>${esc(k)}</td><td>${f0(x.tt)}</td><td>${f0(x.val)}</td><td><span class="bar" style="width:${Math.round(cv/mx*50)}px"></span>${pc(cv)}</td><td>${f0(x.hoje)}</td></tr>`; });
+    return s+'</tbody>'; };
+  const indList=[]; grp(t=>indName(t.ind)).forEach(e=>{ const j=indList.find(x=>x[0]===e[0]); if(j){j[1].tt+=e[1].tt;j[1].val+=e[1].val;j[1].hoje+=e[1].hoje;} else indList.push(e); });
+  document.getElementById('tkInd').innerHTML=tbl(indList,'Indústria');
+  document.getElementById('tkTipo').innerHTML=tbl(grp(t=>t.cl),'Tipo');
+}
+
 function drill(k){
   if(state.level==='forn'){state.f.forn=new Set([k]); setLevel('marca');}
 }
@@ -1252,7 +1521,7 @@ document.getElementById('search').oninput=e=>{state.search=e.target.value;render
 
 document.querySelectorAll('nav button[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;document.querySelectorAll('nav button[data-tab]').forEach(x=>x.classList.toggle('active',x===b));render();});
 (async()=>{
-  if(EMBEDDED){ document.getElementById('fileInfo').textContent='Carregando dados…'; DB=await fromEmbedded(EMBEDDED); FROM_EMB=true; if(EMB_METAS) METAS=EMB_METAS; FILES=EMBEDDED.files||[]; initPeriod(); }
+  if(EMBEDDED){ document.getElementById('fileInfo').textContent='Carregando dados…'; DB=await fromEmbedded(EMBEDDED); FROM_EMB=true; if(EMB_METAS) METAS=EMB_METAS; if(EMB_TAREFAS){ TK.cad=cadFromEmb(EMB_TAREFAS.cad); TK.tasks={rows:EMB_TAREFAS.tasks.map(r=>({unb:r[0],pdv:r[1],op:r[2],gv:r[3],setor:r[4],cl:r[5],txt:EMB_TAREFAS.txt[r[6]],val:r[7],comp:r[8],dia:r[9]})),ym:EMB_TAREFAS.ym}; TK.ped=EMB_TAREFAS.ped.map(r=>({key:r[0],prod:r[1],val:r[2]})); TK.mes=EMB_TAREFAS.mes.map(r=>({fil:r[0],cli:r[1],prod:r[2],val:r[3]})); TK.names=EMB_TAREFAS.names; TK.ver++; } FILES=EMBEDDED.files||[]; initPeriod(); }
   render();
 })();
 </script>
