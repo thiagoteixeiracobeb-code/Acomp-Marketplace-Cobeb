@@ -229,7 +229,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <div class="kpis" id="akpis"></div>
       <section class="card">
         <h2 id="skuTitle">SKU/PDV por mês</h2>
-        <div class="sub">Média de SKUs diferentes comprados por PDV positivado no mês · % embaixo = variação do ano atual sobre o anterior · respeita os filtros (exceto meses)</div>
+        <div class="sub">Média de SKUs diferentes (marca + embalagem) comprados por PDV positivado no mês · % embaixo = variação do ano atual sobre o anterior · respeita os filtros (exceto meses)</div>
         <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
         <div class="chartbox" style="height:300px"><canvas id="chSkuMes"></canvas></div>
       </section>
@@ -399,7 +399,7 @@ const DIM_LABEL = {op:'Operação',gv:'GV',setor:'RN',cidade:'Cidade',seg:'Segme
 const COLS = {
   op:['Operação','Operacao'], gv:['Código GV','Codigo GV'], setor:['5. Código Setor','Código Setor'],
   cidade:['Cidade'], seg:['Segmentação Primária','Segmentacao Primaria'],
-  forn:['Nome Fornec. Mktplace','Fornecedor'], fam:['Familia','Família'], marca:['Marca'], pdv:['4. Código PDV','Código PDV','Codigo PDV'],
+  forn:['Nome Fornec. Mktplace','Fornecedor'], fam:['Familia','Família'], marca:['Marca'], emb:['Pallet HL'], pdv:['4. Código PDV','Código PDV','Codigo PDV'],
   ano:['Ano'], mes:['Mês','Mes'], gmv:['Faturamento Market Place (GMV)','Faturamento'], ft:['3. Faturamento Total (Corrigido)','Faturamento Total (Corrigido)','Faturamento Total']
 };
 
@@ -411,8 +411,11 @@ const state = {tab:'real', level:'forn', sort:'r', dir:-1, search:'', f:{}, mont
 function newBuilder(){
   const dict={}, index={}, cols={};
   DIMS.forEach(d=>{dict[d]=[];index[d]=new Map();cols[d]=[];});
-  return {dict,index,cols,ano:[],mes:[],gmv:[]};
+  return {dict,index,cols,ano:[],mes:[],gmv:[],sku:[],skuIdx:new Map()};
 }
+// SKU = Marca + embalagem (coluna Pallet HL): o relatório não traz código de produto
+const embStr=v=>(v===null||v===undefined||v===''||(typeof v==='number'&&!isFinite(v)))?'':String(v).trim();
+function skuCode(b,marcaCode,emb){ const k=marcaCode+'|'+emb; let i=b.skuIdx.get(k); if(i===undefined){i=b.skuIdx.size;b.skuIdx.set(k,i);} return i; }
 function code(b,d,v){
   let k = (v===null||v===undefined||v==='' ) ? 'Indefinido' : String(v).trim();
   if(k==='-1') k='Indefinido';
@@ -422,12 +425,14 @@ function code(b,d,v){
 }
 function addRow(b,r){
   DIMS.forEach(d=>b.cols[d].push(code(b,d,r[d])));
+  b.sku.push(skuCode(b,b.cols.marca[b.cols.marca.length-1],embStr(r.emb)));
   b.ano.push(r.ano); b.mes.push(r.mes); b.gmv.push(r.gmv);
 }
 function finalize(b){
   const out={dict:b.dict,cols:{},n:b.ano.length};
   DIMS.forEach(d=>out.cols[d]=Int32Array.from(b.cols[d]));
   out.ano=Int16Array.from(b.ano); out.mes=Int8Array.from(b.mes); out.gmv=Float64Array.from(b.gmv);
+  out.sku=Int32Array.from(b.sku); out.nSku=b.skuIdx.size;
   return out;
 }
 let BUILDER = newBuilder();
@@ -451,7 +456,7 @@ function builderDropYM(ym){ // remove do BUILDER as linhas de um mês (para subs
   const b=BUILDER, keep=[]; for(let i=0;i<b.ano.length;i++) if(b.ano[i]*100+b.mes[i]!==ym) keep.push(i);
   if(keep.length===b.ano.length) return;
   DIMS.forEach(d=>{const c=b.cols[d]; b.cols[d]=keep.map(i=>c[i]);});
-  const A=b.ano,M=b.mes,G=b.gmv; b.ano=keep.map(i=>A[i]); b.mes=keep.map(i=>M[i]); b.gmv=keep.map(i=>G[i]);
+  const A=b.ano,M=b.mes,G=b.gmv,S=b.sku; b.ano=keep.map(i=>A[i]); b.mes=keep.map(i=>M[i]); b.gmv=keep.map(i=>G[i]); b.sku=keep.map(i=>S[i]);
 }
 function ftReplace(tmp){ // tmp: Map key -> {codes, ano, mes, v}; substitui meses existentes
   const yms=new Set([...tmp.values()].map(x=>x.ano*100+x.mes));
@@ -476,6 +481,7 @@ async function fromEmbedded(E){
   const pdv=new Int32Array(await unb64gz(E.bin.pdv)), prof=new Int32Array(await unb64gz(E.bin.prof)),
         marca=new Int32Array(await unb64gz(E.bin.marca)), ym=new Int32Array(await unb64gz(E.bin.ym)),
         gmv=new Float64Array(await unb64gz(E.bin.gmv));
+  const emb=E.bin.emb?new Int32Array(await unb64gz(E.bin.emb)):null, sku=new Int32Array(n);
   const P=E.prof, M=E.marcaTab;
   const cols={}; DIMS.forEach(d=>cols[d]=new Int32Array(n));
   const ano=new Int16Array(n), mes=new Int8Array(n);
@@ -484,12 +490,13 @@ async function fromEmbedded(E){
     cols.op[i]=p[0];cols.gv[i]=p[1];cols.setor[i]=p[2];cols.cidade[i]=p[3];cols.seg[i]=p[4];
     cols.marca[i]=marca[i];cols.forn[i]=m[0];cols.fam[i]=m[1];cols.pdv[i]=pdv[i];
     ano[i]=Math.floor(ym[i]/100); mes[i]=ym[i]%100;
+    sku[i]=skuCode(b,marca[i],emb?E.dict.emb[emb[i]]:'');
   }
   BUILDER=b;
   if(E.ft){ const F=E.ft; for(let j=0;j<F.ano.length;j++){ FT_DIMS.forEach(d=>FT[d].push(F[d][j])); FT.ano.push(F.ano[j]); FT.mes.push(F.mes[j]); FT.v.push(F.v[j]); FT.n++; } }
   for(let i=0;i<n;i++) MKTP_YM.add(Math.floor(ym[i]));
   if(E.amb){ const A=E.amb; for(let i=0;i<A.ano.length;i++){ const k=(A.ano[i]*100+A.mes[i])+'|'+A.pdv[i]; if(AMB.keys.has(k)) continue; AMB.keys.add(k); AMB_DIMS.forEach(d=>AMB[d].push(A[d][i])); AMB.ano.push(A.ano[i]); AMB.mes.push(A.mes[i]); AMB.n++; } }
-  return {dict:b.dict,cols,n,ano,mes,gmv};
+  return {dict:b.dict,cols,n,ano,mes,gmv,sku,nSku:b.skuIdx.size};
 }
 
 /* ---------- Leitura de arquivo ---------- */
@@ -524,6 +531,7 @@ async function readFile(file,onlyAmb){
     const o={ano,mes,gmv};
     DIMS.forEach(d=>{o[d]=ix[d]>=0?r[ix[d]]:null;});
     o.pdv = String(o.op??'')+' | '+String(o.pdv??'');
+    o.emb = ix.emb>=0 ? r[ix.emb] : null;
     const fornVazio = ix.forn>=0 && (o.forn===null||String(o.forn).trim()==='');
     if(ix.ft>=0){ const fv=+r[ix.ft]; if(isFinite(fv)&&r[ix.ft]!==null){
       const c={}; FT_DIMS.forEach(d=>c[d]=code(BUILDER,d,o[d]));
@@ -553,7 +561,7 @@ document.getElementById('fileAmb').onchange=async e=>{
 };
 document.getElementById('file').onchange=async e=>{
   // Mantém os dados já carregados (inclusive os que vêm no arquivo) e só substitui os meses que o relatório novo trouxer
-  if(FROM_EMB&&DB){ DIMS.forEach(d=>BUILDER.cols[d]=Array.from(DB.cols[d])); BUILDER.ano=Array.from(DB.ano); BUILDER.mes=Array.from(DB.mes); BUILDER.gmv=Array.from(DB.gmv); FROM_EMB=false; }
+  if(FROM_EMB&&DB){ DIMS.forEach(d=>BUILDER.cols[d]=Array.from(DB.cols[d])); BUILDER.ano=Array.from(DB.ano); BUILDER.mes=Array.from(DB.mes); BUILDER.gmv=Array.from(DB.gmv); BUILDER.sku=Array.from(DB.sku); FROM_EMB=false; }
   BATCH_YM=new Set();
   const info=document.getElementById('fileInfo');
   for(const f of e.target.files){
@@ -867,11 +875,11 @@ let _cmpC={n:-1,ym:null,prev:false};
 function cmpAmb(m){ if(_cmpC.n!==AMB.n){const ym=new Set(ambMonths()); _cmpC={n:AMB.n,ym,prev:[...ym].some(x=>Math.floor(x/100)===PREV)};}
   return !_cmpC.prev || (_cmpC.ym.has(CUR*100+m)&&_cmpC.ym.has(PREV*100+m)); }
 function skuPdv(groupDim){
-  const nP=DB.dict.pdv.length, nM=DB.dict.marca.length, nG=groupDim?DB.dict[groupDim].length:1;
+  const nP=DB.dict.pdv.length, nM=DB.nSku, nG=groupDim?DB.dict[groupDim].length:1;
   const seen=new Set();           // (ym,g,pdv,marca)
   const cnt=new Map();            // (ym,g,pdv) -> nº SKUs
   const cartSet=new Set();        // (ano,g,pdv) carteira = comprou ao menos 1x no ano
-  const gc=groupDim?DB.cols[groupDim]:null, pc=DB.cols.pdv, mc=DB.cols.marca;
+  const gc=groupDim?DB.cols[groupDim]:null, pc=DB.cols.pdv, mc=DB.sku;
   for(let i=0;i<DB.n;i++){
     const a=DB.ano[i]; if(a!==CUR&&a!==PREV) continue;
     if(!passes(i)) continue;
