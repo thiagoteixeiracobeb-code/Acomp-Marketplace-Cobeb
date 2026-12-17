@@ -1959,19 +1959,26 @@ function renderOpo(){
   const agg=keyFn=>{ const M=new Map(); rows.forEach(x=>{ const k=keyFn(x); let o=M.get(k); if(!o){o={pdv:new Set(),n:0,f1:0,f2:0,fat:0,ped:0,ops:new Set()};M.set(k,o);} o.pdv.add(x.F.pdv); o.n++; o[x.k]++; if(x.ped) o.ped++; o.ops.add(x.F.op); }); return M; };
   const T=agg(()=>'T').get('T');
   const cells=(o,b)=>{ const w=v=>b?`<b>${opN(v)}</b>`:opN(v); return `<td>${w(o.pdv.size)}</td><td>${w(o.n)}</td><td>${w(o.f1)}</td><td>${w(o.f2)}</td><td>${w(o.fat)}</td><td class="down">${w(o.ped)}</td>`; };
-  const first=OP.lvl==='op'?'Operação':(OP.lvl==='gv'?'GV':'GV / RN');
-  let h=`<thead><tr><th>${first}</th><th>Operação</th><th>PDVs</th><th>Tarefas</th><th>Falta 1 SKU</th><th>Falta 2 SKUs</th><th>Fat. ≥ 70%</th><th>Deixou passar hoje</th></tr></thead><tbody>`;
-  if(T) h+=`<tr class="lv0"><td><b>Cobeb Total</b></td><td></td>${cells(T,true)}</tr>`;
+  const first=OP.lvl==='op'?'Operação':(OP.lvl==='gv'?'GV':'Operação / GV / RN');
+  let h=`<thead><tr><th>${first}</th><th>PDVs</th><th>Tarefas</th><th>Falta 1 SKU</th><th>Falta 2 SKUs</th><th>Fat. ≥ 70%</th><th>Deixou passar hoje</th></tr></thead><tbody>`;
+  if(T) h+=`<tr class="lv0"><td><b>Cobeb Total</b></td>${cells(T,true)}</tr>`;
+  const opOrd=M=>['PM','LP','AB',...[...M.keys()].filter(k=>!['PM','LP','AB'].includes(k))].filter(k=>M.has(k));
+  const opRow=(k,o,b)=>`<tr class="lv1 opClick" data-d="op" data-v="${esc(k)}" style="cursor:pointer"><td>${b?'<b>':''}${esc(opLongTK[k]||k)}${b?'</b>':''}</td>${cells(o,b)}</tr>`;
   if(OP.lvl==='op'){
-    const M=agg(x=>x.F.op); ['PM','LP','AB',...[...M.keys()].filter(k=>!['PM','LP','AB'].includes(k))].filter(k=>M.has(k)).forEach(k=>{ h+=`<tr class="lv1 opClick" data-d="op" data-v="${esc(k)}" style="cursor:pointer"><td>${esc(opLongTK[k]||k)}</td><td>${esc(k)}</td>${cells(M.get(k))}</tr>`; });
-  } else {
-    const G=agg(x=>x.F.gv), R=agg(x=>x.F.gv+'|'+x.F.rn);
+    const M=agg(x=>x.F.op); opOrd(M).forEach(k=>{ h+=opRow(k,M.get(k)); });
+  } else if(OP.lvl==='gv'){
+    const G=agg(x=>x.F.gv);
     [...G.keys()].sort((a,b)=>+a-+b).forEach(gv=>{ const g=G.get(gv);
-      h+=`<tr class="lv1 opClick" data-d="gv" data-v="${esc(gv)}" style="cursor:pointer"><td>${OP.lvl==='rn'?'<b>':''}${esc(opGvLbl(gv))}${OP.lvl==='rn'?'</b>':''}</td><td>${esc([...g.ops].join(' + '))}</td>${cells(g,OP.lvl==='rn')}</tr>`;
-      if(OP.lvl==='rn') [...R.keys()].filter(k=>k.split('|')[0]===gv).sort((a,b)=>+a.split('|')[1]-+b.split('|')[1]).forEach(k=>{ const rn=k.split('|')[1], r=R.get(k);
-        h+=`<tr class="lv2 opClick" data-d="rn" data-v="${esc(rn)}" style="cursor:pointer"><td style="padding-left:22px">${esc(opRnLbl(rn))}</td><td>${esc([...r.ops].join(' + '))}</td>${cells(r)}</tr>`; }); });
+      h+=`<tr class="lv1 opClick" data-d="gv" data-v="${esc(gv)}" style="cursor:pointer"><td>${esc(opGvLbl(gv))} <span class="muted small">· ${esc([...g.ops].join(' + '))}</span></td>${cells(g)}</tr>`; });
+  } else {
+    const M=agg(x=>x.F.op), G=agg(x=>x.F.op+'|'+x.F.gv), R=agg(x=>x.F.op+'|'+x.F.gv+'|'+x.F.rn);
+    opOrd(M).forEach(op=>{ h+=opRow(op,M.get(op),true);
+      [...G.keys()].filter(k=>k.split('|')[0]===op).sort((a,b)=>+a.split('|')[1]-+b.split('|')[1]).forEach(kg=>{ const gv=kg.split('|')[1];
+        h+=`<tr class="lv2 opClick" data-d="gv" data-v="${esc(gv)}" style="cursor:pointer"><td style="padding-left:20px"><b>${esc(opGvLbl(gv))}</b></td>${cells(G.get(kg),true)}</tr>`;
+        [...R.keys()].filter(k=>k.startsWith(kg+'|')).sort((a,b)=>+a.split('|')[2]-+b.split('|')[2]).forEach(kr=>{ const rn=kr.split('|')[2];
+          h+=`<tr class="lv3 opClick" data-d="rn" data-v="${esc(rn)}" style="cursor:pointer"><td style="padding-left:40px">${esc(opRnLbl(rn))}</td>${cells(R.get(kr))}</tr>`; }); }); });
   }
-  if(!T) h+='<tr><td colspan="8" class="muted">Nenhuma oportunidade com esses filtros.</td></tr>';
+  if(!T) h+='<tr><td colspan="7" class="muted">Nenhuma oportunidade com esses filtros.</td></tr>';
   const tr=document.getElementById('opRes'); tr.innerHTML=h+'</tbody>';
   tr.querySelectorAll('tr.opClick').forEach(r=>r.onclick=()=>{OP.f[r.dataset.d]=new Set([r.dataset.v]);render();});
   const L=[...rows].sort(opSort);
