@@ -399,7 +399,7 @@ const DIM_LABEL = {op:'Operação',gv:'GV',setor:'RN',cidade:'Cidade',seg:'Segme
 const COLS = {
   op:['Operação','Operacao'], gv:['Código GV','Codigo GV'], setor:['5. Código Setor','Código Setor'],
   cidade:['Cidade'], seg:['Segmentação Primária','Segmentacao Primaria'],
-  forn:['Nome Fornec. Mktplace','Fornecedor'], fam:['Familia','Família'], marca:['Marca'], emb:['Pallet HL'], pdv:['4. Código PDV','Código PDV','Codigo PDV'],
+  forn:['Nome Fornec. Mktplace','Fornecedor'], fam:['Familia','Família'], marca:['Marca'], emb:['Pallet HL'], skucod:['Código Produto','Codigo Produto','Cód. Produto','Cod. Produto','Cód Produto','Código do Produto','Código SKU','Codigo SKU','Cód. SKU','Cod SKU','SKU','Cod. Item','Código Item'], pdv:['4. Código PDV','Código PDV','Codigo PDV'],
   ano:['Ano'], mes:['Mês','Mes'], gmv:['Faturamento Market Place (GMV)','Faturamento'], ft:['3. Faturamento Total (Corrigido)','Faturamento Total (Corrigido)','Faturamento Total']
 };
 
@@ -425,7 +425,9 @@ function code(b,d,v){
 }
 function addRow(b,r){
   DIMS.forEach(d=>b.cols[d].push(code(b,d,r[d])));
-  b.sku.push(skuCode(b,b.cols.marca[b.cols.marca.length-1],embStr(r.emb)));
+  // com código de produto no relatório, o SKU é o código; sem ele, marca + embalagem
+  const cod=embStr(r.skucod);
+  b.sku.push(cod?skuCode(b,'P',cod):skuCode(b,b.cols.marca[b.cols.marca.length-1],embStr(r.emb)));
   b.ano.push(r.ano); b.mes.push(r.mes); b.gmv.push(r.gmv);
 }
 function finalize(b){
@@ -532,6 +534,7 @@ async function readFile(file,onlyAmb){
     DIMS.forEach(d=>{o[d]=ix[d]>=0?r[ix[d]]:null;});
     o.pdv = String(o.op??'')+' | '+String(o.pdv??'');
     o.emb = ix.emb>=0 ? r[ix.emb] : null;
+    o.skucod = ix.skucod>=0 ? r[ix.skucod] : null;
     const fornVazio = ix.forn>=0 && (o.forn===null||String(o.forn).trim()==='');
     if(ix.ft>=0){ const fv=+r[ix.ft]; if(isFinite(fv)&&r[ix.ft]!==null){
       const c={}; FT_DIMS.forEach(d=>c[d]=code(BUILDER,d,o[d]));
