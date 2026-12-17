@@ -561,11 +561,11 @@ async function readFile(file,onlyAmb){
 }
 
 document.getElementById('btnUpload').onclick=()=>document.getElementById('file').click();
-document.getElementById('btnClear').onclick=()=>{ if(!confirm('Tem certeza que quer limpar todos os dados carregados? (Para recuperar, recarregue a página ou carregue os arquivos de novo.)')) return; BUILDER=newBuilder();AMB=newAmb();FT=newFT();MKTP_YM=new Set();FILES=[];DB=null;render();};
+document.getElementById('btnClear').onclick=()=>{ if(!confirm('Tem certeza que quer limpar todos os dados carregados? (Para recuperar, recarregue a página ou carregue os arquivos de novo.)')) return; BUILDER=newBuilder();AMB=newAmb();FT=newFT();MKTP_YM=new Set();FILES=[];DB=null;SALES_SAVED=null;TKSTORE.delRaw('sales');render();};
 document.getElementById('btnAmb').onclick=()=>{ if(!DB){alert('Carregue primeiro o relatório de faturamento.');return;} document.getElementById('fileAmb').click(); };
 document.getElementById('fileAmb').onchange=async e=>{
   for(const f of e.target.files){ try{ const m=await readFile(f,true); m.name+=' (base Ambev)'; FILES.push(m);}catch(err){FILES.push({name:f.name,error:err.message});} }
-  e.target.value=''; render();
+  e.target.value=''; render(); salesSave().then(render);
 };
 document.getElementById('file').onchange=async e=>{
   // Mantém os dados já carregados (inclusive os que vêm no arquivo) e só substitui os meses que o relatório novo trouxer
@@ -579,7 +579,7 @@ document.getElementById('file').onchange=async e=>{
   }
   e.target.value='';
   DB=BUILDER.ano.length?finalize(BUILDER):null;
-  initPeriod(); render();
+  initPeriod(); render(); salesSave().then(render);
 };
 
 /* ---------- Formatação ---------- */
@@ -744,6 +744,7 @@ function render(){
   const fi=document.getElementById('fileInfo'); fi.title=FILES.filter(f=>!f.error).map(f=>f.name).join('\n');
   fi.textContent = !FILES.length ? (has?'Dados de exemplo carregados':'Nenhum arquivo carregado')
     : `${FILES.filter(f=>!f.error).length} arquivo(s) · ${(has?DB.n:0).toLocaleString('pt-BR')} linhas`;
+  if(SALES_SAVED&&FILES.length){ fi.textContent+=` · salvo ${new Date(SALES_SAVED).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`; fi.title+='\n\nOs relatórios carregados ficam salvos neste navegador e valem nas próximas versões do painel.'; }
   renderWarnings();
   document.getElementById('tabTarefas').hidden = state.tab!=='tarefas';
   if(state.tab==='tarefas'){ document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; renderTarefas(); return; }
@@ -1181,6 +1182,7 @@ document.getElementById('fileMetas').onchange=async e=>{
   try{
     const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
     METAS=parseMetas(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null}),f.name);
+    TKSTORE.setRaw('metas',{at:Date.now(),metas:METAS});
   }catch(err){alert('Erro ao ler metas: '+err.message);}
   e.target.value=''; render();
 };
@@ -1451,14 +1453,32 @@ const TKSTORE={
   async tx(mode,fn){ try{ const db=await this.open(); return await new Promise(res=>{ const t=db.transaction('kv',mode), st=t.objectStore('kv'); const q=fn(st); t.oncomplete=()=>res(q&&q.result); t.onerror=()=>res(null); t.onabort=()=>res(null); }); }catch(e){ return null; } },
   set(k,v){ return this.tx('readwrite',st=>st.put(v,'tk_'+k)); },
   get(k){ return this.tx('readonly',st=>st.get('tk_'+k)); },
-  clear(){ return this.tx('readwrite',st=>{['cad','tasks','ped','mes'].forEach(k=>st.delete('tk_'+k));}); }
+  clear(){ return this.tx('readwrite',st=>{['cad','tasks','ped','mes'].forEach(k=>st.delete('tk_'+k));}); },
+  setRaw(k,v){ return this.tx('readwrite',st=>st.put(v,k)); },
+  getRaw(k){ return this.tx('readonly',st=>st.get(k)); },
+  delRaw(k){ return this.tx('readwrite',st=>st.delete(k)); }
 };
+// Faturamento / base Ambev: guarda o estado completo depois de cada upload
+let SALES_SAVED=null;
+async function salesSave(){
+  if(!DB) return; const at=Date.now();
+  await TKSTORE.setRaw('sales',{at,db:DB,skuIdx:BUILDER.skuIdx,amb:AMB,ft:FT,ym:MKTP_YM,files:FILES});
+  SALES_SAVED=at;
+}
+async function salesLoad(){
+  const v=await TKSTORE.getRaw('sales'); if(!v||!v.db) return;
+  if(EMBEDDED&&EMBEDDED.dataAt&&v.at<EMBEDDED.dataAt) return;   // dados do arquivo são mais novos
+  DB=v.db; AMB=v.amb; FT=v.ft; MKTP_YM=v.ym; FILES=v.files||[];
+  const b=newBuilder(); DIMS.forEach(d=>DB.dict[d].forEach((k,i)=>{b.index[d].set(k,i);b.dict[d].push(k);})); b.skuIdx=v.skuIdx||new Map();
+  DB.dict=b.dict; BUILDER=b; FROM_EMB=true; SALES_SAVED=v.at; initPeriod();
+}
 const TK_SAVED={};  // kind -> data/hora em que foi salvo
 async function tkLoadSaved(){
   const hoje=new Date().toDateString(); let n=0;
   for(const k of ['cad','tasks','mes','ped']){
     const v=await TKSTORE.get(k); if(!v||!v.data) continue;
     if(k==='ped'&&new Date(v.at).toDateString()!==hoje) continue;   // pedidos do dia só valem no próprio dia
+    if(k!=='cad'&&EMBEDDED&&EMBEDDED.dataAt&&v.at<EMBEDDED.dataAt) continue;   // dados do arquivo são mais novos
     TK[k]=v.data; TK.names[k]=v.name; TK_SAVED[k]=v.at; n++;
   }
   if(n) TK.ver++;
@@ -1850,6 +1870,8 @@ document.getElementById('search').oninput=e=>{state.search=e.target.value;render
 document.querySelectorAll('nav button[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;document.querySelectorAll('nav button[data-tab]').forEach(x=>x.classList.toggle('active',x===b));render();});
 (async()=>{
   if(EMBEDDED){ document.getElementById('fileInfo').textContent='Carregando dados…'; DB=await fromEmbedded(EMBEDDED); FROM_EMB=true; if(EMB_METAS) METAS=EMB_METAS; if(EMB_TAREFAS){ TK.cad=cadFromEmb(EMB_TAREFAS.cad); TK.tasks={rows:EMB_TAREFAS.tasks.map(r=>({unb:r[0],pdv:r[1],op:r[2],gv:r[3],setor:r[4],cl:r[5],txt:EMB_TAREFAS.txt[r[6]],val:r[7],comp:r[8],dia:r[9]})),ym:EMB_TAREFAS.ym}; TK.ped=EMB_TAREFAS.ped.map(r=>({key:r[0],prod:r[1],val:r[2]})); TK.mes=EMB_TAREFAS.mes.map(r=>({fil:r[0],cli:r[1],prod:r[2],val:r[3]})); TK.names=EMB_TAREFAS.names; TK.ver++; } FILES=EMBEDDED.files||[]; initPeriod(); }
+  await salesLoad();
+  { const v=await TKSTORE.getRaw('metas'); if(v&&v.metas&&!(EMBEDDED&&EMBEDDED.dataAt&&v.at<EMBEDDED.dataAt)) METAS=v.metas; }
   await tkLoadSaved();
   render();
 })();
