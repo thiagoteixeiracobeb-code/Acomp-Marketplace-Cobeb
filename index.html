@@ -386,7 +386,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <div class="kpis" id="opKpis" style="margin-top:12px"></div>
         <h2 style="font-size:14px;margin-top:6px">Resumo por GV e RN <span class="muted small" style="font-weight:400">· clique num RN para ver só as tarefas dele</span></h2>
         <div class="tablewrap" style="max-height:420px"><table id="opRes"></table></div>
-        <h2 style="font-size:14px;margin-top:16px">Tarefas</h2>
+        <div class="row" style="justify-content:space-between;align-items:center;margin-top:16px;margin-bottom:6px"><h2 style="font-size:14px;margin:0">Tarefas</h2><button class="btn small" id="opXls2">⬇ Exportar Excel</button></div>
         <div class="tablewrap" style="max-height:560px"><table id="opList"></table></div>
       </section>
     </div>
@@ -1976,6 +1976,7 @@ document.getElementById('opXls').onclick=()=>{
   const w2=XLSX.utils.json_to_sheet(det); w2['!cols']=[10,6,18,6,22,8,8,30,22,14,11,8,14,8,28,10,90].map(w=>({wch:w})); w2['!autofilter']={ref:w2['!ref']}; XLSX.utils.book_append_sheet(wb,w2,'Oportunidades');
   XLSX.writeFile(wb,`Oportunidades rota ${OP.dia||opHojeCod()} ${opStamp()}.xlsx`);
 };
+document.getElementById('opXls2').onclick=()=>document.getElementById('opXls').click();
 document.getElementById('opCopy').onclick=async()=>{
   const rows=opRows(), S=opSummary(rows), dia=OP.dia||opHojeCod();
   let txt=`*Oportunidades da rota – ${dia} ${opStamp().replace('-','/')}*\n${opN(rows.length)} tarefas em ${opN(new Set(rows.map(x=>x.F.pdv)).size)} PDVs (falta 1 SKU, falta 2 SKUs ou faturamento ≥70%)\n`;
