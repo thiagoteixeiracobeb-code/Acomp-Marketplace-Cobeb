@@ -1411,40 +1411,60 @@ document.getElementById('tkAte').onchange=e=>{TK.ate=e.target.value;render();};
 document.getElementById('tkSab').onchange=e=>{TK.sab=e.target.checked;render();};
 document.querySelectorAll('#tkLvl button').forEach(b=>b.onclick=()=>{TK.lvl=b.dataset.l; TK.grp=b.dataset.l==='op'?'op':'gv'; TK.open=new Set(b.dataset.l==='rn'?['ALL']:['TT']); render();});
 
+const IND_ALIAS={PERNODRICARD:'PERNOD',CIAMULLERBEBIDAS:'CIAMULLER',REDBULL:'REDBULL'};
+const indKey=v=>{ const k=upN(v).replace(/[^A-Z0-9]/g,''); return IND_ALIAS[k]||k; };
+// Por PDV: conjuntos de SKUs distintos (por tipo/indústria) e faturamento MKP+RB
 function tkMetrics(rows,isMes){
   const M=new Map(); if(!rows) return M;
   const prod=TK.cad?TK.cad.prod:new Map(), fil=TK.cad&&TK.cad.fil.size?TK.cad.fil:new Map(Object.entries(FIL_DEF));
   for(const r of rows){
     const key=isMes?keyOf(fil.get(r.fil)||r.fil,r.cli):r.key;
-    let x=M.get(key); if(!x){x={fat:0,merc:0,agua:0,mkp:0,ind:new Map()};M.set(key,x);}
+    let x=M.get(key); if(!x){x={fat:0,merc:new Set(),agua:new Set(),mkp:new Set(),ind:new Map()};M.set(key,x);}
     const p=prod.get(r.prod); if(!p) continue;
     const mk=p.tipo==='MKP'||p.tipo==='RB';
-    if(mk){x.fat+=r.val;x.mkp++;}
-    if(p.seg==='MERCEARIA') x.merc++;
-    if(p.ind==='MIDAS'||p.ind==='MINALBA') x.agua++;
-    x.ind.set(p.ind,(x.ind.get(p.ind)||0)+1);
+    if(mk){x.fat+=r.val;x.mkp.add(r.prod);}
+    if(p.seg==='MERCEARIA') x.merc.add(r.prod);
+    const ik=indKey(p.ind);
+    if(ik==='MIDAS'||ik==='MINALBA') x.agua.add(r.prod);
+    let st=x.ind.get(ik); if(!st){st=new Set();x.ind.set(ik,st);} st.add(r.prod);
   }
   return M;
 }
-function tkVal(x,C,E){ if(!x) return 0; C=upN(C); E=upN(E);
-  if(E==='FAT') return x.fat; if(C==='MERCEARIA') return x.merc; if(C==='AGUA') return x.agua; if(E==='SKU'&&C==='MKP') return x.mkp; return x.ind.get(C)||0; }
+const EMPTY=new Set();
+// Devolve {sum} para faturamento ou {set} de SKUs distintos
+function tkPick(x,C,E){ E=upN(E); const c=indKey(C);
+  if(E==='FAT') return {sum:x?x.fat:0};
+  if(!x) return {set:EMPTY};
+  if(c==='MERCEARIA') return {set:x.merc}; if(c==='AGUA') return {set:x.agua}; if(c==='MKP') return {set:x.mkp};
+  return {set:x.ind.get(c)||EMPTY}; }
+const unionSize=(a,b)=>{ if(!b.size) return a.size; let n=a.size; b.forEach(v=>{if(!a.has(v)) n++;}); return n; };
+// Quantidade e tipo: o número do texto da tarefa prevalece sobre o cadastro (ex.: "comprar 14 SKUs", "1590 reais")
+function tkQty(txt,cfg){
+  let m=txt.match(/(\d[\d\.]*,?\d*)\s*reais/i); if(m) return {q:parseFloat(m[1].replace(/\./g,'').replace(',','.')),tipo:'FAT'};
+  m=txt.match(/(\d+)\s*SKUs?\s+distint/i); if(m) return {q:+m[1],tipo:'SKU'};
+  const q=cfg?cfg.qtd:null; const num=typeof q==='number'||(q!==''&&q!=null&&!isNaN(+q));
+  return {q:num?+q:1,tipo:upN(cfg&&cfg.tipo)==='FAT'?'FAT':'SKU'};
+}
 let _tkC={ver:-1};
 function tkCompute(){
   if(_tkC.ver===TK.ver) return _tkC;
   const mesM=tkMetrics(TK.mes,true), hojeM=tkMetrics(TK.ped,false), hasMes=!!TK.mes, hasPed=!!TK.ped;
   const rows=TK.tasks?TK.tasks.rows:[];
+  const indWithProd=new Set(); if(TK.cad) TK.cad.prod.forEach(p=>indWithProd.add(indKey(p.ind)));
   for(const t of rows){
     const cfg=TK.cad&&TK.cad.cfg.get(t.txt);
     t.ind=cfg?upN(cfg.ind):'SEM CADASTRO';
-    t.hoje=0; t.qtd=null; t.real=null; t.gap=null; t.fat=false;
+    t.hoje=0; t.qtd=null; t.real=null; t.gap=null; t.fat=false; t.semProd=false;
     if(!cfg) continue;
-    const q=cfg.qtd, num=typeof q==='number'||(q!==''&&q!=null&&!isNaN(+q)); if(!num) continue;
-    const k=t.unb+'|'+t.pdv, f=tkVal(mesM.get(k),cfg.ind,cfg.tipo), m=hasPed?tkVal(hojeM.get(k),cfg.ind,cfg.tipo):0;
-    t.qtd=+q; t.fat=upN(cfg.tipo)==='FAT';
-    if(hasMes||hasPed){ t.real=f+m; t.gap=Math.max(0,+q-(f+m)); }
+    const Q=tkQty(t.txt,cfg); t.qtd=Q.q; t.fat=Q.tipo==='FAT';
+    const c=indKey(cfg.ind);
+    if(!t.fat && !['MKP','AGUA','MERCEARIA'].includes(c) && !indWithProd.has(c)){ t.semProd=true; continue; }
+    const k=t.unb+'|'+t.pdv, a=tkPick(mesM.get(k),cfg.ind,Q.tipo), b=tkPick(hasPed?hojeM.get(k):null,cfg.ind,Q.tipo);
+    let f,tot; if(a.sum!=null){ f=a.sum; tot=a.sum+b.sum; } else { f=a.set.size; tot=unionSize(a.set,b.set); }
+    if(hasMes||hasPed){ t.real=t.fat?Math.round(tot*100)/100:tot; t.gap=Math.max(0,t.qtd-tot); }
     if(!hasPed) continue;
-    const okMes = hasMes ? f>=+q : t.val===1;
-    if(!okMes && f+m>=+q) t.hoje=1;
+    const okMes = hasMes ? f>=t.qtd : t.val===1;
+    if(!okMes && tot>=t.qtd) t.hoje=1;
   }
   // Dificuldade: conversão histórica do mesmo modelo de tarefa (validadas ÷ criadas); <30 tarefas usa a conversão da indústria
   const byTxt=new Map(), byInd=new Map();
@@ -1615,7 +1635,7 @@ function tkmRender(){
   const tag=st=>`<span class="stTag ${st==='Validada'?'v':(st==='Completa hoje'?'h':'p')}">${st}</span>`;
   const dtag=d=>`<span class="stTag ${d==='Alto'?'dA':(d==='Médio'?'dM':'dB')}">${d}</span>`;
   let l='<thead><tr><th>Status</th><th>Dificuldade</th><th>Real / Pedido</th><th>Operação</th><th>GV</th><th>RN</th><th>PDV</th><th>Nome PDV</th><th>Indústria</th><th>Cluster</th><th style="text-align:left">Tarefa</th></tr></thead><tbody>';
-  list.slice(0,800).forEach(x=>{ l+=`<tr><td style="text-align:left">${tag(x.F.st)}</td><td style="white-space:nowrap">${dtag(x.F.dif)}<br><span class="muted small">${x.t.difBy==='conversão'?'conv. '+(x.t.conv*100).toLocaleString('pt-BR',{maximumFractionDigits:0})+'%':(x.t.difBy==='atingida'?'atingida':'falta '+(x.t.fat?fmtR(x.t.gap):Math.round(x.t.gap)))}</span></td><td>${x.t.qtd==null?'—':(x.t.fat?fmtR(x.t.real||0)+' / '+fmtR(x.t.qtd):(x.t.real??'—')+' / '+x.t.qtd)}</td><td>${x.F.op}</td><td title="${esc(gvName(x.F.gv))}">${x.F.gv}</td><td>${esc(tkmLabel('rn',x.F.rn))}</td><td>${x.t.pdv}</td><td>${esc(pdvName(x.t))}</td><td>${esc(x.F.ind)}</td><td>${esc(x.F.cl)}</td><td style="text-align:left;white-space:normal;min-width:240px">${esc(x.t.txt)}</td></tr>`; });
+  list.slice(0,800).forEach(x=>{ l+=`<tr><td style="text-align:left">${tag(x.F.st)}</td><td style="white-space:nowrap">${dtag(x.F.dif)}<br><span class="muted small">${x.t.semProd?'sem produto no cadastro':x.t.difBy==='conversão'?'conv. '+(x.t.conv*100).toLocaleString('pt-BR',{maximumFractionDigits:0})+'%':(x.t.difBy==='atingida'?'atingida':'falta '+(x.t.fat?fmtR(x.t.gap):Math.round(x.t.gap)))}</span></td><td>${x.t.qtd==null?'—':(x.t.fat?fmtR(x.t.real||0)+' / '+fmtR(x.t.qtd):(x.t.real??'—')+' / '+x.t.qtd)}</td><td>${x.F.op}</td><td title="${esc(gvName(x.F.gv))}">${x.F.gv}</td><td>${esc(tkmLabel('rn',x.F.rn))}</td><td>${x.t.pdv}</td><td>${esc(pdvName(x.t))}</td><td>${esc(x.F.ind)}</td><td>${esc(x.F.cl)}</td><td style="text-align:left;white-space:normal;min-width:240px">${esc(x.t.txt)}</td></tr>`; });
   if(list.length>800) l+=`<tr><td colspan="11" class="muted" style="text-align:center">Mostrando 800 de ${list.length.toLocaleString('pt-BR')} — use os filtros ou baixe o Excel para ver todas.</td></tr>`;
   document.getElementById('tkmList').innerHTML=l+'</tbody>';
   TKM.rows=list;
