@@ -752,6 +752,10 @@ function ambBase(baseDim,nP){
   return {base,set,nG};
 }
 const useAmb=()=>AMB.n>0;
+// Meses comparáveis: se o ano anterior tem base Ambev, usa só meses com base nos dois anos
+let _cmpC={n:-1,ym:null,prev:false};
+function cmpAmb(m){ if(_cmpC.n!==AMB.n){const ym=new Set(ambMonths()); _cmpC={n:AMB.n,ym,prev:[...ym].some(x=>Math.floor(x/100)===PREV)};}
+  return !_cmpC.prev || (_cmpC.ym.has(CUR*100+m)&&_cmpC.ym.has(PREV*100+m)); }
 function skuPdv(groupDim){
   const nP=DB.dict.pdv.length, nM=DB.dict.marca.length, nG=groupDim?DB.dict[groupDim].length:1;
   const seen=new Set();           // (ym,g,pdv,marca)
@@ -791,7 +795,7 @@ function skuPdv(groupDim){
       for(const m of [...state.months].sort((a,b)=>a-b)){
         if(year===CUR&&m>LASTM) continue; nm++; const ym=off+m-1, j=ym*nG+g; pp+=pdvs[j];
         if(pdvs[j]){s+=sku[j]/pdvs[j];n++;}
-        if(AB){const b=AB.base[bIdx(ym,g)]; if(b>0){cs+=num[j]/b;bs+=b;cn++;}}
+        if(AB&&cmpAmb(m)){const b=AB.base[bIdx(ym,g)]; if(b>0){cs+=num[j]/b;bs+=b;cn++;}}
       }
       const pdv=nm?pp/nm:0;
       let cob=null, base=null;
@@ -879,7 +883,7 @@ function renderAnal(){
     const temBase=ab.slice(0,12).some(v=>v!=null);
     document.getElementById('cobSub').textContent=temBase
       ? `PDVs que compraram Ambev × PDVs que, entre eles, compraram Marketplace no mês · % embaixo = cobertura (Marketplace ÷ Ambev) · acumulado = média mensal`
-      : `Ainda não há base de compradores Ambev carregada para ${yb}. Carregue os relatórios de faturamento total de ${yb} para ver este ano.`;
+      : `Ainda não há base de compradores Ambev carregada para ${yb}. Os meses aparecem conforme os relatórios de faturamento total forem carregados.`;
     const labelsY=[...MESES.map((m,i)=>m+((yb===CUR&&PARTIAL&&i+1===LASTM)?'*':'')),['Acum.',per]];
     const cAmb=css('--ambev');
     chCobMes=new Chart(document.getElementById('chCobMes'),{type:'bar',
@@ -890,7 +894,7 @@ function renderAnal(){
         layout:{padding:{top:18,bottom:18}},
         datasets:{bar:{categoryPercentage:.78,barPercentage:.92}},
         plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y==null?'—':fInt(c.parsed.y)}`,footer:it=>{const v=cv[it[0].dataIndex];return v==null?'':`Cobertura: ${fPc(v)}`;}}}},
-        scales:{x:{grid:{display:false},ticks:{color:cTxt,font:{weight:'600'},maxRotation:0,autoSkip:false}},y:{beginAtZero:true,grace:'10%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>fInt(v)}}}},
+        scales:{x:{grid:{display:false},ticks:{color:cTxt,font:{weight:'600'},maxRotation:0,autoSkip:false}},y:{beginAtZero:true,suggestedMax:temBase?undefined:6000,grace:'10%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,precision:0,callback:v=>fInt(v)}}}},
       plugins:[barLabelsPlugin(v=>fInt(v),cv,true),{id:'sepAcum',beforeDatasetsDraw(ch){
         const xs=ch.scales.x, a=ch.chartArea, x=(xs.getPixelForValue(11)+xs.getPixelForValue(12))/2, c=ch.ctx;
         c.save(); c.strokeStyle=css('--border'); c.setLineDash([4,4]); c.lineWidth=1.5; c.beginPath(); c.moveTo(x,a.top); c.lineTo(x,a.bottom+34); c.stroke(); c.restore();}}]});
@@ -920,17 +924,20 @@ function renderAnal(){
       ft[(a===CUR?12:0)+FT.mes[j]-1]+=FT.v[j]; }
     const sh=ym=>ft[ym]>0?mk[ym]/ft[ym]:null;
     const pr=MESES.map((_,i)=>i+1>LASTM?null:sh(12+i)), pa=MESES.map((_,i)=>sh(i));
-    const acc=off=>{let m=0,f=0; for(const mm of state.months){ if(off===12&&mm>LASTM) continue; const y=off+mm-1; if(ft[y]>0){m+=mk[y];f+=ft[y];} } return f>0?m/f:null;};
+    const prevHasFT=[...ft.slice(0,12)].some(v=>v>0);
+    const acc=off=>{let m=0,f=0; for(const mm of state.months){ if(off===12&&mm>LASTM) continue; if(prevHasFT&&!(ft[mm-1]>0&&ft[12+mm-1]>0)) continue; const y=off+mm-1; if(ft[y]>0){m+=mk[y];f+=ft[y];} } return f>0?m/f:null;};
+    const accMeses=[...state.months].filter(mm=>!(prevHasFT&&!(ft[mm-1]>0&&ft[12+mm-1]>0))&&ft[12+mm-1]>0).sort((a,b)=>a-b);
     pr.push(acc(12)); pa.push(acc(0));
+    const labelsP=[...labelsAc.slice(0,12),['Acum.',accMeses.length===12?per:(accMeses.length?MESES[accMeses[0]-1]+'–'+MESES[accMeses[accMeses.length-1]-1]:per)]];
     const pp=pr.map((v,i)=>(v!=null&&pa[i])?v/pa[i]-1:null);
     const fm=ftMonths().filter(x=>Math.floor(x/100)===CUR||Math.floor(x/100)===PREV);
     const fy=y=>fm.filter(x=>Math.floor(x/100)===y).length;
     const fSel=state.f.forn&&state.f.forn.size?' · com filtro de indústria: Marketplace só das indústrias marcadas ÷ faturamento total':'';
-    document.getElementById('pesoSub').textContent=`Faturamento Marketplace (GMV) ÷ faturamento total (Ambev + Marketplace) · faturamento total carregado: ${fy(CUR)} meses de ${CUR}, ${fy(PREV)} de ${PREV} · % embaixo = variação do ano atual sobre o anterior`+fSel;
+    document.getElementById('pesoSub').textContent=`Faturamento Marketplace (GMV) ÷ faturamento total (Ambev + Marketplace) · faturamento total carregado: ${fy(CUR)} meses de ${CUR}, ${fy(PREV)} de ${PREV} · % embaixo = variação do ano atual sobre o anterior · acumulado compara só meses com dados nos dois anos`+fSel;
     const fp1=v=>(v).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
     if(chPeso) chPeso.destroy();
     chPeso=new Chart(document.getElementById('chPeso'),{type:'bar',
-      data:{labels:labelsAc,datasets:[
+      data:{labels:labelsP,datasets:[
         {label:'Ano anterior '+PREV,data:pa.map(v=>v==null?null:v*100),backgroundColor:pa.map((_,i)=>i===12?css('--aa-strong'):cAA),borderRadius:4,borderSkipped:'bottom',maxBarThickness:26},
         {label:'Real '+CUR,data:pr.map(v=>v==null?null:v*100),backgroundColor:pr.map((_,i)=>i===12?css('--real-strong'):cReal),borderRadius:4,borderSkipped:'bottom',maxBarThickness:26}]},
       options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
