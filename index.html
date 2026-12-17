@@ -372,14 +372,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       </div>
       <div id="tkmFilters"></div>
       <div class="row" style="margin:8px 0;align-items:center;gap:10px"><span id="tkmChips" class="row"></span><span class="muted small" id="tkmDif"></span></div>
-      <div id="tkmMatrix" hidden class="matrix">
-        <table><thead><tr><th>Tamanho da meta</th><th>≥ 70% concluído</th><th>40–69%</th><th>1–39%</th><th>Nada comprado</th></tr></thead><tbody>
-          <tr><td><b>Pequena</b><br><span class="muted small">1–3 SKUs · até R$ 1.000</span></td><td class="dB">Baixo</td><td class="dB">Baixo</td><td class="dB">Baixo</td><td class="dB">Baixo<br><span class="small">Médio se for Diageo (valor alto)</span></td></tr>
-          <tr><td><b>Média</b><br><span class="muted small">4–9 SKUs · R$ 1.001–3.000</span></td><td class="dB">Baixo</td><td class="dB">Baixo</td><td class="dM">Médio</td><td class="dM">Médio</td></tr>
-          <tr><td><b>Grande</b><br><span class="muted small">10+ SKUs · acima de R$ 3.000</span></td><td class="dB">Baixo</td><td class="dM">Médio</td><td class="dA">Alto<br><span class="small">(Médio na 1ª metade do mês)</span></td><td class="dA">Alto<br><span class="small">(Médio na 1ª metade do mês)</span></td></tr>
-        </tbody></table>
-        <div class="muted small" style="margin-top:6px">% concluído = real do mês + pedidos de hoje ÷ meta da tarefa (lida no texto: SKUs distintos ou R$). Tarefa já atingida = Baixo.</div>
-      </div>
+      <div id="tkmMatrix" hidden class="matrix"></div>
       <div class="tablewrap" style="max-height:260px;margin-bottom:14px"><table id="tkmPivot"></table></div>
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
         <h2 style="font-size:14px;margin:0">Planificador</h2>
@@ -1481,20 +1474,23 @@ let _tkC={ver:-1};
    Grande  → ≥70% Baixo · 40–69% Médio · abaixo de 40%: Alto na 2ª metade do mês (Médio antes)
    Já atingida no mês → Baixo */
 const DIF_MATRIX={sizes:{SKU:[3,9],FAT:[1000,3000]}};
+const DIF_ALTO_DESDE=0.40; // só vira Alto depois de 40% dos dias úteis do mês
 function tkSize(t){ const [a,b]=DIF_MATRIX.sizes[t.fat?'FAT':'SKU']; return t.qtd<=a?'Pequena':(t.qtd<=b?'Média':'Grande'); }
 function tkDifficulty(){
   const prog=TK.prog??0.5; if(!TK.tasks) return;
   for(const t of TK.tasks.rows){
-    t.tam=t.qtd==null?null:tkSize(t);
+    t.tam=t.qtd==null?null:tkSize(t); t.ritmo=null;
     const pct=(t.real!=null&&t.qtd)?Math.min(1,t.real/t.qtd):0; t.pct=t.real!=null?pct:null;
     if(t.qtd==null){ t.dif=t.conv<0.10?'Alto':(t.conv<0.20?'Médio':'Baixo'); t.difBy='conversão'; continue; }
     if(t.real!=null&&t.real>=t.qtd){ t.dif='Baixo'; t.difBy='atingida'; continue; }
     t.difBy=t.tam+' · '+Math.round(pct*100)+'% feito';
     if(t.tam==='Pequena'){ t.dif=(!t.fat&&t.ind==='DIAGEO'&&pct===0)?'Médio':'Baixo'; if(t.dif==='Médio') t.difBy='Diageo · ticket alto'; continue; }
-    if(pct>=0.70){ t.dif='Baixo'; continue; }
-    if(t.tam==='Média'){ t.dif=pct>=0.40?'Baixo':'Médio'; continue; }
-    if(pct>=0.40){ t.dif='Médio'; continue; }
-    t.dif=prog>0.5?'Alto':'Médio';
+    // ritmo = % feito ÷ % do mês já passado (dias úteis)
+    const ritmo=prog>0?pct/prog:1; t.ritmo=ritmo;
+    if(pct>=0.70||ritmo>=1){ t.dif='Baixo'; continue; }
+    if(t.tam==='Média'){ t.dif=(pct>=0.40||ritmo>=0.5)?'Baixo':'Médio'; continue; }
+    if(ritmo>=0.5){ t.dif='Médio'; continue; }
+    t.dif=prog>=DIF_ALTO_DESDE?'Alto':'Médio';
   }
 }
 function tkCompute(){
@@ -1665,6 +1661,13 @@ function tkmRender(){
   if(act.length){ const b=document.createElement('button'); b.className='btn ghost small'; b.textContent='Limpar filtros'; b.onclick=()=>{TKM.f={};tkmRender();}; ch.appendChild(b); }
   const rows=all.filter(x=>pass(x));
   const nV=rows.filter(x=>x.t.val===1).length, nH=rows.filter(x=>x.t.hoje&&x.t.val!==1).length;
+  { const pr=TK.prog??0.5, P=v=>Math.round(v*100)+'%';
+    document.getElementById('tkmMatrix').innerHTML=`<table><thead><tr><th>Tamanho da meta</th><th>No ritmo ou ≥ 70% feito<br><span class="small">% feito ≥ ${P(pr)}</span></th><th>Abaixo do ritmo<br><span class="small">% feito entre ${P(pr*0.5)} e ${P(pr)}</span></th><th>Bem abaixo do ritmo<br><span class="small">% feito abaixo de ${P(pr*0.5)}</span></th></tr></thead><tbody>
+      <tr><td><b>Pequena</b><br><span class="muted small">1–3 SKUs · até R$ 1.000</span></td><td class="dB">Baixo</td><td class="dB">Baixo</td><td class="dB">Baixo<br><span class="small">Diageo sem compra = Médio</span></td></tr>
+      <tr><td><b>Média</b><br><span class="muted small">4–9 SKUs · R$ 1.001–3.000</span></td><td class="dB">Baixo</td><td class="dB">Baixo</td><td class="dM">Médio<br><span class="small">(Baixo se já fez 40%+)</span></td></tr>
+      <tr><td><b>Grande</b><br><span class="muted small">10+ SKUs · acima de R$ 3.000</span></td><td class="dB">Baixo</td><td class="dM">Médio</td><td class="${pr>=DIF_ALTO_DESDE?'dA':'dM'}">${pr>=DIF_ALTO_DESDE?'Alto':'Médio'}<br><span class="small">Alto só depois de ${P(DIF_ALTO_DESDE)} do mês (Médio antes)</span></td></tr>
+    </tbody></table>
+    <div class="muted small" style="margin-top:6px">Hoje: ${P(pr)} do mês já passou (dias úteis). Ritmo = % feito ÷ % do mês passado. % feito = real do mês + pedidos de hoje ÷ meta da tarefa (lida no texto: SKUs distintos ou R$). Tarefa já atingida = Baixo.</div>`; }
   const rowsD=all.filter(x=>pass(x,'dif'));
   const dl=['Alto','Médio','Baixo'].map(d=>{const r=rowsD.filter(x=>x.F.dif===d);return `${d}: ${r.length.toLocaleString('pt-BR')}`;}).join(' · ');
   document.getElementById('tkmDif').innerHTML=`<a href="#" id="tkmMatLink">Ver matriz de dificuldade</a> · ${dl}`; document.getElementById('tkmMatLink').onclick=e=>{e.preventDefault(); const m=document.getElementById('tkmMatrix'); m.hidden=!m.hidden;};
@@ -1696,7 +1699,7 @@ document.getElementById('tkModal').onclick=e=>{ if(e.target.id==='tkModal') e.ta
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') document.getElementById('tkModal').hidden=true; });
 document.getElementById('tkmXls').onclick=()=>{
   const list=TKM.rows||[];
-  const data=list.map(x=>({'Status':x.F.st,'Dificuldade':x.F.dif,'Critério':x.t.difBy,'Tamanho da meta':x.t.tam||'','% concluído':x.t.pct==null?null:Math.round(x.t.pct*100)+'%','Pedido':x.t.qtd,'Real (mês + hoje)':x.t.real==null?null:Math.round(x.t.real*100)/100,'Falta':x.t.gap==null?null:Math.round(x.t.gap*100)/100,'Conversão do modelo':Math.round(x.t.conv*1000)/10+'%','Operação':opLongTK[x.F.op]||x.F.op,'GV':+x.F.gv,'Nome GV':gvName(x.F.gv),'RN':+x.F.rn,'Nome RN':rnName(x.F.rn),'Dia de visita':x.F.dia,'PDV':+x.t.pdv,'Nome PDV':pdvName(x.t),'Indústria':x.F.ind,'Cluster':x.F.cl,'Tarefa':x.t.txt}));
+  const data=list.map(x=>({'Status':x.F.st,'Dificuldade':x.F.dif,'Critério':x.t.difBy,'Tamanho da meta':x.t.tam||'','% concluído':x.t.pct==null?null:Math.round(x.t.pct*100)+'%','Ritmo (feito ÷ mês)':x.t.ritmo==null?null:Math.round(x.t.ritmo*100)+'%','Pedido':x.t.qtd,'Real (mês + hoje)':x.t.real==null?null:Math.round(x.t.real*100)/100,'Falta':x.t.gap==null?null:Math.round(x.t.gap*100)/100,'Conversão do modelo':Math.round(x.t.conv*1000)/10+'%','Operação':opLongTK[x.F.op]||x.F.op,'GV':+x.F.gv,'Nome GV':gvName(x.F.gv),'RN':+x.F.rn,'Nome RN':rnName(x.F.rn),'Dia de visita':x.F.dia,'PDV':+x.t.pdv,'Nome PDV':pdvName(x.t),'Indústria':x.F.ind,'Cluster':x.F.cl,'Tarefa':x.t.txt}));
   const ws=XLSX.utils.json_to_sheet(data); ws['!cols']=[{wch:14},{wch:11},{wch:11},{wch:8},{wch:10},{wch:8},{wch:10},{wch:20},{wch:5},{wch:22},{wch:5},{wch:24},{wch:8},{wch:8},{wch:30},{wch:24},{wch:12},{wch:90}];
   ws['!autofilter']={ref:ws['!ref']};
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Tarefas');
