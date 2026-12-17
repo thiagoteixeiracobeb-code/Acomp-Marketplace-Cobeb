@@ -335,7 +335,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <div class="row" style="justify-content:space-between;align-items:flex-start">
         <div><h2>Tarefas validadas por operação, GV e RN</h2>
         <div class="sub">% = validadas ÷ meta · M.N = (meta − validadas) ÷ dias úteis restantes · Hoje = tarefas que os pedidos do dia completam (parcial) · GAP = hoje − M.N</div></div>
-        <div class="row"><button class="btn ghost small" id="tkExp">Abrir tudo</button><button class="btn ghost small" id="tkCol">Fechar tudo</button></div>
+        <div class="row" style="align-items:center;gap:8px"><span class="muted small">Ver até:</span><div class="seg" id="tkLvl"><button data-l="op">Operação</button><button data-l="gv">GV</button><button data-l="rn">RN</button></div></div>
       </div>
       <div class="tablewrap" style="max-height:none;margin-top:10px"><table id="tkTable"></table></div>
     </section>
@@ -1322,7 +1322,7 @@ function renderMetas(){
 }
 
 /* ---------- Tarefas (BEES Force) ---------- */
-const TK={tasks:null, ped:null, mes:null, cad:null, ate:null, sab:false, open:new Set(['TT']), names:{}, mode:null, ver:0};
+const TK={lvl:'op',grp:'op',tasks:null, ped:null, mes:null, cad:null, ate:null, sab:false, open:new Set(['TT']), names:{}, mode:null, ver:0};
 const FIL_DEF={1:'772003',2:'1883003',5:'984507'};
 const upN=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();
 const opShortTK=n=>{const x=normS(n);return x.includes('abaete')?'AB':(/\blp\b/.test(x)?'LP':(x.includes('para de minas')?'PM':String(n)));};
@@ -1406,8 +1406,7 @@ async function tkUpload(file){
 document.getElementById('tkFile').onchange=async e=>{ for(const f of e.target.files){ try{await tkUpload(f);}catch(err){alert('Erro em '+f.name+': '+err.message);} } e.target.value=''; render(); };
 document.getElementById('tkAte').onchange=e=>{TK.ate=e.target.value;render();};
 document.getElementById('tkSab').onchange=e=>{TK.sab=e.target.checked;render();};
-document.getElementById('tkExp').onclick=()=>{TK.open=new Set(['ALL']);render();};
-document.getElementById('tkCol').onclick=()=>{TK.open=new Set();render();};
+document.querySelectorAll('#tkLvl button').forEach(b=>b.onclick=()=>{TK.lvl=b.dataset.l; TK.grp=b.dataset.l==='op'?'op':'gv'; TK.open=new Set(b.dataset.l==='rn'?['ALL']:['TT']); render();});
 
 function tkMetrics(rows,isMes){
   const M=new Map(); if(!rows) return M;
@@ -1488,6 +1487,14 @@ function renderTarefas(){
     ['meta','tt','val','hoje'].forEach(k=>T[k]+=O[k]);
     rows.push({lv:1,id:op,par:'TT',name:opLongTK[op]||op,...calc(O.meta,O.tt,O.val,O.hoje)},...opRows); }
   const TT=calc(T.meta,T.tt,T.val,T.hoje); rows.unshift({lv:0,id:'TT',par:null,name:'Cobeb Total',...TT});
+  if(TK.grp==='gv'){ // Cobeb → GV (unificado entre operações) → RN
+    const G=new Map();
+    for(const op of Object.keys(tree)) for(const gv of Object.keys(tree[op])) for(const r of tree[op][gv]){ let g=G.get(gv); if(!g){g={ops:new Set(),rns:[]};G.set(gv,g);} g.ops.add(op); g.rns.push({...r,op}); }
+    rows.length=0; rows.push({lv:0,id:'TT',par:null,name:'Cobeb Total',...TT});
+    for(const gv of [...G.keys()].sort((a,b)=>+a-+b)){ const g=G.get(gv), S={meta:0,tt:0,val:0,hoje:0}; g.rns.forEach(r=>['meta','tt','val','hoje'].forEach(k=>S[k]+=r[k]));
+      rows.push({lv:1,id:'G'+gv,par:'TT',name:`GV ${gv}`+(gvName(gv)?' · '+gvName(gv):'')+' · '+[...g.ops].join(' + '),...calc(S.meta,S.tt,S.val,S.hoje)});
+      g.rns.sort((a,b)=>+a.rn-+b.rn).forEach(r=>rows.push({lv:2,id:'G'+gv+'|'+r.rn,par:'G'+gv,name:`RN ${r.rn}`+(rnName(r.rn)?' · '+rnName(r.rn):'')+(g.ops.size>1?' · '+r.op:''),...calc(r.meta,r.tt,r.val,r.hoje)})); }
+  }
   const ritmo=DU.tot?DU.pas/DU.tot:null, tend=DU.pas?TT.val/DU.pas*DU.tot:null, tendP=tend!=null&&TT.meta?tend/TT.meta:null;
   const f0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), f1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
   document.getElementById('tkKpis').innerHTML=`
@@ -1501,14 +1508,15 @@ function renderTarefas(){
   const isOpen=id=>TK.open.has('ALL')||TK.open.has(id);
   const vis=r=>{ if(r.lv===0) return true; if(r.lv===1) return isOpen('TT'); if(r.lv===2) return isOpen('TT')&&isOpen(r.par); return isOpen('TT')&&isOpen(r.par.split('|')[0])&&isOpen(r.par); };
   const kids=id=>rows.some(r=>r.par===id);
-  let h='<thead><tr class="grpHead"><th></th><th colspan="4" class="gAc">Acumulado do mês</th><th colspan="3" class="gPd">☀ Parcial do dia</th></tr><tr><th>Operação / GV / RN</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd">Hoje</th><th class="pd">GAP</th></tr></thead><tbody>';
+  let h='<thead><tr class="grpHead"><th></th><th colspan="4" class="gAc">Acumulado do mês</th><th colspan="3" class="gPd">☀ Parcial do dia</th></tr><tr><th>'+(TK.grp==='gv'?'GV / RN':'Operação / GV / RN')+'</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd">Hoje</th><th class="pd">GAP</th></tr></thead><tbody>';
   rows.filter(vis).forEach(r=>{ const k=kids(r.id);
     h+=`<tr class="lv${r.lv} ${k?'tog':''}" data-id="${esc(r.id)}"><td>${k?`<span class="caret">${isOpen(r.id)?'▾':'▸'}</span>`:'<span class="caret"></span>'}${esc(r.name)}</td>
       <td>${r.meta?f0(r.meta):'—'}</td><td>${f0(r.tt)}</td><td>${f0(r.val)}</td>
       <td class="${r.pct==null?'':(r.pct>=ritmo?'up':'down')}">${pc(r.pct)}</td><td class="pd pd1">${f1(r.mn)}</td><td class="pd"><b>${f0(r.hoje)}</b></td>
       <td class="pd ${r.gap==null?'':(r.gap>=0?'up':'down')}"><b>${r.gap==null?'—':(r.gap>0?'▲ +':'▼ ')+f1(Math.abs(r.gap))}</b></td></tr>`; });
+  document.querySelectorAll('#tkLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===TK.lvl));
   const tb=document.getElementById('tkTable'); tb.innerHTML=h+'</tbody>';
-  tb.querySelectorAll('tr.tog').forEach(tr=>tr.onclick=()=>{ const id=tr.dataset.id; if(TK.open.has('ALL')) TK.open=new Set(rows.filter(r=>kids(r.id)).map(r=>r.id)); TK.open.has(id)?TK.open.delete(id):TK.open.add(id); render(); });
+  tb.querySelectorAll('tr.tog').forEach(tr=>tr.onclick=()=>{ const id=tr.dataset.id; if(TK.open.has('ALL')) TK.open=new Set(rows.filter(r=>kids(r.id)).map(r=>r.id)); TK.open.has(id)?TK.open.delete(id):TK.open.add(id); TK.lvl=null; render(); });
   // por dia
   const byDay=new Array(last).fill(0); TK.tasks.rows.forEach(t=>{ if(t.dia&&t.dia<=last) byDay[t.dia-1]++; });
   const today=new Date(), isCur=today.getFullYear()===y&&today.getMonth()+1===m, td=today.getDate();
