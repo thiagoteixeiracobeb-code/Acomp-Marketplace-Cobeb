@@ -384,7 +384,8 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
           <div class="seg" id="opPed"><button data-p="all" class="on">Todos</button><button data-p="sim">Já pediu (deixou passar)</button><button data-p="nao">Ainda sem pedido</button></div>
         </div>
         <div class="kpis" id="opKpis" style="margin-top:12px"></div>
-        <h2 style="font-size:14px;margin-top:6px">Resumo por GV e RN <span class="muted small" style="font-weight:400">· clique num RN para ver só as tarefas dele</span></h2>
+        <div class="row" style="justify-content:space-between;align-items:center;margin-top:6px;margin-bottom:6px"><h2 style="font-size:14px;margin:0">Resumo <span class="muted small" style="font-weight:400">· clique numa linha para ver só as tarefas dela</span></h2>
+          <div class="row" style="align-items:center;gap:8px"><span class="muted small">Ver até:</span><div class="seg" id="opLvl"><button data-l="op">Operação</button><button data-l="gv">GV</button><button data-l="rn" class="on">RN</button></div></div></div>
         <div class="tablewrap" style="max-height:420px"><table id="opRes"></table></div>
         <div class="row" style="justify-content:space-between;align-items:center;margin-top:16px;margin-bottom:6px"><h2 style="font-size:14px;margin:0">Tarefas</h2><button class="btn small" id="opXls2">⬇ Exportar Excel</button></div>
         <div class="tablewrap" style="max-height:560px"><table id="opList"></table></div>
@@ -1888,8 +1889,9 @@ document.getElementById('tkmPdf').onclick=async()=>{
 
 /* ---------- Oportunidades da rota (aba dentro de Tarefas) ---------- */
 const opN=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR');
-const OP={sub:'main',dia:null,f:{},crit:{f1:true,f2:true,fat:true},ped:'all'};
+const OP={lvl:'rn',sub:'main',dia:null,f:{},crit:{f1:true,f2:true,fat:true},ped:'all'};
 document.querySelectorAll('#tkSub button').forEach(b=>b.onclick=()=>{OP.sub=b.dataset.s;render();});
+document.querySelectorAll('#opLvl button').forEach(b=>b.onclick=()=>{OP.lvl=b.dataset.l;render();});
 document.querySelectorAll('#opPed button').forEach(b=>b.onclick=()=>{OP.ped=b.dataset.p;render();});
 document.querySelectorAll('#opCrit input').forEach(i=>i.onchange=()=>{OP.crit[i.dataset.c]=i.checked;render();});
 const opHojeCod=()=>{ const c=DIA_ORD[(new Date().getDay()+6)%7]; return c==='DOM'?'SEG':c; };
@@ -1953,12 +1955,25 @@ function renderOpo(){
     <div class="kpi"><div class="l">Falta 1 SKU</div><div class="v">${opN(c('f1'))}</div></div>
     <div class="kpi"><div class="l">Falta 2 SKUs</div><div class="v">${opN(c('f2'))}</div></div>
     <div class="kpi"><div class="l">Faturamento ≥ 70%</div><div class="v">${opN(c('fat'))}</div></div>`;
-  let h='<thead><tr><th>GV / RN</th><th>Operação</th><th>PDVs</th><th>Tarefas</th><th>Falta 1 SKU</th><th>Falta 2 SKUs</th><th>Fat. ≥ 70%</th><th>Deixou passar hoje</th></tr></thead><tbody>';
-  S.forEach(g=>{ h+=`<tr class="lv1"><td><b>${esc(opGvLbl(g.gv))}</b></td><td></td><td><b>${opN(g.pdv.size)}</b></td><td><b>${opN(g.n)}</b></td><td><b>${opN(g.f1)}</b></td><td><b>${opN(g.f2)}</b></td><td><b>${opN(g.fat)}</b></td><td class="down"><b>${opN(g.ped||0)}</b></td></tr>`;
-    g.rns.forEach(r=>{ h+=`<tr class="lv2 opRn" data-rn="${esc(r.rn)}" style="cursor:pointer"><td style="padding-left:22px">${esc(opRnLbl(r.rn))}</td><td>${esc(r.op)}</td><td>${opN(r.pdv.size)}</td><td>${opN(r.n)}</td><td>${opN(r.f1)}</td><td>${opN(r.f2)}</td><td>${opN(r.fat)}</td><td class="down">${opN(r.ped||0)}</td></tr>`; }); });
-  if(!S.length) h+='<tr><td colspan="8" class="muted">Nenhuma oportunidade com esses filtros.</td></tr>';
+  document.querySelectorAll('#opLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===OP.lvl));
+  const agg=keyFn=>{ const M=new Map(); rows.forEach(x=>{ const k=keyFn(x); let o=M.get(k); if(!o){o={pdv:new Set(),n:0,f1:0,f2:0,fat:0,ped:0,ops:new Set()};M.set(k,o);} o.pdv.add(x.F.pdv); o.n++; o[x.k]++; if(x.ped) o.ped++; o.ops.add(x.F.op); }); return M; };
+  const T=agg(()=>'T').get('T');
+  const cells=(o,b)=>{ const w=v=>b?`<b>${opN(v)}</b>`:opN(v); return `<td>${w(o.pdv.size)}</td><td>${w(o.n)}</td><td>${w(o.f1)}</td><td>${w(o.f2)}</td><td>${w(o.fat)}</td><td class="down">${w(o.ped)}</td>`; };
+  const first=OP.lvl==='op'?'Operação':(OP.lvl==='gv'?'GV':'GV / RN');
+  let h=`<thead><tr><th>${first}</th><th>Operação</th><th>PDVs</th><th>Tarefas</th><th>Falta 1 SKU</th><th>Falta 2 SKUs</th><th>Fat. ≥ 70%</th><th>Deixou passar hoje</th></tr></thead><tbody>`;
+  if(T) h+=`<tr class="lv0"><td><b>Cobeb Total</b></td><td></td>${cells(T,true)}</tr>`;
+  if(OP.lvl==='op'){
+    const M=agg(x=>x.F.op); ['PM','LP','AB',...[...M.keys()].filter(k=>!['PM','LP','AB'].includes(k))].filter(k=>M.has(k)).forEach(k=>{ h+=`<tr class="lv1 opClick" data-d="op" data-v="${esc(k)}" style="cursor:pointer"><td>${esc(opLongTK[k]||k)}</td><td>${esc(k)}</td>${cells(M.get(k))}</tr>`; });
+  } else {
+    const G=agg(x=>x.F.gv), R=agg(x=>x.F.gv+'|'+x.F.rn);
+    [...G.keys()].sort((a,b)=>+a-+b).forEach(gv=>{ const g=G.get(gv);
+      h+=`<tr class="lv1 opClick" data-d="gv" data-v="${esc(gv)}" style="cursor:pointer"><td>${OP.lvl==='rn'?'<b>':''}${esc(opGvLbl(gv))}${OP.lvl==='rn'?'</b>':''}</td><td>${esc([...g.ops].join(' + '))}</td>${cells(g,OP.lvl==='rn')}</tr>`;
+      if(OP.lvl==='rn') [...R.keys()].filter(k=>k.split('|')[0]===gv).sort((a,b)=>+a.split('|')[1]-+b.split('|')[1]).forEach(k=>{ const rn=k.split('|')[1], r=R.get(k);
+        h+=`<tr class="lv2 opClick" data-d="rn" data-v="${esc(rn)}" style="cursor:pointer"><td style="padding-left:22px">${esc(opRnLbl(rn))}</td><td>${esc([...r.ops].join(' + '))}</td>${cells(r)}</tr>`; }); });
+  }
+  if(!T) h+='<tr><td colspan="8" class="muted">Nenhuma oportunidade com esses filtros.</td></tr>';
   const tr=document.getElementById('opRes'); tr.innerHTML=h+'</tbody>';
-  tr.querySelectorAll('tr.opRn').forEach(r=>r.onclick=()=>{OP.f.rn=new Set([r.dataset.rn]);render();});
+  tr.querySelectorAll('tr.opClick').forEach(r=>r.onclick=()=>{OP.f[r.dataset.d]=new Set([r.dataset.v]);render();});
   const L=[...rows].sort(opSort);
   let l='<thead><tr><th>RN</th><th>PDV</th><th>Nome PDV</th><th>Indústria</th><th>Situação</th><th>Real / Meta</th><th>Pedido hoje</th><th>Dificuldade</th><th style="text-align:left">Tarefa</th></tr></thead><tbody>';
   L.slice(0,1500).forEach(x=>{ l+=`<tr><td>${esc(x.F.rn)}</td><td>${esc(x.t.pdv)}</td><td style="text-align:left">${esc(pdvName(x.t))}</td><td>${esc(x.F.ind)}</td><td><b>${esc(x.sit)}</b></td><td>${x.t.fat?fmtR(x.t.real)+' / '+fmtR(x.t.qtd):x.t.real+' / '+x.t.qtd}</td><td class="${x.ped?'down':''}">${x.ped?'Sim – deixou passar':'Não'}</td><td>${esc(x.F.dif)}</td><td style="text-align:left;white-space:normal;min-width:320px">${esc(x.t.txt)}</td></tr>`; });
