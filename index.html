@@ -446,6 +446,13 @@ const FT_DIMS=['op','gv','setor','cidade','seg'];
 function newFT(){const f={n:0,ano:[],mes:[],v:[]};FT_DIMS.forEach(d=>f[d]=[]);return f;}
 let FT=newFT();
 let MKTP_YM=new Set();   // meses de Marketplace já carregados (evita somar em dobro)
+let BATCH_YM=new Set();  // meses que entraram neste envio de arquivos
+function builderDropYM(ym){ // remove do BUILDER as linhas de um mês (para substituir por um relatório mais novo)
+  const b=BUILDER, keep=[]; for(let i=0;i<b.ano.length;i++) if(b.ano[i]*100+b.mes[i]!==ym) keep.push(i);
+  if(keep.length===b.ano.length) return;
+  DIMS.forEach(d=>{const c=b.cols[d]; b.cols[d]=keep.map(i=>c[i]);});
+  const A=b.ano,M=b.mes,G=b.gmv; b.ano=keep.map(i=>A[i]); b.mes=keep.map(i=>M[i]); b.gmv=keep.map(i=>G[i]);
+}
 function ftReplace(tmp){ // tmp: Map key -> {codes, ano, mes, v}; substitui meses existentes
   const yms=new Set([...tmp.values()].map(x=>x.ano*100+x.mes));
   const keep=newFT();
@@ -525,11 +532,14 @@ async function readFile(file,onlyAmb){
     if(fornVazio){ if(addAmb(BUILDER,o)) meta.amb=(meta.amb||0)+1; continue; }
     if(onlyAmb||isNaN(gmv)) continue;
     const ym=ano*100+mes;
-    if(before.has(ym)){ meta.skip++; meta.sum+=gmv; continue; }   // mês de Marketplace já carregado
+    if(before.has(ym)){
+      if(BATCH_YM.has(ym)){ meta.skip++; meta.sum+=gmv; continue; }   // mesmo mês já veio em outro arquivo deste envio
+      builderDropYM(ym); before.delete(ym); meta.replaced=(meta.replaced||new Set()).add(ym);  // relatório novo substitui o mês antigo
+    }
     mine.add(ym);
     addRow(BUILDER,o); meta.rows++; meta.sum+=gmv;
   }
-  mine.forEach(y=>MKTP_YM.add(y));
+  mine.forEach(y=>{MKTP_YM.add(y); BATCH_YM.add(y);});
   if(ftTmp.size) ftReplace(ftTmp);
   return meta;
 }
@@ -542,7 +552,9 @@ document.getElementById('fileAmb').onchange=async e=>{
   e.target.value=''; render();
 };
 document.getElementById('file').onchange=async e=>{
-  if(FROM_EMB){FILES=[];FROM_EMB=false;BUILDER=newBuilder();AMB=newAmb();FT=newFT();MKTP_YM=new Set();}
+  // Mantém os dados já carregados (inclusive os que vêm no arquivo) e só substitui os meses que o relatório novo trouxer
+  if(FROM_EMB&&DB){ DIMS.forEach(d=>BUILDER.cols[d]=Array.from(DB.cols[d])); BUILDER.ano=Array.from(DB.ano); BUILDER.mes=Array.from(DB.mes); BUILDER.gmv=Array.from(DB.gmv); FROM_EMB=false; }
+  BATCH_YM=new Set();
   const info=document.getElementById('fileInfo');
   for(const f of e.target.files){
     info.textContent='Lendo '+f.name+'…';
