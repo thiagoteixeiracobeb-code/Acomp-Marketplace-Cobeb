@@ -135,33 +135,6 @@ tr.tog td:first-child{cursor:pointer}
 #tkTable tr.lv0 td.pd{background:#ffefbf}
 #tkTable .pd1{border-left:3px solid var(--brand-y)}
 #tkTable{table-layout:fixed;width:100%}
-/* Resumo de oportunidades */
-#opRes{table-layout:fixed;width:100%;border-collapse:separate;border-spacing:0}
-#opRes thead th{text-align:center;vertical-align:middle;line-height:1.2}
-#opRes thead th:first-child{text-align:left}
-#opRes td{text-align:center;vertical-align:middle;padding:9px 8px;border-bottom:1px solid var(--border)}
-#opRes td:first-child{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#opRes tr.opClick:hover td{background:#eef4fc}
-#opRes tr.lv0 td{background:#e8eef7;font-weight:700;border-bottom:2px solid var(--brand)}
-#opRes tr.opL1 td{font-weight:700}
-#opRes tr.opL1 td:first-child{border-left:4px solid var(--brand)}
-#opRes tr.opL2 td:first-child{border-left:4px solid var(--brand-y);padding-left:22px;font-weight:600}
-#opRes tr.opL3 td:first-child{padding-left:44px;color:var(--text-2)}
-#opRes tr.opL3 td{font-size:13px}
-.opBar{display:flex;align-items:center;gap:8px}
-.opBar b,.opBar span.n{min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
-.opBar .tr{flex:1;height:8px;border-radius:4px;background:#eef1f6;overflow:hidden}
-.opBar .tr i{display:block;height:100%;background:var(--brand);border-radius:4px}
-.opMix{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#eef1f6;gap:2px}
-.opMix i{display:block;height:100%}
-.opMix .m1{background:#0b4e9c}.opMix .m2{background:#6f97cb}.opMix .m3{background:#f0ba22}
-.opMixLeg{display:flex;justify-content:center;gap:10px;font-size:11px;color:var(--text-2);margin-top:4px;font-variant-numeric:tabular-nums}
-.opMixLeg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px;vertical-align:-1px}
-.opPill{display:inline-flex;align-items:baseline;gap:6px;padding:3px 10px;border-radius:999px;font-weight:700;font-variant-numeric:tabular-nums}
-.opPill small{font-weight:600;opacity:.85}
-.opLegend{display:flex;gap:14px;font-size:12px;color:var(--text-2);margin:0 0 8px}
-.opLegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
-@media (prefers-color-scheme: dark){#opRes tr.lv0 td{background:#1d2a3d}#opRes tr.opClick:hover td{background:#1a2740}.opBar .tr,.opMix{background:#2a3242}}
 
 #tkTable thead tr:nth-child(2) th:not(:first-child),#tkTable tbody td:not(:first-child){text-align:center;padding-left:6px;padding-right:6px}
 #tkTable .grpHead th:first-child,#tkTable thead tr:nth-child(2) th:first-child,#tkTable tbody td:first-child{width:28%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -195,6 +168,44 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 #matTable .grpHead th:first-child,#matTable thead tr:nth-child(2) th:first-child,#matTable tbody td:first-child{width:28%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #matTable thead tr:nth-child(2) th{white-space:normal;line-height:1.2;vertical-align:middle}
 @media (prefers-color-scheme: dark){#matTable td.pd{background:#2e2610}#matTable tr.lv0 td.pd{background:#3a3014}#matTable .grpHead .gAc{background:#1d2a3d;color:#9cc2f0}}
+#opRes .grpHead th{position:static;font-size:11px;padding:6px 8px;text-align:center;letter-spacing:.08em}
+#matOpo .grpHead th{position:static;font-size:11px;padding:6px 8px;text-align:center;letter-spacing:.08em}
+#opRes .grpHead .gAc{background:#e8eef7;color:var(--brand)}
+#matOpo .grpHead .gAc{background:#e8eef7;color:var(--brand)}
+#opRes .grpHead .gPd{background:var(--brand-y);color:#3a2a00;border-radius:8px 8px 0 0}
+#matOpo .grpHead .gPd{background:var(--brand-y);color:#3a2a00;border-radius:8px 8px 0 0}
+#opRes .grpHead th:first-child{background:transparent}
+#matOpo .grpHead th:first-child{background:transparent}
+#opRes thead tr:nth-child(2) th{position:static}
+#matOpo thead tr:nth-child(2) th{position:static}
+#opRes thead tr:nth-child(2) th.pd{background:#c99410;color:#fff}
+#matOpo thead tr:nth-child(2) th.pd{background:#c99410;color:#fff}
+#opRes td.pd{background:#fff8e1}
+#matOpo td.pd{background:#fff8e1}
+#opRes tr.lv0 td.pd{background:#ffefbf}
+#matOpo tr.lv0 td.pd{background:#ffefbf}
+#opRes .pd1{border-left:3px solid var(--brand-y)}
+#matOpo .pd1{border-left:3px solid var(--brand-y)}
+#opRes{table-layout:fixed;width:100%}
+#matOpo{table-layout:fixed;width:100%}
+#opRes thead tr:nth-child(2) th:not(:first-child),#opRes tbody td:not(:first-child){text-align:center;padding-left:6px;padding-right:6px}
+#matOpo thead tr:nth-child(2) th:not(:first-child),#matOpo tbody td:not(:first-child){text-align:center;padding-left:6px;padding-right:6px}
+#opRes .grpHead th:first-child,#opRes thead tr:nth-child(2) th:first-child,#opRes tbody td:first-child{width:28%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#matOpo .grpHead th:first-child,#matOpo thead tr:nth-child(2) th:first-child,#matOpo tbody td:first-child{width:28%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#opRes thead tr:nth-child(2) th{white-space:normal;line-height:1.2;vertical-align:middle}
+#matOpo thead tr:nth-child(2) th{white-space:normal;line-height:1.2;vertical-align:middle}
+@media (prefers-color-scheme: dark){#opRes td.pd{background:#2e2610}#opRes tr.lv0 td.pd{background:#3a3014}#opRes .grpHead .gAc{background:#1d2a3d;color:#9cc2f0}}
+@media (prefers-color-scheme: dark){#matOpo td.pd{background:#2e2610}#matOpo tr.lv0 td.pd{background:#3a3014}#matOpo .grpHead .gAc{background:#1d2a3d;color:#9cc2f0}}
+#opRes .grpHead .gAc,#matOpo .grpHead .gAc{background:#e8eef7;color:var(--brand)}
+#opRes .grpHead th:not([class]),#matOpo .grpHead th:not([class]){background:transparent}
+#opRes tr.lv2 td,#matOpo tr.lv2 td{font-weight:600}
+#opRes td.ac,#matOpo td.ac{background:#f6f9fd}
+#opRes tr.lv0 td.ac,#matOpo tr.lv0 td.ac{background:#e8eef7}
+#opRes .ac1,#matOpo .ac1{border-left:3px solid var(--brand)}
+#opRes td.acT,#matOpo td.acT{background:#eaf1fb}
+#opRes tr.opClick:hover td,#matOpo tr.opClick:hover td{background:#eef4fc}
+#opRes tr.lv3 td,#matOpo tr.lv3 td{color:var(--text-2)}
+@media (prefers-color-scheme: dark){#opRes td.ac,#matOpo td.ac,#opRes td.acT,#matOpo td.acT{background:#18233a}#opRes tr.lv0 td.ac,#matOpo tr.lv0 td.ac{background:#1d2a3d}}
 </style>
 </head>
 <body>
@@ -420,6 +431,11 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <div class="row" id="matFilters" style="margin-top:10px;align-items:flex-end"></div>
         <div class="kpis" id="matKpis" style="margin-top:12px"></div>
         <div class="tablewrap" style="max-height:none;margin-top:6px"><table id="matTable"></table></div>
+      </section>
+      <section class="card">
+        <h2>🎯 Oportunidades da rota de hoje</h2>
+        <div class="sub" id="matOpoSub"></div>
+        <div class="tablewrap" style="max-height:none;margin-top:10px"><table id="matOpo"></table></div>
       </section>
     </div>
     <div id="tkOpo" hidden>
@@ -1989,8 +2005,42 @@ function renderMatinal(){
         lg.sort((a,b)=>+a.rn-+b.rn).forEach(r=>{ h+=row('lv3',esc(opRnLbl(r.rn)),sum([r]),50); }); }); });
   if(!sel.length) h+='<tr><td colspan="7" class="muted">Nenhum RN com esses filtros.</td></tr>';
   document.getElementById('matTable').innerHTML=h+'</tbody>';
+  // oportunidades da rota de hoje (mesmos filtros da Matinal)
+  const orows=opAll(dia==='DOM'?'SEG':dia).filter(x=>['op','gv','rn'].every(d=>!MAT.f[d]||!MAT.f[d].size||MAT.f[d].has(String(x.F[d]))));
+  document.getElementById('matOpoSub').textContent=`Tarefas pendentes nos PDVs com visita hoje (${dia}) que estão perto de concluir: falta 1 ou 2 SKUs, ou faturamento com 70% ou mais vendido · Dific. baixa = dessas, quantas são de dificuldade Baixo`;
+  const mo=document.getElementById('matOpo'); mo.innerHTML=opTableHTML(orows,MAT.lvl,false);
+  mo.querySelectorAll('tr.opClick').forEach(r=>r.onclick=()=>{MAT.f[r.dataset.d]=new Set([r.dataset.v]);render();});
 }
 /* ---------- Oportunidades da rota (aba dentro de Tarefas) ---------- */
+/* Tabela de oportunidades (mesmo visual do acompanhamento) — usada na aba Oportunidades e na Matinal */
+function opTableHTML(rows,lvl,withPed){
+  const n0=v=>Math.round(v||0).toLocaleString('pt-BR');
+  const agg=keyFn=>{ const M=new Map(); rows.forEach(x=>{ const k=keyFn(x); let o=M.get(k); if(!o){o={pdv:new Set(),n:0,f1:0,f2:0,fat:0,ped:0,baixa:0,ops:new Set()};M.set(k,o);} o.pdv.add(x.F.pdv); o.n++; o[x.k]++; if(x.ped) o.ped++; if(x.F.dif==='Baixo') o.baixa++; o.ops.add(x.F.op); }); return M; };
+  const T=agg(()=>'T').get('T');
+  const pcol=p=>p>=0.5?'#b42318':(p>=0.25?'#a15c00':'#0b6b1c');
+  const cells=(o,b)=>{ const w=v=>b?`<b>${n0(v)}</b>`:n0(v), p=o.n?o.ped/o.n:0;
+    return `<td>${w(o.pdv.size)}</td><td class="ac ac1">${w(o.f1)}</td><td class="ac">${w(o.f2)}</td><td class="ac">${w(o.fat)}</td><td class="ac acT">${`<b>${n0(o.n)}</b>`}</td><td class="ac">${w(o.baixa)}</td>`+
+      (withPed?`<td class="pd pd1" style="color:${pcol(p)}"><b>${n0(o.ped)}</b></td><td class="pd" style="color:${pcol(p)};font-weight:700">${Math.round(p*100)}%</td>`:''); };
+  const first=lvl==='op'?'Operação':(lvl==='gv'?'GV':'Operação / GV / RN');
+  const nc=withPed?9:7, wName=withPed?28:34, wNum=withPed?9:11;
+  let h=`<colgroup><col style="width:${wName}%">`+`<col style="width:${wNum}%">`.repeat(nc-1)+`</colgroup>
+    <thead><tr class="grpHead"><th></th><th></th><th colspan="5" class="gAc">Perto de concluir na rota</th>${withPed?'<th colspan="2" class="gPd">☀ Deixou passar hoje</th>':''}</tr>
+    <tr><th>${first}</th><th>PDVs</th><th class="ac1">Falta 1 SKU</th><th>Falta 2 SKUs</th><th>Fat. ≥ 70%</th><th>Total</th><th>Dific. baixa</th>${withPed?'<th class="pd pd1">Tarefas</th><th class="pd">% do total</th>':''}</tr></thead><tbody>`;
+  if(!T) return h+`<tr><td colspan="${nc}" class="muted">Nenhuma oportunidade com esses filtros.</td></tr></tbody>`;
+  const tr=(cls,d,v,name,o,b)=>`<tr class="${cls} opClick" data-d="${d}" data-v="${esc(v)}" style="cursor:pointer"><td>${name}</td>${cells(o,b)}</tr>`;
+  h+=`<tr class="lv0"><td><b>Cobeb Total</b></td>${cells(T,true)}</tr>`;
+  const M=agg(x=>x.F.op), ops=['PM','LP','AB',...[...M.keys()].filter(k=>!['PM','LP','AB'].includes(k))].filter(k=>M.has(k));
+  if(lvl==='op') ops.forEach(k=>{ h+=tr('lv1','op',k,esc(opLongTK[k]||k),M.get(k)); });
+  else if(lvl==='gv'){ const G=agg(x=>x.F.gv); [...G.keys()].sort((a,b)=>+a-+b).forEach(gv=>{ const g=G.get(gv); h+=tr('lv1','gv',gv,esc(opGvLbl(gv))+` <span class="muted small" style="font-weight:500">· ${esc([...g.ops].join(' + '))}</span>`,g); }); }
+  else { const G=agg(x=>x.F.op+'|'+x.F.gv), R=agg(x=>x.F.op+'|'+x.F.gv+'|'+x.F.rn);
+    ops.forEach(op=>{ h+=tr('lv1','op',op,'<b>'+esc(opLongTK[op]||op)+'</b>',M.get(op),true);
+      [...G.keys()].filter(k=>k.split('|')[0]===op).sort((a,b)=>+a.split('|')[1]-+b.split('|')[1]).forEach(kg=>{ const gv=kg.split('|')[1];
+        h+=tr('lv2','gv',gv,'<span style="padding-left:16px">'+esc(opGvLbl(gv))+'</span>',G.get(kg));
+        [...R.keys()].filter(k=>k.startsWith(kg+'|')).sort((a,b)=>+a.split('|')[2]-+b.split('|')[2]).forEach(kr=>{ const rn=kr.split('|')[2];
+          h+=tr('lv3','rn',rn,'<span style="padding-left:34px">'+esc(opRnLbl(rn))+'</span>',R.get(kr)); }); }); }); }
+  return h+'</tbody>';
+}
+
 const opN=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR');
 const OP={lvl:'rn',sub:'main',dia:null,f:{},crit:{f1:true,f2:true,fat:true},ped:'all'};
 document.querySelectorAll('#tkSub button').forEach(b=>b.onclick=()=>{OP.sub=b.dataset.s;render();});
@@ -1998,9 +2048,9 @@ document.querySelectorAll('#opLvl button').forEach(b=>b.onclick=()=>{OP.lvl=b.da
 document.querySelectorAll('#opPed button').forEach(b=>b.onclick=()=>{OP.ped=b.dataset.p;render();});
 document.querySelectorAll('#opCrit input').forEach(i=>i.onchange=()=>{OP.crit[i.dataset.c]=i.checked;render();});
 const opHojeCod=()=>{ const c=DIA_ORD[(new Date().getDay()+6)%7]; return c==='DOM'?'SEG':c; };
-function opAll(){
+function opAll(diaArg){
   if(!TK.tasks) return [];
-  const dia=OP.dia||opHojeCod(), out=[];
+  const dia=diaArg||OP.dia||opHojeCod(), out=[];
   const pedKeys=new Set((TK.ped||[]).map(r=>r.key));
   for(const t of TK.tasks.rows){
     if(t.val===1||t.hoje||t.semProd||t.qtd==null||t.real==null) continue;
@@ -2061,38 +2111,8 @@ function renderOpo(){
     <div class="kpi"><div class="l">Falta 2 SKUs</div><div class="v">${opN(c('f2'))}</div></div>
     <div class="kpi"><div class="l">Faturamento ≥ 70%</div><div class="v">${opN(c('fat'))}</div></div>`;
   document.querySelectorAll('#opLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===OP.lvl));
-  const agg=keyFn=>{ const M=new Map(); rows.forEach(x=>{ const k=keyFn(x); let o=M.get(k); if(!o){o={pdv:new Set(),n:0,f1:0,f2:0,fat:0,ped:0,ops:new Set()};M.set(k,o);} o.pdv.add(x.F.pdv); o.n++; o[x.k]++; if(x.ped) o.ped++; o.ops.add(x.F.op); }); return M; };
-  const T=agg(()=>'T').get('T');
-  const maxN=Math.max(1,...[...agg(x=>OP.lvl==='op'?x.F.op:(OP.lvl==='gv'?x.F.gv:x.F.rn)).values()].map(o=>o.n));
-  const pillCol=p=>p>=0.5?['#fde2e2','#a11'] :(p>=0.25?['#fff1d6','#8a5a00']:['#e3f3e6','#0b6b1c']);
-  const cells=(o,b,noBar)=>{ const w=v=>b?`<b>${opN(v)}</b>`:opN(v), t=o.n||1, pp=o.ped/t, [bg,fg]=pillCol(pp);
-    return `<td>${w(o.pdv.size)}</td>
-      <td><div class="opBar">${b?`<b>${opN(o.n)}</b>`:`<span class="n">${opN(o.n)}</span>`}${noBar?'':`<span class="tr"><i style="width:${Math.min(100,Math.round(o.n/maxN*100))}%"></i></span>`}</div></td>
-      <td title="Falta 1 SKU: ${o.f1} · Falta 2 SKUs: ${o.f2} · Faturamento ≥70%: ${o.fat}"><div class="opMix"><i class="m1" style="width:${o.f1/t*100}%"></i><i class="m2" style="width:${o.f2/t*100}%"></i><i class="m3" style="width:${o.fat/t*100}%"></i></div>
-        <div class="opMixLeg"><span><i style="background:#0b4e9c"></i>${opN(o.f1)}</span><span><i style="background:#6f97cb"></i>${opN(o.f2)}</span><span><i style="background:#f0ba22"></i>${opN(o.fat)}</span></div></td>
-      <td><span class="opPill" style="background:${bg};color:${fg}">${opN(o.ped)} <small>${Math.round(pp*100)}%</small></span></td>`; };
-  const first=OP.lvl==='op'?'Operação':(OP.lvl==='gv'?'GV':'Operação / GV / RN');
-  let h=`<colgroup><col style="width:34%"><col style="width:9%"><col style="width:21%"><col style="width:22%"><col style="width:14%"></colgroup>
-    <thead><tr><th>${first}</th><th>PDVs</th><th>Tarefas</th><th>Composição<br><span style="font-weight:500;font-size:10px;opacity:.85">falta 1 · falta 2 · fat. ≥70%</span></th><th>Deixou passar hoje<br><span style="font-weight:500;font-size:10px;opacity:.85">tarefas · % do total</span></th></tr></thead><tbody>`;
-  if(T) h+=`<tr class="lv0"><td><b>Cobeb Total</b></td>${cells(T,true,true)}</tr>`;
-  const opOrd=M=>['PM','LP','AB',...[...M.keys()].filter(k=>!['PM','LP','AB'].includes(k))].filter(k=>M.has(k));
-  const opRow=(k,o)=>`<tr class="opL1 opClick" data-d="op" data-v="${esc(k)}" style="cursor:pointer"><td>${esc(opLongTK[k]||k)}</td>${cells(o,true)}</tr>`;
-  if(OP.lvl==='op'){
-    const M=agg(x=>x.F.op); opOrd(M).forEach(k=>{ h+=opRow(k,M.get(k)); });
-  } else if(OP.lvl==='gv'){
-    const G=agg(x=>x.F.gv);
-    [...G.keys()].sort((a,b)=>+a-+b).forEach(gv=>{ const g=G.get(gv);
-      h+=`<tr class="opL1 opClick" data-d="gv" data-v="${esc(gv)}" style="cursor:pointer"><td>${esc(opGvLbl(gv))} <span class="muted small" style="font-weight:500">· ${esc([...g.ops].join(' + '))}</span></td>${cells(g,true)}</tr>`; });
-  } else {
-    const M=agg(x=>x.F.op), G=agg(x=>x.F.op+'|'+x.F.gv), R=agg(x=>x.F.op+'|'+x.F.gv+'|'+x.F.rn);
-    opOrd(M).forEach(op=>{ h+=`<tr class="opL1 opClick" data-d="op" data-v="${esc(op)}" style="cursor:pointer"><td>${esc(opLongTK[op]||op)}</td>${cells(M.get(op),true,true)}</tr>`;
-      [...G.keys()].filter(k=>k.split('|')[0]===op).sort((a,b)=>+a.split('|')[1]-+b.split('|')[1]).forEach(kg=>{ const gv=kg.split('|')[1];
-        h+=`<tr class="opL2 opClick" data-d="gv" data-v="${esc(gv)}" style="cursor:pointer"><td>${esc(opGvLbl(gv))}</td>${cells(G.get(kg),true,true)}</tr>`;
-        [...R.keys()].filter(k=>k.startsWith(kg+'|')).sort((a,b)=>+a.split('|')[2]-+b.split('|')[2]).forEach(kr=>{ const rn=kr.split('|')[2];
-          h+=`<tr class="opL3 opClick" data-d="rn" data-v="${esc(rn)}" style="cursor:pointer"><td>${esc(opRnLbl(rn))}</td>${cells(R.get(kr))}</tr>`; }); }); });
-  }
-  if(!T) h+='<tr><td colspan="5" class="muted">Nenhuma oportunidade com esses filtros.</td></tr>';
-  const tr=document.getElementById('opRes'); tr.innerHTML=h+'</tbody>';
+  const h=opTableHTML(rows,OP.lvl,true);
+  const tr=document.getElementById('opRes'); tr.innerHTML=h;
   tr.querySelectorAll('tr.opClick').forEach(r=>r.onclick=()=>{OP.f[r.dataset.d]=new Set([r.dataset.v]);render();});
   const L=[...rows].sort(opSort);
   let l='<thead><tr><th>RN</th><th>PDV</th><th>Nome PDV</th><th>Indústria</th><th>Situação</th><th>Real / Meta</th><th>Pedido hoje</th><th>Dificuldade</th><th style="text-align:left">Tarefa</th></tr></thead><tbody>';
