@@ -53,6 +53,17 @@ main{padding:20px 24px;max-width:1400px;margin:0 auto}
 .small{font-size:12px}
 .banner{background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);border-radius:10px;padding:10px 14px;margin-top:12px;font-size:13px;line-height:1.45}
 .banner b{font-weight:650}
+#filters{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;align-items:end}
+@media (max-width:1100px){#filters{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:640px){#filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#filters .f{min-width:0}
+#filterCard{padding:12px 16px}
+#chips:empty{display:none}
+@media (max-width:1600px){nav button:disabled{display:none}}
+header{flex-wrap:nowrap} @media (max-width:1100px){header{flex-wrap:wrap}}
+.hdrActions{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hdrActions #fileInfo{cursor:help;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#warnings .banner{margin:0 0 12px}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-2);min-width:130px}
 select,input[type=search]{font:inherit;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);max-width:220px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:16px}
@@ -89,7 +100,7 @@ tr.tog td:first-child{cursor:pointer}
 .caret{display:inline-block;width:14px;color:var(--text-2)}
 .bar{display:inline-block;height:8px;border-radius:4px;background:var(--real);vertical-align:middle;margin-right:6px}
 .msel{position:relative}
-.mselBtn{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:160px;max-width:220px;font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);cursor:pointer;text-align:left}
+.mselBtn{display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;min-width:0;font:inherit;font-size:13px;padding:6px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);cursor:pointer;text-align:left}
 .mselBtn span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mselBtn.act{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
 .mselCaret{color:var(--text-2);font-size:11px}
@@ -124,25 +135,23 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <button disabled>GV / RN <small>em breve</small></button>
     <button disabled>Cidades e regiões <small>em breve</small></button>
   </nav>
+  <div class="hdrActions">
+    <span class="muted small" id="fileInfo">Nenhum arquivo carregado</span>
+    <button class="btn small" id="btnUpload" title="Carregar relatório de faturamento (.xlsx) — pode selecionar vários">⬆ Relatório</button>
+    <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple hidden>
+    <button class="btn ghost small" id="btnAmb" title="Carregar só a base de compradores Ambev (.xlsx)">⬆ Base Ambev</button>
+    <input type="file" id="fileAmb" accept=".xlsx,.xls" multiple hidden>
+    <button class="btn ghost small" id="btnClear" hidden title="Limpar dados carregados">Limpar</button>
+  </div>
 </header>
 
 <main>
-  <section class="card">
-    <div class="upload">
-      <button class="btn" id="btnUpload">Carregar relatório (.xlsx)</button>
-      <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple hidden>
-      <button class="btn ghost" id="btnAmb">Carregar base Ambev (.xlsx)</button>
-      <input type="file" id="fileAmb" accept=".xlsx,.xls" multiple hidden>
-      <button class="btn ghost" id="btnClear" hidden>Limpar dados</button>
-      <span class="muted small" id="fileInfo">Nenhum arquivo carregado. Você pode selecionar vários arquivos de uma vez (ex.: um por operação) — eles são somados.</span>
-    </div>
-    <div id="warnings"></div>
-  </section>
+  <div id="warnings"></div>
 
   <div id="app" hidden>
     <section class="card" id="filterCard">
       <div class="row" id="filters"></div>
-      <div class="row" style="margin-top:10px" id="chips"></div>
+      <div class="row" style="margin-top:8px" id="chips"></div>
     </section>
 
     <div id="tabReal">
@@ -608,8 +617,9 @@ function render(){
   document.getElementById('emptyState').hidden=has;
   document.getElementById('btnClear').hidden=!FILES.length;
   const ok=FILES.filter(f=>!f.error);
-  document.getElementById('fileInfo').textContent = !FILES.length ? (has?'Dados de exemplo carregados.':'Nenhum arquivo carregado.')
-    : ok.length+' arquivo(s): '+ok.map(f=>f.name).join(', ')+' — '+(has?DB.n.toLocaleString('pt-BR'):0)+' linhas';
+  const fi=document.getElementById('fileInfo'); fi.title=FILES.filter(f=>!f.error).map(f=>f.name).join('\n');
+  fi.textContent = !FILES.length ? (has?'Dados de exemplo carregados':'Nenhum arquivo carregado')
+    : `${FILES.filter(f=>!f.error).length} arquivo(s) · ${(has?DB.n:0).toLocaleString('pt-BR')} linhas`;
   renderWarnings();
   if(!has) return;
   buildFilters();
