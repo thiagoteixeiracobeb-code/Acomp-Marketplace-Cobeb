@@ -1606,7 +1606,7 @@ function renderTarefas(){
   const agg=new Map(); // setor -> {tt,val,hoje,op,gv}
   // oportunidades do dia: tarefas pendentes, dificuldade Baixo, de PDVs com visita hoje
   const hojeCod=DIA_ORD[(new Date().getDay()+6)%7];
-  const isOpo=t=>t.val!==1&&!t.hoje&&t.dif==='Baixo'&&pdvDia(t)===hojeCod;
+  const isOpo=t=>t.val!==1&&!t.hoje&&t.dif==='Baixo'&&t.difBy!=='atingida'&&pdvDia(t)===hojeCod;
   for(const t of TK.tasks.rows){ let a=agg.get(t.setor); if(!a){a={tt:0,val:0,hoje:0,opo:0,ops:new Map(),gv:t.gv};agg.set(t.setor,a);} a.tt++; a.val+=t.val; a.hoje+=t.hoje; if(isOpo(t)) a.opo++; a.ops.set(t.op,(a.ops.get(t.op)||0)+1); }
   const rns=new Set([...agg.keys(), ...(TK.cad?[...TK.cad.rn.keys()]:[])]);
   const tree={};
