@@ -1541,7 +1541,6 @@ function tkDifficulty(){
     // ritmo = % feito ÷ % do mês já passado (dias úteis)
     const ritmo=prog>0?pct/prog:1; t.ritmo=ritmo;
     if(pct>=0.70||ritmo>=1){ t.dif='Baixo'; continue; }
-    if(t.tam==='Média'){ t.dif=(pct>=0.40||ritmo>=0.5)?'Baixo':'Médio'; continue; }
     if(ritmo>=0.5){ t.dif='Médio'; continue; }
     t.dif=prog>=DIF_ALTO_DESDE?'Alto':'Médio';
   }
@@ -1721,8 +1720,7 @@ function tkmRender(){
   { const pr=TK.prog??0.5, P=v=>Math.round(v*100)+'%';
     document.getElementById('tkmMatrix').innerHTML=`<table><thead><tr><th>Tamanho da meta</th><th>No ritmo ou ≥ 70% feito<br><span class="small">% feito ≥ ${P(pr)}</span></th><th>Abaixo do ritmo<br><span class="small">% feito entre ${P(pr*0.5)} e ${P(pr)}</span></th><th>Bem abaixo do ritmo<br><span class="small">% feito abaixo de ${P(pr*0.5)}</span></th></tr></thead><tbody>
       <tr><td><b>Pequena</b><br><span class="muted small">1–3 SKUs · até R$ 1.000</span></td><td class="dB">Baixo</td><td class="dB">Baixo</td><td class="dB">Baixo<br><span class="small">Diageo sem compra = Médio</span></td></tr>
-      <tr><td><b>Média</b><br><span class="muted small">4–9 SKUs · R$ 1.001–3.000</span></td><td class="dB">Baixo</td><td class="dB">Baixo</td><td class="dM">Médio<br><span class="small">(Baixo se já fez 40%+)</span></td></tr>
-      <tr><td><b>Grande</b><br><span class="muted small">10+ SKUs · acima de R$ 3.000</span></td><td class="dB">Baixo</td><td class="dM">Médio</td><td class="${pr>=DIF_ALTO_DESDE?'dA':'dM'}">${pr>=DIF_ALTO_DESDE?'Alto':'Médio'}<br><span class="small">Alto só depois de ${P(DIF_ALTO_DESDE)} do mês (Médio antes)</span></td></tr>
+      <tr><td><b>Média e Grande</b><br><span class="muted small">4+ SKUs · acima de R$ 1.000</span></td><td class="dB">Baixo</td><td class="dM">Médio</td><td class="${pr>=DIF_ALTO_DESDE?'dA':'dM'}">${pr>=DIF_ALTO_DESDE?'Alto':'Médio'}<br><span class="small">Alto só depois de ${P(DIF_ALTO_DESDE)} do mês (Médio antes)</span></td></tr>
     </tbody></table>
     <div class="muted small" style="margin-top:6px">Hoje: ${P(pr)} do mês já passou (dias úteis). Ritmo = % feito ÷ % do mês passado. % feito = real do mês + pedidos de hoje ÷ meta da tarefa (lida no texto: SKUs distintos ou R$). Tarefa já atingida = Baixo.</div>`; }
   const rowsD=all.filter(x=>pass(x,'dif'));
