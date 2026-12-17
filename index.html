@@ -437,6 +437,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <div class="sub" id="matOpoSub"></div>
         <div class="tablewrap" style="max-height:none;margin-top:10px"><table id="matOpo"></table></div>
       </section>
+      <section class="card" id="matPlan"></section>
     </div>
     <div id="tkOpo" hidden>
       <section class="card">
@@ -463,7 +464,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
   </div>
 
   <div id="tkModal" class="modal" hidden>
-    <div class="modalBox">
+    <div class="modalBox" id="tkmBox"><div id="tkmInner">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px">
         <div><h2 style="font-size:17px">Planificador tarefas</h2><div class="sub" style="margin:0" id="tkmSub"></div></div>
         <div class="row"><button class="btn small" id="tkmXls">⬇ Baixar Excel</button><button class="btn ghost small" id="tkmClose">Fechar ✕</button></div>
@@ -478,7 +479,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <div class="tablewrap" style="max-height:420px;margin-bottom:16px"><table id="tkmList"></table></div>
       <h2 style="font-size:14px;margin:0 0 8px">Tarefas por indústria e cluster</h2>
       <div class="tablewrap" style="max-height:260px"><table id="tkmPivot"></table></div>
-    </div>
+    </div></div>
   </div>
 
   <div class="card empty" id="emptyState">
@@ -1898,7 +1899,15 @@ function tkmRender(){
   document.getElementById('tkmList').innerHTML=l+'</tbody>';
   TKM.rows=list;
 }
-document.getElementById('tkListBtn').onclick=()=>{ if(!TK.tasks){alert('Carregue primeiro o export de tarefas do BEES.');return;} document.getElementById('tkModal').hidden=false; tkmRender(); };
+document.getElementById('tkListBtn').onclick=()=>{ if(!TK.tasks){alert('Carregue primeiro o export de tarefas do BEES.');return;} tkmPlace(false); document.getElementById('tkModal').hidden=false; tkmRender(); };
+// o mesmo planificador aparece dentro da Matinal (embaixo) ou na janela do botão
+function tkmPlace(inline){
+  const inner=document.getElementById('tkmInner'), dest=inline?document.getElementById('matPlan'):document.getElementById('tkmBox');
+  if(inner.parentElement!==dest) dest.appendChild(inner);
+  document.getElementById('tkmClose').hidden=inline;
+  if(inline) document.getElementById('tkModal').hidden=true;
+}
+let MAT_SYNC='';
 document.getElementById('tkmClose').onclick=()=>{ document.getElementById('tkModal').hidden=true; };
 document.getElementById('tkModal').onclick=e=>{ if(e.target.id==='tkModal') e.target.hidden=true; };
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') document.getElementById('tkModal').hidden=true; });
@@ -2010,6 +2019,13 @@ function renderMatinal(){
   document.getElementById('matOpoSub').textContent=`Tarefas pendentes nos PDVs com visita hoje (${dia}) que estão perto de concluir: falta 1 ou 2 SKUs, ou faturamento com 70% ou mais vendido · Dific. baixa = dessas, quantas são de dificuldade Baixo`;
   const mo=document.getElementById('matOpo'); mo.innerHTML=opTableHTML(orows,MAT.lvl,false);
   mo.querySelectorAll('tr.opClick').forEach(r=>r.onclick=()=>{MAT.f[r.dataset.d]=new Set([r.dataset.v]);render();});
+  // planificador completo embaixo, já com os filtros da Matinal e o dia de hoje
+  if(TK.tasks){
+    tkmPlace(true);
+    const sig=JSON.stringify(['op','gv','rn'].map(d=>MAT.f[d]?[...MAT.f[d]]:null));
+    if(sig!==MAT_SYNC){ MAT_SYNC=sig; ['op','gv','rn'].forEach(d=>{ TKM.f[d]=MAT.f[d]&&MAT.f[d].size?new Set(MAT.f[d]):null; }); if(!TKM.f.dia) TKM.f.dia=new Set([dia==='DOM'?'SEG':dia]); }
+    tkmRender();
+  }
 }
 /* ---------- Oportunidades da rota (aba dentro de Tarefas) ---------- */
 /* Tabela de oportunidades (mesmo visual do acompanhamento) — usada na aba Oportunidades e na Matinal */
