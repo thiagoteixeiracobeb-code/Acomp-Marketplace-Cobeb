@@ -554,6 +554,15 @@ function newFT(){const f={n:0,ano:[],mes:[],v:[]};FT_DIMS.forEach(d=>f[d]=[]);re
 let FT=newFT();
 let MKTP_YM=new Set();   // meses de Marketplace já carregados (evita somar em dobro)
 let BATCH_YM=new Set();  // meses que entraram neste envio de arquivos
+// Volume por PDV (faturamento total por mês) e se comprou cerveja — usado na dificuldade das tarefas
+let PV={rows:new Map(),months:new Set(),ver:0}, PV_BATCH=new Set();
+const NAB_RE=/GUARANA|PEPSI|SUKITA|H2OH|GATORADE|SODA|TONICA|LIPTON|AGUA|PURE|CITRUS|TEA|FUSION|DO BEM|RED BULL|MONSTER|NATURAL ONE|JUICE|SUCO|COLA|MALZBIER|ENERG|ISOT/i;
+function pvApply(tmp){ // tmp: Map 'key|ym' -> {key,ym,v,beer}
+  const yms=new Set([...tmp.values()].map(x=>x.ym));
+  yms.forEach(ym=>{ if(!PV_BATCH.has(ym)){ PV_BATCH.add(ym); PV.rows.forEach(m=>m.delete(ym)); } PV.months.add(ym); });
+  tmp.forEach(x=>{ let m=PV.rows.get(x.key); if(!m){m=new Map();PV.rows.set(x.key,m);} const o=m.get(x.ym)||{v:0,beer:false}; o.v+=x.v; o.beer=o.beer||x.beer; m.set(x.ym,o); });
+  PV.ver++;
+}
 function builderDropYM(ym){ // remove do BUILDER as linhas de um mês (para substituir por um relatório mais novo)
   const b=BUILDER, keep=[]; for(let i=0;i<b.ano.length;i++) if(b.ano[i]*100+b.mes[i]!==ym) keep.push(i);
   if(keep.length===b.ano.length) return;
@@ -598,6 +607,7 @@ async function fromEmbedded(E){
   if(E.ft){ const F=E.ft; for(let j=0;j<F.ano.length;j++){ FT_DIMS.forEach(d=>FT[d].push(F[d][j])); FT.ano.push(F.ano[j]); FT.mes.push(F.mes[j]); FT.v.push(F.v[j]); FT.n++; } }
   for(let i=0;i<n;i++) MKTP_YM.add(Math.floor(ym[i]));
   if(E.amb){ const A=E.amb; for(let i=0;i<A.ano.length;i++){ const k=(A.ano[i]*100+A.mes[i])+'|'+A.pdv[i]; if(AMB.keys.has(k)) continue; AMB.keys.add(k); AMB_DIMS.forEach(d=>AMB[d].push(A[d][i])); AMB.ano.push(A.ano[i]); AMB.mes.push(A.mes[i]); AMB.n++; } }
+  if(E.pv){ const P=E.pv; for(let i=0;i<P.k.length;i++){ const key=P.keys[P.k[i]], ym=P.ym[i]; let m=PV.rows.get(key); if(!m){m=new Map();PV.rows.set(key,m);} m.set(ym,{v:P.v[i],beer:!!P.b[i]}); PV.months.add(ym); } PV.ver++; }
   return {dict:b.dict,cols,n,ano,mes,gmv,sku,nSku:b.skuIdx.size};
 }
 
@@ -620,7 +630,7 @@ async function readFile(file,onlyAmb){
   const missing=['ano','mes','gmv','op'].filter(k=>ix[k]<0);
   if(missing.length) throw new Error('Colunas ausentes: '+missing.map(m=>COLS[m][0]).join(', '));
   const meta={name:file.name,rows:0,sum:0,total:null,truncated:false,filtros:null,onlyAmb:!!onlyAmb,skip:0};
-  const before=new Set(MKTP_YM), mine=new Set(), ftTmp=new Map();
+  const before=new Set(MKTP_YM), mine=new Set(), ftTmp=new Map(), pvTmp=new Map();
   for(let i=h+1;i<rows.length;i++){
     const r=rows[i]; if(!r) continue;
     const first=String(r[0]??'');
@@ -640,6 +650,9 @@ async function readFile(file,onlyAmb){
       const c={}; FT_DIMS.forEach(d=>c[d]=code(BUILDER,d,o[d]));
       const k=FT_DIMS.map(d=>c[d]).join('|')+'|'+ano+'|'+mes;
       const x=ftTmp.get(k); if(x) x.v+=fv; else ftTmp.set(k,{c,ano,mes,v:fv}); } }
+    if(ix.ft>=0&&ix.pdv>=0){ const fv=+r[ix.ft]; if(isFinite(fv)&&r[ix.ft]!==null){ const ym=ano*100+mes, k=o.pdv+'|'+ym;
+      const beer=fornVazio&&fv>0&&!NAB_RE.test(String(o.fam||'')+' '+String(o.marca||''));
+      const x=pvTmp.get(k); if(x){x.v+=fv; x.beer=x.beer||beer;} else pvTmp.set(k,{key:o.pdv,ym,v:fv,beer}); } }
     if(fornVazio){ if(addAmb(BUILDER,o)) meta.amb=(meta.amb||0)+1; continue; }
     if(onlyAmb||isNaN(gmv)) continue;
     const ym=ano*100+mes;
@@ -652,6 +665,7 @@ async function readFile(file,onlyAmb){
   }
   mine.forEach(y=>{MKTP_YM.add(y); BATCH_YM.add(y);});
   if(ftTmp.size) ftReplace(ftTmp);
+  if(pvTmp.size) pvApply(pvTmp);
   return meta;
 }
 
@@ -659,13 +673,14 @@ document.getElementById('btnUpload').onclick=()=>document.getElementById('file')
 document.getElementById('btnClear').onclick=()=>{ if(!confirm('Tem certeza que quer limpar todos os dados carregados? (Para recuperar, recarregue a página ou carregue os arquivos de novo.)')) return; BUILDER=newBuilder();AMB=newAmb();FT=newFT();MKTP_YM=new Set();FILES=[];DB=null;SALES_SAVED=null;TKSTORE.delRaw('sales');render();};
 document.getElementById('btnAmb').onclick=()=>{ if(!DB){alert('Carregue primeiro o relatório de faturamento.');return;} document.getElementById('fileAmb').click(); };
 document.getElementById('fileAmb').onchange=async e=>{
+  PV_BATCH=new Set();
   for(const f of e.target.files){ try{ const m=await readFile(f,true); m.name+=' (base Ambev)'; FILES.push(m);}catch(err){FILES.push({name:f.name,error:err.message});} }
   e.target.value=''; render(); salesSave().then(render);
 };
 document.getElementById('file').onchange=async e=>{
   // Mantém os dados já carregados (inclusive os que vêm no arquivo) e só substitui os meses que o relatório novo trouxer
   if(FROM_EMB&&DB){ DIMS.forEach(d=>BUILDER.cols[d]=Array.from(DB.cols[d])); BUILDER.ano=Array.from(DB.ano); BUILDER.mes=Array.from(DB.mes); BUILDER.gmv=Array.from(DB.gmv); BUILDER.sku=Array.from(DB.sku); FROM_EMB=false; }
-  BATCH_YM=new Set();
+  BATCH_YM=new Set(); PV_BATCH=new Set();
   const info=document.getElementById('fileInfo');
   for(const f of e.target.files){
     info.textContent='Lendo '+f.name+'…';
@@ -1557,13 +1572,14 @@ const TKSTORE={
 let SALES_SAVED=null;
 async function salesSave(){
   if(!DB) return; const at=Date.now();
-  const ok=await TKSTORE.setRaw('sales',{at,db:DB,skuIdx:BUILDER.skuIdx,amb:AMB,ft:FT,ym:MKTP_YM,files:FILES});
+  const ok=await TKSTORE.setRaw('sales',{at,db:DB,skuIdx:BUILDER.skuIdx,amb:AMB,ft:FT,ym:MKTP_YM,files:FILES,pv:{rows:PV.rows,months:PV.months}});
   if(ok) SALES_SAVED=at; else { STORE_FAIL=true; storeWarn(); }
 }
 async function salesLoad(){
   const v=await TKSTORE.getRaw('sales'); if(!v||!v.db) return;
   if(EMBEDDED&&EMBEDDED.dataAt&&v.at<EMBEDDED.dataAt) return;   // dados do arquivo são mais novos
   DB=v.db; AMB=v.amb; FT=v.ft; MKTP_YM=v.ym; FILES=v.files||[];
+  if(v.pv&&v.pv.rows){ PV={rows:v.pv.rows,months:v.pv.months,ver:PV.ver+1}; }
   const b=newBuilder(); DIMS.forEach(d=>DB.dict[d].forEach((k,i)=>{b.index[d].set(k,i);b.dict[d].push(k);})); b.skuIdx=v.skuIdx||new Map();
   DB.dict=b.dict; BUILDER=b; FROM_EMB=true; SALES_SAVED=v.at; initPeriod();
 }
@@ -1676,21 +1692,41 @@ const DIF_ALTO_DESDE=0.40; // só vira Alto depois de 40% dos dias úteis do mê
 // % feito exigido para Média/Grande ser Baixo: 70% a partir da metade do mês, proporcional antes disso
 const difLimBaixo=prog=>Math.min(0.70,1.4*prog);
 function tkSize(t){ const [a,b]=DIF_MATRIX.sizes[t.fat?'FAT':'SKU']; return t.qtd<=a?'Pequena':(t.qtd<=b?'Média':'Grande'); }
+// ---- Dificuldade: 1) perfil do PDV  2) peso da tarefa no bolso do PDV  3) progresso no mês ----
+const DIF_TICKET={DIAGEO:86,PERNOD:56,SALTON:16,PERGOLA:226,AURORA:90,CONCHAYTORO:57,SANTAHELENA:22,CIAMULLER:27,YPIOCA:60,MONDELEZ:32,CROQUES:34,MINALBA:39,MIDAS:19,AGUA:30,TIAL:62,BETANIA:121,PARATUDO:28,NAPANELA:10,FLORESTAL:10,MDIASBRANCO:63,MKP:40,MERCEARIA:35};
+const DIF_ALCOOL=new Set(['DIAGEO','PERNOD','SALTON','PERGOLA','AURORA','CONCHAYTORO','SANTAHELENA','CIAMULLER','YPIOCA','DANTEROBINO','GARRAFEIRA','WINE']);
+const DIF_PESO=[0.10,0.25];
+const DIF_RANK={Baixo:0,'Médio':1,Alto:2}, DIF_NAME=['Baixo','Médio','Alto'];
+function tkTasksYM(){ const ma=TK.tasks&&TK.tasks.ym&&TK.tasks.ym.match(/([A-Za-zç]{3})\/?(\d{2,4})/); if(!ma) return null; const mi=MESES.findIndex(x=>normS(x)===normS(ma[1])); if(mi<0) return null; const y=+ma[2]<100?2000+ +ma[2]:+ma[2]; return y*100+mi+1; }
+function tkPdvProfile(t,yms){ const m=PV.rows.get(String(t.op)+' | '+String(t.pdv)); if(!m) return {vol:0,beer:false,found:false}; let v=0,beer=false; yms.forEach(ym=>{ const o=m.get(ym); if(o){v+=o.v; beer=beer||o.beer;} }); return {vol:v/yms.length,beer,found:true}; }
 function tkDifficulty(){
   const prog=TK.prog??0.5; if(!TK.tasks) return;
+  const ymT=tkTasksYM(); const yms=[...PV.months].filter(y=>!ymT||y<ymT).sort((a,b)=>a-b).slice(-3);
+  const usePV=yms.length>0&&PV.rows.size>0; TK.pvVer=PV.ver; TK.pvMonths=yms;
+  const fR=v=>'R$ '+Math.round(v).toLocaleString('pt-BR');
   for(const t of TK.tasks.rows){
-    t.tam=t.qtd==null?null:tkSize(t); t.ritmo=null;
+    t.tam=t.qtd==null?null:tkSize(t); t.ritmo=null; t.peso=null; t.vol=null;
     const pct=(t.real!=null&&t.qtd)?Math.min(1,t.real/t.qtd):0; t.pct=t.real!=null?pct:null;
     if(t.qtd==null){ t.dif=t.conv<0.10?'Alto':(t.conv<0.20?'Médio':'Baixo'); t.difBy='conversão'; continue; }
     if(t.real!=null&&t.real>=t.qtd){ t.dif='Baixo'; t.difBy='atingida'; continue; }
-    t.difBy=t.tam+' · '+Math.round(pct*100)+'% feito';
-    // faturamento: sempre pelo % garantido vs. o mês (sem atalho para meta pequena)
-    if(t.tam==='Pequena'&&!t.fat){ t.dif=(t.ind==='DIAGEO'&&pct===0)?'Médio':'Baixo'; if(t.dif==='Médio') t.difBy='Diageo · ticket alto'; continue; }
-    // ritmo = % feito ÷ % do mês já passado (dias úteis)
     const ritmo=prog>0?pct/prog:1; t.ritmo=ritmo;
-    if(pct>=difLimBaixo(prog)){ t.dif='Baixo'; continue; }
-    if(ritmo>=0.5){ t.dif='Médio'; continue; }
-    t.dif=prog>=DIF_ALTO_DESDE?'Alto':'Médio';
+    // 3) progresso no mês
+    let dProg; if(pct>=difLimBaixo(prog)) dProg=0; else if(ritmo>=0.5) dProg=1; else dProg=prog>=DIF_ALTO_DESDE?2:1;
+    if(!usePV){ // sem base de volume carregada: regra anterior
+      if(t.tam==='Pequena'&&!t.fat){ t.dif=(t.ind==='DIAGEO'&&pct===0)?'Médio':'Baixo'; t.difBy=t.tam+' · '+Math.round(pct*100)+'% feito'; continue; }
+      t.dif=DIF_NAME[dProg]; t.difBy=t.tam+' · '+Math.round(pct*100)+'% feito'; continue; }
+    const P=tkPdvProfile(t,yms); t.vol=P.vol;
+    // 1) perfil do PDV
+    if(!P.found||P.vol<=0){ t.dif='Alto'; t.difBy='PDV sem compra nos últimos 3 meses'; continue; }
+    if(DIF_ALCOOL.has(t.ind)&&!P.beer){ t.dif='Alto'; t.difBy='PDV não trabalha com alcoólico'; continue; }
+    // 2) peso da tarefa no bolso do PDV
+    const falta=Math.max(0,t.qtd-(t.real||0)), need=t.fat?falta:Math.ceil(falta)*(DIF_TICKET[t.ind]||40);
+    const peso=need/P.vol; t.peso=peso;
+    const dPeso=peso<=DIF_PESO[0]?0:(peso<=DIF_PESO[1]?1:2);
+    const txtP=`peso ${Math.round(peso*100)}% da compra/mês (${fR(P.vol)})`;
+    if(t.tam==='Pequena'&&!t.fat){ t.dif=DIF_NAME[dPeso]; t.difBy=txtP; continue; }
+    const d=Math.max(dPeso,dProg); t.dif=DIF_NAME[d];
+    t.difBy=(dProg>=dPeso?Math.round(pct*100)+'% feito':txtP)+' · '+t.tam;
   }
 }
 function tkCompute(){
@@ -1749,7 +1785,7 @@ function renderTarefas(){
   const ate=document.getElementById('tkAte'); ate.value=TK.ate; document.getElementById('tkSab').checked=TK.sab;
   const ateDia=Math.min(last,Math.max(1,+TK.ate.slice(8,10))), DU=tkDU(y,m,ateDia);
   document.getElementById('tkDU').textContent=`${MESES[m-1]}/${y} · dias úteis: ${DU.pas} passados de ${DU.tot} · faltam ${DU.rest}`;
-  const progNew=DU.tot?DU.pas/DU.tot:0.5; if(progNew!==TK.prog){ TK.prog=progNew; tkDifficulty(); }
+  const progNew=DU.tot?DU.pas/DU.tot:0.5; if(progNew!==TK.prog||TK.pvVer!==PV.ver){ TK.prog=progNew; tkDifficulty(); }
   // agregação por RN
   const agg=new Map(); // setor -> {tt,val,hoje,op,gv}
   // oportunidades do dia: tarefas pendentes, dificuldade Baixo, de PDVs com visita hoje
@@ -1868,12 +1904,28 @@ function tkmRender(){
   if(act.length){ const b=document.createElement('button'); b.className='btn ghost small'; b.textContent='Limpar filtros'; b.onclick=()=>{TKM.f={};tkmRender();}; ch.appendChild(b); }
   const rows=all.filter(x=>pass(x));
   const nV=rows.filter(x=>x.t.val===1).length, nH=rows.filter(x=>x.t.hoje&&x.t.val!==1).length;
-  { const pr=TK.prog??0.5, P=v=>Math.round(v*100)+'%';
-    document.getElementById('tkmMatrix').innerHTML=`<table><thead><tr><th>Tamanho da meta</th><th>Bem encaminhada<br><span class="small">% feito ≥ ${P(difLimBaixo(pr))}</span></th><th>Abaixo do esperado<br><span class="small">% feito entre ${P(pr*0.5)} e ${P(difLimBaixo(pr))}</span></th><th>Bem abaixo do ritmo<br><span class="small">% feito abaixo de ${P(pr*0.5)}</span></th></tr></thead><tbody>
-      <tr><td><b>SKU pequena</b><br><span class="muted small">1–3 SKUs</span></td><td class="dB">Baixo</td><td class="dB">Baixo</td><td class="dB">Baixo<br><span class="small">Diageo sem compra = Médio</span></td></tr>
-      <tr><td><b>SKU média/grande e todo faturamento</b><br><span class="muted small">4+ SKUs · qualquer meta em R$</span></td><td class="dB">Baixo</td><td class="dM">Médio</td><td class="${pr>=DIF_ALTO_DESDE?'dA':'dM'}">${pr>=DIF_ALTO_DESDE?'Alto':'Médio'}<br><span class="small">Alto só depois de ${P(DIF_ALTO_DESDE)} do mês (Médio antes)</span></td></tr>
+  { const pr=TK.prog??0.5, P=v=>Math.round(v*100)+'%', lim=P(difLimBaixo(pr)), al=pr>=DIF_ALTO_DESDE;
+    const mesesV=(TK.pvMonths||[]).map(y=>MESES[y%100-1]).join(', ');
+    document.getElementById('tkmMatrix').innerHTML=`
+    <div style="font-weight:700;margin-bottom:4px">1) Perfil do PDV — trava em Alto</div>
+    <table><tbody>
+      <tr><td>Tarefa de bebida alcoólica (Diageo, Pernod, Salton, vinhos, Cia Müller, Ypióca) e o PDV <b>não comprou cerveja</b> nos últimos 3 meses</td><td class="dA">Alto</td></tr>
+      <tr><td>PDV <b>sem nenhuma compra</b> nos últimos 3 meses</td><td class="dA">Alto</td></tr>
     </tbody></table>
-    <div class="muted small" style="margin-top:6px">Hoje: ${P(pr)} do mês já passou (dias úteis). Ritmo = % feito ÷ % do mês passado. % feito = real do mês + pedidos de hoje ÷ meta da tarefa (lida no texto: SKUs distintos ou R$). SKU 4+ e faturamento (qualquer valor) só são Baixo com 70% feito a partir da metade do mês (antes disso, o exigido é proporcional ao mês). Tarefa já atingida = Baixo.</div>`; }
+    <div style="font-weight:700;margin:10px 0 4px">2) Peso da tarefa no bolso do PDV = valor mínimo para cumprir ÷ compra média mensal (faturamento total${mesesV?' de '+mesesV:''})</div>
+    <table><thead><tr><th>Peso</th><th>até 10%</th><th>10% a 25%</th><th>acima de 25%</th></tr></thead><tbody>
+      <tr><td>Dificuldade</td><td class="dB">Baixo</td><td class="dM">Médio</td><td class="dA">Alto</td></tr></tbody></table>
+    <div class="muted small" style="margin-top:4px">Valor mínimo: tarefa de faturamento = R$ que falta; tarefa de SKU = SKUs que faltam × valor típico de 1 SKU (Salton R$ 16 · Água R$ 19–39 · Mondelez R$ 32 · Pernod R$ 56 · Tial R$ 62 · Diageo R$ 86 · Pérgola R$ 226 · demais R$ 40). Ex.: PDV de R$ 300/mês com tarefa de Diageo = 29% → Alto; com tarefa de água = 10% → Baixo.</div>
+    <div style="font-weight:700;margin:10px 0 4px">3) Progresso no mês (hoje ${P(pr)} do mês já passou)</div>
+    <table><thead><tr><th>% feito</th><th>≥ ${lim}</th><th>entre ${P(pr*0.5)} e ${lim}</th><th>abaixo de ${P(pr*0.5)}</th></tr></thead><tbody>
+      <tr><td>Dificuldade</td><td class="dB">Baixo</td><td class="dM">Médio</td><td class="${al?'dA':'dM'}">${al?'Alto':'Médio'}<br><span class="small">Alto só depois de ${P(DIF_ALTO_DESDE)} do mês</span></td></tr></tbody></table>
+    <div style="font-weight:700;margin:10px 0 4px">Como combina</div>
+    <table><tbody>
+      <tr><td><b>SKU pequena</b> (1 a 3 SKUs)</td><td>vale o <b>peso no bolso</b> (camada 2)</td></tr>
+      <tr><td><b>SKU 4+ e faturamento</b></td><td>vale a <b>mais difícil</b> entre o peso no bolso (2) e o progresso no mês (3)</td></tr>
+      <tr><td>Tarefa já atingida</td><td class="dB">Baixo</td></tr>
+    </tbody></table>
+    <div class="muted small" style="margin-top:6px">% feito = real do mês + pedidos de hoje ÷ meta da tarefa (lida no texto). Sem a base de faturamento total por PDV carregada, vale só o progresso no mês.</div>`; }
   const rowsD=all.filter(x=>pass(x,'dif'));
   const dl='Pendentes por dificuldade — '+['Alto','Médio','Baixo'].map(d=>{const r=rowsD.filter(x=>x.F.dif===d&&x.F.st==='Pendente');return `${d}: ${r.length.toLocaleString('pt-BR')}`;}).join(' · ');
   document.getElementById('tkmDif').innerHTML=`<a href="#" id="tkmMatLink">Ver matriz de dificuldade</a> · ${dl}`; document.getElementById('tkmMatLink').onclick=e=>{e.preventDefault(); const m=document.getElementById('tkmMatrix'); m.hidden=!m.hidden;};
@@ -1914,7 +1966,7 @@ document.getElementById('tkModal').onclick=e=>{ if(e.target.id==='tkModal') e.ta
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') document.getElementById('tkModal').hidden=true; });
 document.getElementById('tkmXls').onclick=()=>{
   const list=TKM.rows||[];
-  const data=list.map(x=>({'Status':x.F.st,'Dificuldade':x.F.dif,'Critério':x.t.difBy,'Tamanho da meta':x.t.tam||'','% concluído':x.t.pct==null?null:Math.round(x.t.pct*100)+'%','Ritmo (feito ÷ mês)':x.t.ritmo==null?null:Math.round(x.t.ritmo*100)+'%','Pedido':x.t.qtd,'Real (mês + hoje)':x.t.real==null?null:Math.round(x.t.real*100)/100,'Falta':x.t.gap==null?null:Math.round(x.t.gap*100)/100,'Conversão do modelo':Math.round(x.t.conv*1000)/10+'%','Operação':opLongTK[x.F.op]||x.F.op,'GV':+x.F.gv,'Nome GV':gvName(x.F.gv),'RN':+x.F.rn,'Nome RN':rnName(x.F.rn),'Dia de visita':x.F.dia,'PDV':+x.t.pdv,'Nome PDV':pdvName(x.t),'Indústria':x.F.ind,'Cluster':x.F.cl,'Tarefa':x.t.txt}));
+  const data=list.map(x=>({'Status':x.F.st,'Dificuldade':x.F.dif,'Critério':x.t.difBy,'Tamanho da meta':x.t.tam||'','% concluído':x.t.pct==null?null:Math.round(x.t.pct*100)+'%','Compra média/mês do PDV':x.t.vol==null?null:Math.round(x.t.vol),'Peso da tarefa':x.t.peso==null?null:Math.round(x.t.peso*100)+'%','Ritmo (feito ÷ mês)':x.t.ritmo==null?null:Math.round(x.t.ritmo*100)+'%','Pedido':x.t.qtd,'Real (mês + hoje)':x.t.real==null?null:Math.round(x.t.real*100)/100,'Falta':x.t.gap==null?null:Math.round(x.t.gap*100)/100,'Conversão do modelo':Math.round(x.t.conv*1000)/10+'%','Operação':opLongTK[x.F.op]||x.F.op,'GV':+x.F.gv,'Nome GV':gvName(x.F.gv),'RN':+x.F.rn,'Nome RN':rnName(x.F.rn),'Dia de visita':x.F.dia,'PDV':+x.t.pdv,'Nome PDV':pdvName(x.t),'Indústria':x.F.ind,'Cluster':x.F.cl,'Tarefa':x.t.txt}));
   const ws=XLSX.utils.json_to_sheet(data); ws['!cols']=[{wch:14},{wch:11},{wch:11},{wch:8},{wch:10},{wch:8},{wch:10},{wch:20},{wch:5},{wch:22},{wch:5},{wch:24},{wch:8},{wch:8},{wch:30},{wch:24},{wch:12},{wch:90}];
   ws['!autofilter']={ref:ws['!ref']};
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Tarefas');
