@@ -340,7 +340,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <section class="card">
       <div class="row" style="justify-content:space-between;align-items:flex-start">
         <div><h2>Tarefas validadas por operação, GV e RN</h2>
-        <div class="sub">% = validadas ÷ meta · M.N = (meta − validadas) ÷ dias úteis restantes · Hoje = tarefas que os pedidos do dia completam (parcial) · % M.N = hoje ÷ M.N · GAP = hoje − M.N</div></div>
+        <div class="sub">% = validadas ÷ meta · M.N = (meta − validadas) ÷ dias úteis restantes · Hoje = tarefas que os pedidos do dia completam (parcial) · Oport. = pendentes de dificuldade Baixo nos PDVs com visita hoje · % M.N = hoje ÷ M.N · GAP = hoje − M.N</div></div>
         <div class="row" style="align-items:center;gap:8px"><span class="muted small">Ver até:</span><div class="seg" id="tkLvl"><button data-l="op">Operação</button><button data-l="gv">GV</button><button data-l="rn">RN</button></div></div>
       </div>
       <div class="tablewrap" style="max-height:none;margin-top:10px"><table id="tkTable"></table></div>
@@ -1603,31 +1603,34 @@ function renderTarefas(){
   const progNew=DU.tot?DU.pas/DU.tot:0.5; if(progNew!==TK.prog){ TK.prog=progNew; tkDifficulty(); }
   // agregação por RN
   const agg=new Map(); // setor -> {tt,val,hoje,op,gv}
-  for(const t of TK.tasks.rows){ let a=agg.get(t.setor); if(!a){a={tt:0,val:0,hoje:0,ops:new Map(),gv:t.gv};agg.set(t.setor,a);} a.tt++; a.val+=t.val; a.hoje+=t.hoje; a.ops.set(t.op,(a.ops.get(t.op)||0)+1); }
+  // oportunidades do dia: tarefas pendentes, dificuldade Baixo, de PDVs com visita hoje
+  const hojeCod=DIA_ORD[(new Date().getDay()+6)%7];
+  const isOpo=t=>t.val!==1&&!t.hoje&&t.dif==='Baixo'&&pdvDia(t)===hojeCod;
+  for(const t of TK.tasks.rows){ let a=agg.get(t.setor); if(!a){a={tt:0,val:0,hoje:0,opo:0,ops:new Map(),gv:t.gv};agg.set(t.setor,a);} a.tt++; a.val+=t.val; a.hoje+=t.hoje; if(isOpo(t)) a.opo++; a.ops.set(t.op,(a.ops.get(t.op)||0)+1); }
   const rns=new Set([...agg.keys(), ...(TK.cad?[...TK.cad.rn.keys()]:[])]);
   const tree={};
-  for(const rn of rns){ const a=agg.get(rn)||{tt:0,val:0,hoje:0,ops:new Map(),gv:null}, c=TK.cad&&TK.cad.rn.get(rn);
+  for(const rn of rns){ const a=agg.get(rn)||{tt:0,val:0,hoje:0,opo:0,ops:new Map(),gv:null}, c=TK.cad&&TK.cad.rn.get(rn);
     const opL=c&&c.op?c.op:([...a.ops.entries()].sort((x,y)=>y[1]-x[1])[0]||['—'])[0], op=opShortTK(opL), gv=c?c.gv:(a.gv||String(Math.floor(+rn/10)));
-    tree[op]=tree[op]||{}; tree[op][gv]=tree[op][gv]||[]; tree[op][gv].push({rn,meta:c?c.meta:0,tt:a.tt,val:a.val,hoje:a.hoje}); }
-  const calc=(meta,tt,val,hoje)=>{ const mn=DU.rest>0?Math.max(0,meta-val)/DU.rest:null; return {meta,tt,val,hoje,pct:meta?val/meta:null,mn,gap:mn!=null?hoje-mn:null}; };
-  const rows=[]; let T={meta:0,tt:0,val:0,hoje:0};
+    tree[op]=tree[op]||{}; tree[op][gv]=tree[op][gv]||[]; tree[op][gv].push({rn,meta:c?c.meta:0,tt:a.tt,val:a.val,hoje:a.hoje,opo:a.opo}); }
+  const calc=(meta,tt,val,hoje,opo)=>{ const mn=DU.rest>0?Math.max(0,meta-val)/DU.rest:null; return {meta,tt,val,hoje,opo,pct:meta?val/meta:null,mn,gap:mn!=null?hoje-mn:null}; };
+  const rows=[]; let T={meta:0,tt:0,val:0,hoje:0,opo:0};
   const opOrder=['PM','LP','AB'].filter(o=>tree[o]).concat(Object.keys(tree).filter(o=>!['PM','LP','AB'].includes(o)));
-  for(const op of opOrder){ const O={meta:0,tt:0,val:0,hoje:0}; const opRows=[];
-    for(const gv of Object.keys(tree[op]).sort((a,b)=>+a-+b)){ const G={meta:0,tt:0,val:0,hoje:0}; const rnRows=[];
-      for(const r of tree[op][gv].sort((a,b)=>+a.rn-+b.rn)){ ['meta','tt','val','hoje'].forEach(k=>G[k]+=r[k]);
-        rnRows.push({lv:3,id:op+'|'+gv+'|'+r.rn,par:op+'|'+gv,name:`RN ${r.rn}`+(rnName(r.rn)?' · '+rnName(r.rn):''),...calc(r.meta,r.tt,r.val,r.hoje)}); }
-      ['meta','tt','val','hoje'].forEach(k=>O[k]+=G[k]);
-      opRows.push({lv:2,id:op+'|'+gv,par:op,name:`GV ${gv}`+(gvName(gv)?' · '+gvName(gv):''),...calc(G.meta,G.tt,G.val,G.hoje)},...rnRows); }
-    ['meta','tt','val','hoje'].forEach(k=>T[k]+=O[k]);
-    rows.push({lv:1,id:op,par:'TT',name:opLongTK[op]||op,...calc(O.meta,O.tt,O.val,O.hoje)},...opRows); }
-  const TT=calc(T.meta,T.tt,T.val,T.hoje); rows.unshift({lv:0,id:'TT',par:null,name:'Cobeb Total',...TT});
+  for(const op of opOrder){ const O={meta:0,tt:0,val:0,hoje:0,opo:0}; const opRows=[];
+    for(const gv of Object.keys(tree[op]).sort((a,b)=>+a-+b)){ const G={meta:0,tt:0,val:0,hoje:0,opo:0}; const rnRows=[];
+      for(const r of tree[op][gv].sort((a,b)=>+a.rn-+b.rn)){ ['meta','tt','val','hoje','opo'].forEach(k=>G[k]+=r[k]);
+        rnRows.push({lv:3,id:op+'|'+gv+'|'+r.rn,par:op+'|'+gv,name:`RN ${r.rn}`+(rnName(r.rn)?' · '+rnName(r.rn):''),...calc(r.meta,r.tt,r.val,r.hoje,r.opo)}); }
+      ['meta','tt','val','hoje','opo'].forEach(k=>O[k]+=G[k]);
+      opRows.push({lv:2,id:op+'|'+gv,par:op,name:`GV ${gv}`+(gvName(gv)?' · '+gvName(gv):''),...calc(G.meta,G.tt,G.val,G.hoje,G.opo)},...rnRows); }
+    ['meta','tt','val','hoje','opo'].forEach(k=>T[k]+=O[k]);
+    rows.push({lv:1,id:op,par:'TT',name:opLongTK[op]||op,...calc(O.meta,O.tt,O.val,O.hoje,O.opo)},...opRows); }
+  const TT=calc(T.meta,T.tt,T.val,T.hoje,T.opo); rows.unshift({lv:0,id:'TT',par:null,name:'Cobeb Total',...TT});
   if(TK.grp==='gv'){ // Cobeb → GV (unificado entre operações) → RN
     const G=new Map();
     for(const op of Object.keys(tree)) for(const gv of Object.keys(tree[op])) for(const r of tree[op][gv]){ let g=G.get(gv); if(!g){g={ops:new Set(),rns:[]};G.set(gv,g);} g.ops.add(op); g.rns.push({...r,op}); }
     rows.length=0; rows.push({lv:0,id:'TT',par:null,name:'Cobeb Total',...TT});
-    for(const gv of [...G.keys()].sort((a,b)=>+a-+b)){ const g=G.get(gv), S={meta:0,tt:0,val:0,hoje:0}; g.rns.forEach(r=>['meta','tt','val','hoje'].forEach(k=>S[k]+=r[k]));
-      rows.push({lv:1,id:'G'+gv,par:'TT',name:`GV ${gv}`+(gvName(gv)?' · '+gvName(gv):'')+' · '+[...g.ops].join(' + '),...calc(S.meta,S.tt,S.val,S.hoje)});
-      g.rns.sort((a,b)=>+a.rn-+b.rn).forEach(r=>rows.push({lv:2,id:'G'+gv+'|'+r.rn,par:'G'+gv,name:`RN ${r.rn}`+(rnName(r.rn)?' · '+rnName(r.rn):'')+(g.ops.size>1?' · '+r.op:''),...calc(r.meta,r.tt,r.val,r.hoje)})); }
+    for(const gv of [...G.keys()].sort((a,b)=>+a-+b)){ const g=G.get(gv), S={meta:0,tt:0,val:0,hoje:0,opo:0}; g.rns.forEach(r=>['meta','tt','val','hoje','opo'].forEach(k=>S[k]+=r[k]));
+      rows.push({lv:1,id:'G'+gv,par:'TT',name:`GV ${gv}`+(gvName(gv)?' · '+gvName(gv):'')+' · '+[...g.ops].join(' + '),...calc(S.meta,S.tt,S.val,S.hoje,S.opo)});
+      g.rns.sort((a,b)=>+a.rn-+b.rn).forEach(r=>rows.push({lv:2,id:'G'+gv+'|'+r.rn,par:'G'+gv,name:`RN ${r.rn}`+(rnName(r.rn)?' · '+rnName(r.rn):'')+(g.ops.size>1?' · '+r.op:''),...calc(r.meta,r.tt,r.val,r.hoje,r.opo)})); }
   }
   const ritmo=DU.tot?DU.pas/DU.tot:null, tend=DU.pas?TT.val/DU.pas*DU.tot:null, tendP=tend!=null&&TT.meta?tend/TT.meta:null;
   const f0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), f1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
@@ -1642,11 +1645,11 @@ function renderTarefas(){
   const isOpen=id=>TK.open.has('ALL')||TK.open.has(id);
   const vis=r=>{ if(r.lv===0) return true; if(r.lv===1) return isOpen('TT'); if(r.lv===2) return isOpen('TT')&&isOpen(r.par); return isOpen('TT')&&isOpen(r.par.split('|')[0])&&isOpen(r.par); };
   const kids=id=>rows.some(r=>r.par===id);
-  let h='<thead><tr class="grpHead"><th></th><th colspan="4" class="gAc">Acumulado do mês</th><th colspan="4" class="gPd">☀ Parcial do dia</th></tr><tr><th>'+(TK.grp==='gv'?'GV / RN':'Operação / GV / RN')+'</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd">Hoje</th><th class="pd">% M.N</th><th class="pd">GAP</th></tr></thead><tbody>';
+  let h='<thead><tr class="grpHead"><th></th><th colspan="4" class="gAc">Acumulado do mês</th><th colspan="5" class="gPd">☀ Parcial do dia</th></tr><tr><th>'+(TK.grp==='gv'?'GV / RN':'Operação / GV / RN')+'</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd" title="Tarefas pendentes de dificuldade Baixo em PDVs com visita hoje">Oport. baixa</th><th class="pd">Hoje</th><th class="pd">% M.N</th><th class="pd">GAP</th></tr></thead><tbody>';
   rows.filter(vis).forEach(r=>{ const k=kids(r.id);
     h+=`<tr class="lv${r.lv} ${k?'tog':''}" data-id="${esc(r.id)}"><td>${k?`<span class="caret">${isOpen(r.id)?'▾':'▸'}</span>`:'<span class="caret"></span>'}${esc(r.name)}</td>
       <td>${r.meta?f0(r.meta):'—'}</td><td>${f0(r.tt)}</td><td>${f0(r.val)}</td>
-      <td class="${r.pct==null?'':(r.pct>=ritmo?'up':'down')}">${pc(r.pct)}</td><td class="pd pd1">${f1(r.mn)}</td><td class="pd"><b>${f0(r.hoje)}</b></td>
+      <td class="${r.pct==null?'':(r.pct>=ritmo?'up':'down')}">${pc(r.pct)}</td><td class="pd pd1">${f1(r.mn)}</td><td class="pd">${f0(r.opo)}</td><td class="pd"><b>${f0(r.hoje)}</b></td>
       ${(()=>{const a=r.mn?r.hoje/r.mn:null; return `<td class="pd ${a==null?'':(a>=1?'up':'down')}">${a==null?'—':pc(a)}</td>`;})()}
       <td class="pd ${r.gap==null?'':(r.gap>=0?'up':'down')}"><b>${r.gap==null?'—':(r.gap>0?'▲ +':'▼ ')+f1(Math.abs(r.gap))}</b></td></tr>`; });
   document.querySelectorAll('#tkLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===TK.lvl));
