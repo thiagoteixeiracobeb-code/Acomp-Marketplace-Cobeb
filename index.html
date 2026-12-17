@@ -222,9 +222,9 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       </section>
       <section class="card">
         <div class="row" style="justify-content:space-between;align-items:flex-start">
-          <div><h2>Cobertura por mês</h2>
+          <div><h2>Compradores Ambev versus Marketplace</h2>
           <div class="sub" id="cobSub"></div></div>
-          <div class="seg" id="cobMode"><button data-m="amb" class="on">Base compradores Ambev</button><button data-m="cart">Carteira Marketplace</button></div>
+          <div class="seg" id="cobYear"></div>
         </div>
         <div class="legend" id="cobLegend"></div>
         <div class="chartbox" style="height:300px"><canvas id="chCobMes"></canvas></div>
@@ -797,7 +797,7 @@ const dPP=(r,a)=>(r==null||a==null)?null:(Math.round((r-a)*1000)/10||0);
 const fPP=v=>v==null?'—':(v>0?'+':'')+v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' p.p.';
 const dSku=(r,a)=>(r==null||a==null)?null:(Math.round((r-a)*100)/100||0);
 const fmtD=v=>v==null?'—':(v>0?'+':'')+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-let chSkuMes=null, chCobMes=null, chPeso=null, COBMODE='amb'; const chSegs={}, chInds={};
+let chSkuMes=null, chCobMes=null, chPeso=null, COBMODE='amb', COBYEAR=null; const chSegs={}, chInds={};
 const anal={segSort:'pr', segDir:-1, indSort:'pr', indDir:-1};
 
 function renderAnal(){
@@ -843,8 +843,11 @@ function renderAnal(){
       c.save(); c.strokeStyle=css('--border'); c.setLineDash([4,4]); c.lineWidth=1.5; c.beginPath(); c.moveTo(x,a.top); c.lineTo(x,a.bottom+34); c.stroke(); c.restore();}}]});
 
   // Cobertura por mês (mesmo formato)
-  const mode=(COBMODE==='amb'&&!useAmb())?'cart':COBMODE;
-  document.querySelectorAll('#cobMode button').forEach(b=>{b.classList.toggle('on',b.dataset.m===mode);b.onclick=()=>{COBMODE=b.dataset.m;renderAnal();};});
+  const mode='amb';
+  if(COBYEAR==null) COBYEAR=CUR;
+  const ys=document.getElementById('cobYear');
+  ys.innerHTML=[CUR,PREV].map(y=>`<button data-y="${y}" class="${COBYEAR===y?'on':''}">${y}</button>`).join('');
+  ys.querySelectorAll('button').forEach(b=>b.onclick=()=>{COBYEAR=+b.dataset.y;renderAnal();});
   const cr=MESES.map((_,i)=>i+1>LASTM?null:G.cobAt(0,12+i,mode)), ca=MESES.map((_,i)=>G.cobAt(0,i,mode));
   const cAcR=G.cobPeriod(0,CUR,mode), cAcA=G.cobPeriod(0,PREV,mode);
   cr.push(cAcR); ca.push(cAcA);
@@ -857,16 +860,20 @@ function renderAnal(){
   if(chCobMes) chCobMes.destroy();
   if(mode==='amb'){
     // Compradores Ambev x compradores Marketplace (ano atual) · % embaixo = cobertura
-    const yb=CUR, off=12;
+    const yb=COBYEAR, off=yb===CUR?12:0, lastM=yb===CUR?LASTM:12;
     const ab=[], mk=[], cv=[];
-    for(let i=0;i<12;i++){ const x=(i+1>LASTM)?null:G.ambAt(0,off+i); if(x&&x.b>0){ab.push(x.b);mk.push(x.n);cv.push(x.n/x.b);} else {ab.push(null);mk.push(null);cv.push(null);} }
+    for(let i=0;i<12;i++){ const x=(i+1>lastM)?null:G.ambAt(0,off+i); if(x&&x.b>0){ab.push(x.b);mk.push(x.n);cv.push(x.n/x.b);} else {ab.push(null);mk.push(null);cv.push(null);} }
     let sb=0,sn=0,nm=0; for(const m of state.months){ const i=m-1; if(ab[i]!=null){sb+=ab[i];sn+=mk[i];nm++;} }
     ab.push(nm?sb/nm:null); mk.push(nm?sn/nm:null); cv.push(nm?sn/sb:null);
     document.getElementById('cobLegend').innerHTML=`<span><i style="background:var(--ambev)"></i>Compradores Ambev ${yb}</span><span><i style="background:var(--real)"></i>Compradores Marketplace ${yb}</span>`;
-    document.getElementById('cobSub').textContent=`PDVs que compraram Ambev × PDVs que, entre eles, compraram Marketplace no mês · % embaixo = cobertura (Marketplace ÷ Ambev) · acumulado = média mensal`;
+    const temBase=ab.slice(0,12).some(v=>v!=null);
+    document.getElementById('cobSub').textContent=temBase
+      ? `PDVs que compraram Ambev × PDVs que, entre eles, compraram Marketplace no mês · % embaixo = cobertura (Marketplace ÷ Ambev) · acumulado = média mensal`
+      : `Ainda não há base de compradores Ambev carregada para ${yb}. Carregue os relatórios de faturamento total de ${yb} para ver este ano.`;
+    const labelsY=[...MESES.map((m,i)=>m+((yb===CUR&&PARTIAL&&i+1===LASTM)?'*':'')),['Acum.',per]];
     const cAmb=css('--ambev');
     chCobMes=new Chart(document.getElementById('chCobMes'),{type:'bar',
-      data:{labels:labelsAc,datasets:[
+      data:{labels:labelsY,datasets:[
         {label:'Compradores Ambev',data:ab,backgroundColor:ab.map((_,i)=>i===12?'#c9950f':cAmb),borderRadius:4,borderSkipped:'bottom',maxBarThickness:26},
         {label:'Compradores Marketplace',data:mk,backgroundColor:mk.map((_,i)=>i===12?css('--real-strong'):cReal),borderRadius:4,borderSkipped:'bottom',maxBarThickness:26}]},
       options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
