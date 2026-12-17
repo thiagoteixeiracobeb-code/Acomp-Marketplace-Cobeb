@@ -2096,12 +2096,12 @@ document.getElementById('matHtml').onclick=()=>{
   const dias=TKM.f.dia&&TKM.f.dia.size?[...TKM.f.dia]:[hc==='DOM'?'SEG':hc];
   const diaLbl=dias.sort((a,b)=>DIA_ORD.indexOf(a)-DIA_ORD.indexOf(b)).join(', ');
   const leaves=[]; for(const op of Object.keys(tree)) for(const gv of Object.keys(tree[op])) for(const r of tree[op][gv]) leaves.push({op,opN:opLongTK[op]||op,gv:String(gv),gvN:gvName(gv)||'',rn:String(r.rn),rnN:rnName(r.rn)||'',meta:r.meta,tt:r.tt,val:r.val,opo:r.opo||0});
-  const opp=opAll(new Set(dias)).map(x=>({gv:String(x.F.gv),rn:String(x.F.rn),op:x.F.op,k:x.k,b:x.F.dif==='Baixo'?1:0,pdv:String(x.t.pdv)}));
   const dict=()=>{const m=new Map(),a=[];return {i:v=>{v=v??'';let k=m.get(v);if(k===undefined){k=a.length;a.push(v);m.set(v,k);}return k;},a};};
   const dN=dict(), dT=dict(), dB=dict();
   const tasks=TK.tasks.rows.map(t=>{ const F=tkRowFields(t);
-    return [F.op,String(F.gv),String(F.rn),F.dia,String(t.pdv),dN.i(pdvName(t)),F.ind,F.cl||'',F.st,F.dif,dB.i(t.difBy||''),t.qtd==null?'':(t.fat?fmtR(t.real||0)+' / '+fmtR(t.qtd):(t.real??0)+' / '+t.qtd),dT.i(t.txt)]; });
-  const D={names:dN.a,txts:dT.a,difBys:dB.a,diasSel:dias,gerado:hoje.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}),dia:diaLbl,du:{pas:DU.pas,tot:DU.tot,rest:DU.rest},ritmo,leaves,opp,tasks,opOrd:['PM','LP','AB']};
+    let k=''; if(F.st==='Pendente'&&!t.semProd&&t.qtd!=null&&t.real!=null){ const gap=t.qtd-t.real; if(gap>0){ if(t.fat){ if(t.real/t.qtd>=0.7) k='fat'; } else if(gap<=1) k='f1'; else if(gap<=2) k='f2'; } }
+    return [F.op,String(F.gv),String(F.rn),F.dia,String(t.pdv),dN.i(pdvName(t)),F.ind,F.cl||'',F.st,F.dif,dB.i(t.difBy||''),t.qtd==null?'':(t.fat?fmtR(t.real||0)+' / '+fmtR(t.qtd):(t.real??0)+' / '+t.qtd),dT.i(t.txt),k]; });
+  const D={names:dN.a,txts:dT.a,difBys:dB.a,diasSel:dias,gerado:hoje.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}),dia:diaLbl,du:{pas:DU.pas,tot:DU.tot,rest:DU.rest},ritmo,leaves,tasks,opOrd:['PM','LP','AB']};
   const logo=document.querySelector('header h1 img'), logoSrc=logo?logo.src:'';
   const css=`*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f3f5f9;color:#1b2333}
 header{background:#fff;border-bottom:4px solid #f0ba22;padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}header img{height:34px}
@@ -2147,16 +2147,21 @@ function fillPF(){ [['dia','f_dia'],['ind','f_ind'],['cl','f_cl'],['dif','f_dif'
     v.sort((a,b)=>k==='dia'?DIAS.indexOf(a)-DIAS.indexOf(b):(k==='dif'?(difO[a]??9)-(difO[b]??9):String(a).localeCompare(String(b),'pt-BR')));
     if(PF[k]&&!v.includes(PF[k])) v.push(PF[k]);
     const el=document.getElementById(id); el.innerHTML=opt('','Todos')+v.map(x=>opt(x,x)).join(''); el.value=PF[k]; }); }
+const dayPass=x=>PF.dia?x[3]===PF.dia:D.diasSel.includes(x[3]);
+const dayLbl=()=>PF.dia||D.diasSel.join(', ');
 function render(){
   const o=so.value,g=sg.value,r=sr.value, f=x=>(!o||x.op===o)&&(!g||x.gv===g)&&(!r||x.rn===r);
-  const L=D.leaves.filter(f), O=D.opp.filter(f), S=sum(L);
+  const opoM={}; D.tasks.forEach(x=>{ if(x[8]==='Pendente'&&x[9]==='Baixo'&&D.difBys[x[10]]!=='atingida'&&dayPass(x)) opoM[x[2]]=(opoM[x[2]]||0)+1; });
+  const L=D.leaves.filter(f).map(x=>Object.assign({},x,{opo:opoM[x.rn]||0}));
+  const O=D.tasks.filter(x=>x[13]&&dayPass(x)).map(x=>({op:x[0],gv:x[1],rn:x[2],pdv:x[0]+x[4],k:x[13],b:x[9]==='Baixo'?1:0})).filter(f), S=sum(L);
+  const DL=dayLbl(); document.querySelectorAll('.dl').forEach(e=>e.textContent=DL);
   const nm=r?('RN '+r+' · '+(L[0]&&L[0].rnN||'')):(g?('GV '+g+' · '+(L[0]&&L[0].gvN||'')):(o?(opName[o]||o):'Cobeb Total'));
   document.getElementById('who').textContent=nm;
   document.getElementById('kpis').innerHTML='<div class="kpi"><div class="l">Meta do mês</div><div class="v">'+n0(S.meta)+'</div><div class="s">tarefas</div></div>'+
    '<div class="kpi"><div class="l">Validadas</div><div class="v '+(S.pct>=1?'up':'')+'">'+n0(S.val)+'</div><div class="s">'+pc(S.pct)+' da meta · ritmo do mês '+pc(D.ritmo)+'</div></div>'+
    '<div class="kpi"><div class="l">Falta para a meta</div><div class="v down">'+n0(Math.max(0,S.meta-S.val))+'</div><div class="s">tarefas</div></div>'+
    '<div class="kpi"><div class="l">M.N de hoje</div><div class="v">'+n1(S.mn)+'</div><div class="s">tarefas a validar hoje</div></div>'+
-   '<div class="kpi"><div class="l">Oport. baixa ('+D.dia+')</div><div class="v up">'+n0(S.opo)+'</div><div class="s">tarefas fáceis na rota</div></div>';
+   '<div class="kpi"><div class="l">Oport. baixa ('+DL+')</div><div class="v up">'+n0(S.opo)+'</div><div class="s">tarefas fáceis na rota</div></div>';
   const row=(c,n,o)=>'<tr class="'+c+'"><td>'+n+'</td><td>'+(o.meta?n0(o.meta):'—')+'</td><td>'+n0(o.tt)+'</td><td>'+n0(o.val)+'</td><td class="'+(o.pct==null?'':(o.pct>=1?'up':'down'))+'">'+pc(o.pct)+'</td><td class="pd pd1"><b>'+n1(o.mn)+'</b></td><td class="pd">'+n0(o.opo)+'</td></tr>';
   const orow=(c,n,o)=>'<tr class="'+c+'"><td>'+n+'</td><td>'+n0(o.pdv.size)+'</td><td class="ac">'+n0(o.f1)+'</td><td class="ac">'+n0(o.f2)+'</td><td class="ac">'+n0(o.fat)+'</td><td class="acT">'+n0(o.n)+'</td><td class="ac">'+n0(o.b)+'</td></tr>';
   let h=row('l0','<b>'+nm+'</b>',S), oh=orow('l0','<b>'+nm+'</b>',osum(O));
@@ -2179,9 +2184,9 @@ function renderPlan(){
   const st=v=>'<span class="st '+(v==='Validada'?'sV':(v==='Completa hoje'?'sH':''))+'">'+v+'</span>';
   document.getElementById('lb').innerHTML=T.slice(0,2500).map(x=>'<tr><td>'+st(x[8])+'</td><td>'+tg(x[9])+'<br><span style="color:#8a93a3;font-size:11px">'+D.difBys[x[10]]+'</span></td><td>'+x[11]+'</td><td>'+x[2]+'</td><td>'+x[3]+'</td><td>'+x[4]+'</td><td>'+D.names[x[5]]+'</td><td>'+x[6]+'</td><td>'+x[7]+'</td><td>'+D.txts[x[12]]+'</td></tr>').join('')+(T.length>2500?'<tr><td colspan="10">Mostrando 2.500 de '+n0(T.length)+' — use os filtros ou baixe o Excel para ver todas.</td></tr>':'');
 }
-[['dia','f_dia'],['ind','f_ind'],['cl','f_cl'],['dif','f_dif'],['st','f_st']].forEach(([k,id])=>document.getElementById(id).onchange=e=>{PF[k]=e.target.value;renderPlan();});
+[['dia','f_dia'],['ind','f_ind'],['cl','f_cl'],['dif','f_dif'],['st','f_st']].forEach(([k,id])=>document.getElementById(id).onchange=e=>{PF[k]=e.target.value;k==='dia'?render():renderPlan();});
 document.getElementById('f_pdv').oninput=e=>{PF.pdv=e.target.value.trim();renderPlan();};
-document.getElementById('f_clear').onclick=()=>{Object.keys(PF).forEach(k=>PF[k]='');document.getElementById('f_pdv').value='';renderPlan();};
+document.getElementById('f_clear').onclick=()=>{Object.keys(PF).forEach(k=>PF[k]='');PF.dia=D.diasSel.length===1?D.diasSel[0]:'';document.getElementById('f_pdv').value='';render();};
 document.getElementById('xls').onclick=()=>{
   const T=planRows(); const head=['Status','Dificuldade','Critério','Real / Meta','Operação','GV','RN','Nome RN','Dia visita','PDV','Nome PDV','Indústria','Cluster','Tarefa'];
   const rnN={},gvN={}; D.leaves.forEach(l=>{rnN[l.rn]=l.rnN;gvN[l.gv]=l.gvN;});
@@ -2201,8 +2206,8 @@ so.onchange=()=>{fillGv();fillRn();render();}; sg.onchange=()=>{fillRn();render(
 <main><div class="card"><h2 id="who"></h2><div class="kpis" id="kpis"></div>
 <table><colgroup><col style="width:34%"><col><col><col><col><col><col></colgroup><thead><tr class="gh"><th></th><th colspan="4" class="ga">Acumulado do mês</th><th colspan="2" class="gp">☀ Para hoje</th></tr>
 <tr><th>Operação / GV / RN</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd">Oport. baixa</th></tr></thead><tbody id="tb"></tbody></table>
-<div class="sub" style="margin-top:6px">M.N = tarefas a validar por dia útil para bater a meta (${DU.rest} dias restantes) · Oport. baixa = tarefas de dificuldade baixa nos PDVs com visita em ${D.dia}</div></div>
-<div class="card"><h2>🎯 Oportunidades da rota · ${D.dia}</h2><div class="sub">Tarefas pendentes perto de concluir: falta 1 ou 2 SKUs, ou faturamento com 70% ou mais vendido</div><br>
+<div class="sub" style="margin-top:6px">M.N = tarefas a validar por dia útil para bater a meta (${DU.rest} dias restantes) · Oport. baixa = tarefas de dificuldade baixa nos PDVs com visita em <span class="dl"></span> (dia de visita do planificador)</div></div>
+<div class="card"><h2>🎯 Oportunidades da rota · <span class="dl"></span></h2><div class="sub">Tarefas pendentes perto de concluir: falta 1 ou 2 SKUs, ou faturamento com 70% ou mais vendido</div><br>
 <table><colgroup><col style="width:34%"><col><col><col><col><col><col></colgroup><thead><tr class="gh"><th></th><th></th><th colspan="5" class="ga">Perto de concluir na rota</th></tr>
 <tr><th>Operação / GV / RN</th><th>PDVs</th><th>Falta 1 SKU</th><th>Falta 2 SKUs</th><th>Fat. ≥ 70%</th><th>Total</th><th>Dific. baixa</th></tr></thead><tbody id="ob"></tbody></table></div>
 <div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h2 id="ptitle">📋 Planificador de tarefas</h2><div class="sub" id="lc"></div></div><button class="noprint" id="xls">⬇ Baixar Excel</button></div>
