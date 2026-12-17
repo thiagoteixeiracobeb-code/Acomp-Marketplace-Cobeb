@@ -1822,7 +1822,7 @@ function renderTarefas(){
   const f0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), f1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
   document.getElementById('tkKpis').innerHTML=`
     <div class="kpi"><div class="l">Meta validadas ${MESES[m-1]}</div><div class="v">${f0(TT.meta)}</div><div class="s">${f0(TT.tt)} tarefas criadas</div></div>
-    <div class="kpi"><div class="l">Validadas</div><div class="v">${f0(TT.val)}</div><div class="s"><span class="${TT.pct>=ritmo?'up':'down'}">${pc(TT.pct)} da meta</span> · ritmo ideal ${pc(ritmo)}</div></div>
+    <div class="kpi"><div class="l">Validadas</div><div class="v">${f0(TT.val)}</div><div class="s"><span class="${TT.pct>=1?'up':'down'}">${pc(TT.pct)} da meta</span> · ritmo ideal ${pc(ritmo)}</div></div>
     <div class="kpi"><div class="l">Hoje (parcial)</div><div class="v">${f0(TT.hoje)}</div><div class="s">tarefas completadas pelos pedidos do dia</div></div>
     <div class="kpi"><div class="l">M.N por dia</div><div class="v">${f1(TT.mn)}</div><div class="s">${DU.rest} dias úteis restantes</div></div>
     <div class="kpi"><div class="l">GAP hoje</div><div class="v ${TT.gap>=0?'up':'down'}">${TT.gap==null?'—':(TT.gap>0?'+':'')+f1(TT.gap)}</div><div class="s">hoje − M.N</div></div>
@@ -1835,7 +1835,7 @@ function renderTarefas(){
   rows.filter(vis).forEach(r=>{ const k=kids(r.id);
     h+=`<tr class="lv${r.lv} ${k?'tog':''}" data-id="${esc(r.id)}"><td>${k?`<span class="caret">${isOpen(r.id)?'▾':'▸'}</span>`:'<span class="caret"></span>'}${esc(r.name)}</td>
       <td>${r.meta?f0(r.meta):'—'}</td><td>${f0(r.tt)}</td><td>${f0(r.val)}</td>
-      <td class="${r.pct==null?'':(r.pct>=ritmo?'up':'down')}">${pc(r.pct)}</td><td class="pd pd1">${f1(r.mn)}</td><td class="pd">${f0(r.opo)}</td><td class="pd"><b>${f0(r.hoje)}</b></td>
+      <td class="${r.pct==null?'':(r.pct>=1?'up':'down')}">${pc(r.pct)}</td><td class="pd pd1">${f1(r.mn)}</td><td class="pd">${f0(r.opo)}</td><td class="pd"><b>${f0(r.hoje)}</b></td>
       ${(()=>{const a=r.mn?r.hoje/r.mn:null; return `<td class="pd ${a==null?'':(a>=1?'up':'down')}">${a==null?'—':pc(a)}</td>`;})()}
       <td class="pd ${r.gap==null?'':(r.gap>=0?'up':'down')}"><b>${r.gap==null?'—':(r.gap>0?'▲ +':'▼ ')+f1(Math.abs(r.gap))}</b></td></tr>`; });
   document.querySelectorAll('#tkLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===TK.lvl));
@@ -2050,11 +2050,11 @@ function renderMatinal(){
   document.getElementById('matSub').textContent=`Acumulado do mês até ${DU.pas} de ${DU.tot} dias úteis (${pc(ritmo)} do mês) · M.N = tarefas que precisa validar por dia útil para bater a meta (${DU.rest} dias restantes) · Oport. baixa = tarefas fáceis nos PDVs com visita hoje`;
   document.getElementById('matKpis').innerHTML=`
     <div class="kpi"><div class="l">Meta do mês</div><div class="v">${n0(T.meta)}</div><div class="s">tarefas</div></div>
-    <div class="kpi"><div class="l">Validadas</div><div class="v ${T.pct>=ritmo?'up':''}">${n0(T.val)}</div><div class="s">${pc(T.pct)} da meta · ritmo do mês ${pc(ritmo)}</div></div>
+    <div class="kpi"><div class="l">Validadas</div><div class="v ${T.pct>=1?'up':''}">${n0(T.val)}</div><div class="s">${pc(T.pct)} da meta · ritmo do mês ${pc(ritmo)}</div></div>
     <div class="kpi"><div class="l">Falta para a meta</div><div class="v down">${n0(Math.max(0,T.meta-T.val))}</div><div class="s">tarefas</div></div>
     <div class="kpi"><div class="l">M.N de hoje</div><div class="v">${n1(T.mn)}</div><div class="s">tarefas a validar hoje</div></div>
     <div class="kpi"><div class="l">Oport. baixa hoje</div><div class="v up">${n0(T.opo)}</div><div class="s">tarefas fáceis na rota de ${dia}</div></div>`;
-  const row=(cls,name,o,pad)=>`<tr class="${cls}"><td style="padding-left:${pad}px">${name}</td><td>${o.meta?n0(o.meta):'—'}</td><td>${n0(o.tt)}</td><td>${n0(o.val)}</td><td class="${o.pct==null?'':(o.pct>=ritmo?'up':'down')}">${pc(o.pct)}</td><td class="pd pd1"><b>${n1(o.mn)}</b></td><td class="pd">${n0(o.opo)}</td></tr>`;
+  const row=(cls,name,o,pad)=>`<tr class="${cls}"><td style="padding-left:${pad}px">${name}</td><td>${o.meta?n0(o.meta):'—'}</td><td>${n0(o.tt)}</td><td>${n0(o.val)}</td><td class="${o.pct==null?'':(o.pct>=1?'up':'down')}">${pc(o.pct)}</td><td class="pd pd1"><b>${n1(o.mn)}</b></td><td class="pd">${n0(o.opo)}</td></tr>`;
   const first=MAT.lvl==='op'?'Operação':(MAT.lvl==='gv'?'GV':'Operação / GV / RN');
   let h='<colgroup><col style="width:34%">'+'<col style="width:11%">'.repeat(6)+'</colgroup><thead><tr class="grpHead"><th></th><th colspan="4" class="gAc">Acumulado do mês</th><th colspan="2" class="gPd">☀ Para hoje</th></tr><tr><th>'+first+'</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd">Oport. baixa</th></tr></thead><tbody>';
   if(sel.length) h+=row('lv0','<b>'+(fl.length?'Total selecionado':'Cobeb Total')+'</b>',T,12);
@@ -2153,11 +2153,11 @@ function render(){
   const nm=r?('RN '+r+' · '+(L[0]&&L[0].rnN||'')):(g?('GV '+g+' · '+(L[0]&&L[0].gvN||'')):(o?(opName[o]||o):'Cobeb Total'));
   document.getElementById('who').textContent=nm;
   document.getElementById('kpis').innerHTML='<div class="kpi"><div class="l">Meta do mês</div><div class="v">'+n0(S.meta)+'</div><div class="s">tarefas</div></div>'+
-   '<div class="kpi"><div class="l">Validadas</div><div class="v '+(S.pct>=D.ritmo?'up':'')+'">'+n0(S.val)+'</div><div class="s">'+pc(S.pct)+' da meta · ritmo do mês '+pc(D.ritmo)+'</div></div>'+
+   '<div class="kpi"><div class="l">Validadas</div><div class="v '+(S.pct>=1?'up':'')+'">'+n0(S.val)+'</div><div class="s">'+pc(S.pct)+' da meta · ritmo do mês '+pc(D.ritmo)+'</div></div>'+
    '<div class="kpi"><div class="l">Falta para a meta</div><div class="v down">'+n0(Math.max(0,S.meta-S.val))+'</div><div class="s">tarefas</div></div>'+
    '<div class="kpi"><div class="l">M.N de hoje</div><div class="v">'+n1(S.mn)+'</div><div class="s">tarefas a validar hoje</div></div>'+
    '<div class="kpi"><div class="l">Oport. baixa ('+D.dia+')</div><div class="v up">'+n0(S.opo)+'</div><div class="s">tarefas fáceis na rota</div></div>';
-  const row=(c,n,o)=>'<tr class="'+c+'"><td>'+n+'</td><td>'+(o.meta?n0(o.meta):'—')+'</td><td>'+n0(o.tt)+'</td><td>'+n0(o.val)+'</td><td class="'+(o.pct==null?'':(o.pct>=D.ritmo?'up':'down'))+'">'+pc(o.pct)+'</td><td class="pd pd1"><b>'+n1(o.mn)+'</b></td><td class="pd">'+n0(o.opo)+'</td></tr>';
+  const row=(c,n,o)=>'<tr class="'+c+'"><td>'+n+'</td><td>'+(o.meta?n0(o.meta):'—')+'</td><td>'+n0(o.tt)+'</td><td>'+n0(o.val)+'</td><td class="'+(o.pct==null?'':(o.pct>=1?'up':'down'))+'">'+pc(o.pct)+'</td><td class="pd pd1"><b>'+n1(o.mn)+'</b></td><td class="pd">'+n0(o.opo)+'</td></tr>';
   const orow=(c,n,o)=>'<tr class="'+c+'"><td>'+n+'</td><td>'+n0(o.pdv.size)+'</td><td class="ac">'+n0(o.f1)+'</td><td class="ac">'+n0(o.f2)+'</td><td class="ac">'+n0(o.fat)+'</td><td class="acT">'+n0(o.n)+'</td><td class="ac">'+n0(o.b)+'</td></tr>';
   let h=row('l0','<b>'+nm+'</b>',S), oh=orow('l0','<b>'+nm+'</b>',osum(O));
   D.opOrd.filter(op=>L.some(x=>x.op===op)).forEach(op=>{ const lo=L.filter(x=>x.op===op), oo=O.filter(x=>x.op===op);
