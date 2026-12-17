@@ -1419,7 +1419,7 @@ function tkMetrics(rows,isMes){
   const prod=TK.cad?TK.cad.prod:new Map(), fil=TK.cad&&TK.cad.fil.size?TK.cad.fil:new Map(Object.entries(FIL_DEF));
   for(const r of rows){
     const key=isMes?keyOf(fil.get(r.fil)||r.fil,r.cli):r.key;
-    let x=M.get(key); if(!x){x={fat:0,merc:new Set(),agua:new Set(),mkp:new Set(),ind:new Map()};M.set(key,x);}
+    let x=M.get(key); if(!x){x={fat:0,merc:new Set(),agua:new Set(),mkp:new Set(),ind:new Map(),fatInd:new Map()};M.set(key,x);}
     const p=prod.get(r.prod); if(!p) continue;
     const mk=p.tipo==='MKP'||p.tipo==='RB';
     if(mk){x.fat+=r.val;x.mkp.add(r.prod);}
@@ -1427,23 +1427,33 @@ function tkMetrics(rows,isMes){
     const ik=indKey(p.ind);
     if(ik==='MIDAS'||ik==='MINALBA') x.agua.add(r.prod);
     let st=x.ind.get(ik); if(!st){st=new Set();x.ind.set(ik,st);} st.add(r.prod);
+    x.fatInd.set(ik,(x.fatInd.get(ik)||0)+r.val);
   }
   return M;
 }
 const EMPTY=new Set();
 // Devolve {sum} para faturamento ou {set} de SKUs distintos
 function tkPick(x,C,E){ E=upN(E); const c=indKey(C);
-  if(E==='FAT') return {sum:x?x.fat:0};
+  if(E==='FAT'){ if(!x) return {sum:0}; if(c==='MKP') return {sum:x.fat}; if(c==='AGUA') return {sum:(x.fatInd.get('MIDAS')||0)+(x.fatInd.get('MINALBA')||0)}; return {sum:x.fatInd.get(c)||0}; }
   if(!x) return {set:EMPTY};
   if(c==='MERCEARIA') return {set:x.merc}; if(c==='AGUA') return {set:x.agua}; if(c==='MKP') return {set:x.mkp};
   return {set:x.ind.get(c)||EMPTY}; }
 const unionSize=(a,b)=>{ if(!b.size) return a.size; let n=a.size; b.forEach(v=>{if(!a.has(v)) n++;}); return n; };
-// Quantidade e tipo: o número do texto da tarefa prevalece sobre o cadastro (ex.: "comprar 14 SKUs", "1590 reais")
-function tkQty(txt,cfg){
-  let m=txt.match(/(\d[\d\.]*,?\d*)\s*reais/i); if(m) return {q:parseFloat(m[1].replace(/\./g,'').replace(',','.')),tipo:'FAT'};
-  m=txt.match(/(\d+)\s*SKUs?\s+distint/i); if(m) return {q:+m[1],tipo:'SKU'};
-  const q=cfg?cfg.qtd:null; const num=typeof q==='number'||(q!==''&&q!=null&&!isNaN(+q));
-  return {q:num?+q:1,tipo:upN(cfg&&cfg.tipo)==='FAT'?'FAT':'SKU'};
+// Lê a tarefa pelo texto: tipo (faturamento R$ ou nº de SKUs), quantidade e indústria
+const normW=v=>' '+upN(v).replace(/[^A-Z0-9]+/g,' ').trim()+' ';
+const TXT_IND_FIX=[['MARKETPLACE','MKP'],['AGUA','AGUA'],['PERNOD RICARD','PERNOD'],['CIA MULLER BEBIDAS','CIAMULLER'],['M DIAS BRANCO','MDIASBRANCO'],['AURORA','AURORA']];
+let _indKw=null,_indKwN=-1;
+function indKeywords(){ const n=TK.cad?TK.cad.prod.size:0; if(_indKw&&_indKwN===n) return _indKw;
+  const m=new Map(TXT_IND_FIX); if(TK.cad) TK.cad.prod.forEach(p=>{ const w=normW(p.ind).trim(); if(w.length>=4&&w!=='NAN') m.set(w,indKey(p.ind)); });
+  _indKw=[...m.entries()].map(([w,k])=>[' '+w+' ',k]); _indKwN=n; return _indKw; }
+function tkParseText(txt){
+  const T=normW(txt);
+  // indústria: primeira citada no texto (empate → nome mais longo)
+  let best=null; for(const [w,k] of indKeywords()){ const p=T.indexOf(w); if(p>=0&&(!best||p<best.p||(p===best.p&&w.length>best.w.length))) best={p,w,k}; }
+  const ind=best?best.k:null;
+  let m=txt.match(/(\d[\d\.]*(?:,\d+)?)\s*reais/i); if(m) return {tipo:'FAT',q:parseFloat(m[1].replace(/\./g,'').replace(',','.')),ind};
+  m=txt.match(/(\d+)\s*SKUs?\b/i); if(m) return {tipo:'SKU',q:+m[1],ind};
+  return {tipo:'SKU',q:1,ind};
 }
 let _tkC={ver:-1};
 function tkCompute(){
@@ -1453,13 +1463,14 @@ function tkCompute(){
   const indWithProd=new Set(); if(TK.cad) TK.cad.prod.forEach(p=>indWithProd.add(indKey(p.ind)));
   for(const t of rows){
     const cfg=TK.cad&&TK.cad.cfg.get(t.txt);
-    t.ind=cfg?upN(cfg.ind):'SEM CADASTRO';
-    t.hoje=0; t.qtd=null; t.real=null; t.gap=null; t.fat=false; t.semProd=false;
-    if(!cfg) continue;
-    const Q=tkQty(t.txt,cfg); t.qtd=Q.q; t.fat=Q.tipo==='FAT';
-    const c=indKey(cfg.ind);
+    const Q=tkParseText(t.txt);
+    if(!Q.ind&&cfg) Q.ind=indKey(cfg.ind);
+    t.ind=Q.ind||'SEM INDÚSTRIA';
+    t.hoje=0; t.qtd=Q.q; t.real=null; t.gap=null; t.fat=Q.tipo==='FAT'; t.semProd=false;
+    if(!Q.ind) continue;
+    const c=Q.ind; const cfgInd=c;
     if(!t.fat && !['MKP','AGUA','MERCEARIA'].includes(c) && !indWithProd.has(c)){ t.semProd=true; continue; }
-    const k=t.unb+'|'+t.pdv, a=tkPick(mesM.get(k),cfg.ind,Q.tipo), b=tkPick(hasPed?hojeM.get(k):null,cfg.ind,Q.tipo);
+    const k=t.unb+'|'+t.pdv, a=tkPick(mesM.get(k),cfgInd,Q.tipo), b=tkPick(hasPed?hojeM.get(k):null,cfgInd,Q.tipo);
     let f,tot; if(a.sum!=null){ f=a.sum; tot=a.sum+b.sum; } else { f=a.set.size; tot=unionSize(a.set,b.set); }
     if(hasMes||hasPed){ t.real=t.fat?Math.round(tot*100)/100:tot; t.gap=Math.max(0,t.qtd-tot); }
     if(!hasPed) continue;
@@ -1576,7 +1587,7 @@ function renderTarefas(){
         line(metaDia,css('--text-2')); line(TT.mn,'#e07b00'); c.restore();}}]});
   // indústria e tipo
   const grp=(keyFn)=>{ const g=new Map(); TK.tasks.rows.forEach(t=>{ const k=keyFn(t); let x=g.get(k); if(!x){x={tt:0,val:0,hoje:0};g.set(k,x);} x.tt++;x.val+=t.val;x.hoje+=t.hoje; }); return [...g.entries()].sort((a,b)=>b[1].tt-a[1].tt); };
-  const indName=k=>k==='MKP'?'Marketplace (mix de SKUs)':(k==='PERNOD RICARD'?'PERNOD':k);
+  const indName=k=>tkIndName(k);
   const tbl=(list,label)=>{ let mx=Math.max(...list.map(([,x])=>x.tt?x.val/x.tt:0),0.01);
     let s=`<thead><tr><th>${label}</th><th>Tarefas</th><th>Validadas</th><th>Conversão</th><th>Hoje</th></tr></thead><tbody>`;
     list.forEach(([k,x])=>{ const cv=x.tt?x.val/x.tt:0; s+=`<tr><td>${esc(k)}</td><td>${f0(x.tt)}</td><td>${f0(x.val)}</td><td><span class="bar" style="width:${Math.round(cv/mx*50)}px"></span>${pc(cv)}</td><td>${f0(x.hoje)}</td></tr>`; });
@@ -1590,7 +1601,8 @@ function renderTarefas(){
 /* ---------- Lista de tarefas por indústria e cluster ---------- */
 const TKM={f:{}};
 function tkStatus(t){ return t.val===1?'Validada':(t.hoje?'Completa hoje':'Pendente'); }
-function tkIndName(k){ return k==='MKP'?'Marketplace (mix de SKUs)':(k==='PERNOD RICARD'?'PERNOD':k); }
+const IND_LABEL={MKP:'Marketplace (mix de SKUs)',AGUA:'ÁGUA',CIAMULLER:'CIA MULLER',MDIASBRANCO:'M. DIAS BRANCO',PERNOD:'PERNOD RICARD'};
+function tkIndName(k){ return IND_LABEL[k]||k; }
 function pdvName(t){ return (TK.cad&&TK.cad.pdv&&TK.cad.pdv.get(t.unb+'|'+t.pdv))||''; }
 function tkRowFields(t){ const op=opShortTK(t.op); return {pdv:t.unb+'|'+t.pdv, op, gv:t.gv, rn:t.setor, ind:tkIndName(t.ind||'—'), cl:t.cl, dif:t.dif||'—', st:tkStatus(t)}; }
 const TKM_DIMS=[['op','Operação'],['gv','GV'],['rn','RN'],['pdv','PDV'],['ind','Indústria'],['cl','Cluster'],['dif','Dificuldade'],['st','Status']];
