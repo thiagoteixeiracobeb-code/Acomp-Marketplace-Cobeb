@@ -166,7 +166,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <button class="btn small" id="btnUpload" title="Carregar relatório de faturamento (.xlsx) — pode selecionar vários">⬆ Relatório</button>
     <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple hidden>
     <button class="btn ghost small" id="btnAmb" title="Carregar só a base de compradores Ambev (.xlsx)">⬆ Base Ambev</button>
-    <input type="file" id="fileAmb" accept=".xlsx,.xls" multiple hidden>
+    <input type="file" id="fileAmb" accept=".xlsx,.xls,.csv" multiple hidden>
     <button class="btn ghost small" id="btnClear" hidden title="Limpar dados carregados">Limpar</button>
   </div>
 </header>
@@ -325,7 +325,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <button class="btn ghost small" id="tkUpPed" title="Relatório de pedidos do dia (o mesmo colado na aba cora)">⬆ Pedidos do dia</button>
         <button class="btn ghost small" id="tkUpMes" title="03.05.09 – vendas do mês por cliente/produto">⬆ Vendas do mês (03.05.09)</button>
         <button class="btn ghost small" id="tkUpCad" title="Cadastro: RNs, nomes, metas, tarefas×indústria e produtos">⬆ Cadastro / metas</button>
-        <input type="file" id="tkFile" accept=".xlsx,.xls" multiple hidden>
+        <input type="file" id="tkFile" accept=".xlsx,.xls,.csv,.txt" multiple hidden>
         <button class="btn small" id="tkListBtn" style="margin-left:auto;background:var(--brand-y);color:#1a1a1a">📋 Tarefas por indústria e cluster</button>
         <span class="muted small" id="tkInfo" style="flex-basis:100%"></span>
       </div>
@@ -1405,7 +1405,7 @@ function tkParsePed(rows){
   const H=rows[h], c=n=>cIdx(H,n);
   const ix={unb:c(['Cód. unidade entrega']),cli:c(['Cód. cliente']),prod:c(['Cód. produto']),val:c(['Valor sem ADF','Valor líquido item']),canc:c(['Data/hora cancelamento'])};
   const out=[]; for(let i=h+1;i<rows.length;i++){ const r=rows[i]; if(!r||r[ix.cli]==null||r[ix.prod]==null) continue; if(ix.canc>=0&&r[ix.canc]) continue;
-    out.push({key:keyOf(r[ix.unb],r[ix.cli]),prod:String(parseInt(r[ix.prod])),val:+r[ix.val]||0}); }
+    out.push({key:keyOf(r[ix.unb],r[ix.cli]),prod:String(parseInt(r[ix.prod])),val:numBR(r[ix.val])}); }
   return out;
 }
 function tkParseMes(rows){
@@ -1413,7 +1413,7 @@ function tkParseMes(rows){
   const H=rows[h], c=n=>cIdx(H,n);
   const ix={cli:c(['Cliente']),prod:c(['Cod.Produto']),val:c(['Total Venda']),fil:c(['Filial'])};
   const out=[]; for(let i=h+1;i<rows.length;i++){ const r=rows[i]; if(!r||r[ix.cli]==null||r[ix.prod]==null||isNaN(parseInt(r[ix.cli]))) continue;
-    out.push({fil:String(parseInt(r[ix.fil])),cli:String(parseInt(r[ix.cli])),prod:String(parseInt(r[ix.prod])),val:+r[ix.val]||0}); }
+    out.push({fil:String(parseInt(r[ix.fil])),cli:String(parseInt(r[ix.cli])),prod:String(parseInt(r[ix.prod])),val:numBR(r[ix.val])}); }
   return out;
 }
 function tkParseCad(wb){
@@ -1440,8 +1440,23 @@ function cadFromEmb(E){
   E.fil.forEach(r=>cad.fil.set(String(r[0]),String(r[1])));
   return cad;
 }
+// CSV (ex.: consulta-pedidos): detecta acentuação (UTF-8 ou Windows-1252) e separador (; , ou tab)
+async function readCsvWb(file){
+  const buf=await file.arrayBuffer();
+  let txt=new TextDecoder('utf-8').decode(buf);
+  if(txt.includes('\uFFFD')) txt=new TextDecoder('windows-1252').decode(buf);
+  if(txt.charCodeAt(0)===0xFEFF) txt=txt.slice(1);
+  const l0=txt.split(/\r?\n/).find(l=>l.trim())||'';
+  const cnt=ch=>l0.split(ch).length-1, FS=[';','\t',','].sort((a,b)=>cnt(b)-cnt(a))[0];
+  return XLSX.read(txt,{type:'string',FS,raw:true});
+}
+// número em formato brasileiro ou americano ("1.234,56", "1234.56", "R$ 12,50")
+const numBR=v=>{ if(typeof v==='number') return v; let t=String(v??'').replace(/[R$\s]/g,''); if(!t) return 0;
+  const c=t.lastIndexOf(','), d=t.lastIndexOf('.');
+  if(c>d) t=t.replace(/\./g,'').replace(',','.'); else t=t.replace(/,/g,'');
+  const n=parseFloat(t); return isFinite(n)?n:0; };
 async function tkUpload(file){
-  const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+  const wb=/\.(csv|txt)$/i.test(file.name)?await readCsvWb(file):XLSX.read(await file.arrayBuffer(),{type:'array'});
   const msg=[];
   // cadastro?
   if(wb.SheetNames.some(n=>normS(n)==='rn')){ const c=tkParseCad(wb); if(c){TK.cad=c; TK.names.cad=file.name; msg.push('cadastro');} }
