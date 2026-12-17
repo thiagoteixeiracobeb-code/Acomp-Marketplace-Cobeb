@@ -1182,7 +1182,7 @@ document.getElementById('fileMetas').onchange=async e=>{
   try{
     const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
     METAS=parseMetas(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null}),f.name);
-    TKSTORE.setRaw('metas',{at:Date.now(),metas:METAS});
+    TKSTORE.setRaw('metas',{at:Date.now(),metas:METAS}).then(ok=>{ if(!ok){STORE_FAIL=true; storeWarn();} });
   }catch(err){alert('Erro ao ler metas: '+err.message);}
   e.target.value=''; render();
 };
@@ -1450,7 +1450,7 @@ function cadFromEmb(E){
 const TKSTORE={
   _db:null,
   open(){ if(this._db) return this._db; this._db=new Promise((res,rej)=>{ try{ const r=indexedDB.open('cobeb-mkp',1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);}catch(e){rej(e);} }); return this._db; },
-  async tx(mode,fn){ try{ const db=await this.open(); return await new Promise(res=>{ const t=db.transaction('kv',mode), st=t.objectStore('kv'); const q=fn(st); t.oncomplete=()=>res(q&&q.result); t.onerror=()=>res(null); t.onabort=()=>res(null); }); }catch(e){ return null; } },
+  async tx(mode,fn){ try{ const db=await this.open(); return await new Promise(res=>{ const t=db.transaction('kv',mode), st=t.objectStore('kv'); const q=fn(st); t.oncomplete=()=>res(mode==='readwrite'?true:(q&&q.result)); t.onerror=()=>res(null); t.onabort=()=>res(null); }); }catch(e){ return null; } },
   set(k,v){ return this.tx('readwrite',st=>st.put(v,'tk_'+k)); },
   get(k){ return this.tx('readonly',st=>st.get('tk_'+k)); },
   clear(){ return this.tx('readwrite',st=>{['cad','tasks','ped','mes'].forEach(k=>st.delete('tk_'+k));}); },
@@ -1462,8 +1462,8 @@ const TKSTORE={
 let SALES_SAVED=null;
 async function salesSave(){
   if(!DB) return; const at=Date.now();
-  await TKSTORE.setRaw('sales',{at,db:DB,skuIdx:BUILDER.skuIdx,amb:AMB,ft:FT,ym:MKTP_YM,files:FILES});
-  SALES_SAVED=at;
+  const ok=await TKSTORE.setRaw('sales',{at,db:DB,skuIdx:BUILDER.skuIdx,amb:AMB,ft:FT,ym:MKTP_YM,files:FILES});
+  if(ok) SALES_SAVED=at; else { STORE_FAIL=true; storeWarn(); }
 }
 async function salesLoad(){
   const v=await TKSTORE.getRaw('sales'); if(!v||!v.db) return;
@@ -1472,7 +1472,12 @@ async function salesLoad(){
   const b=newBuilder(); DIMS.forEach(d=>DB.dict[d].forEach((k,i)=>{b.index[d].set(k,i);b.dict[d].push(k);})); b.skuIdx=v.skuIdx||new Map();
   DB.dict=b.dict; BUILDER=b; FROM_EMB=true; SALES_SAVED=v.at; initPeriod();
 }
-const TK_SAVED={};  // kind -> data/hora em que foi salvo
+const TK_SAVED={};
+let STORE_FAIL=false;   // navegador não deixou gravar
+function storeWarn(){ if(document.getElementById('storeWarn')) return; const d=document.createElement('div'); d.id='storeWarn'; d.className='banner'; d.style.margin='8px 16px';
+  d.innerHTML='⚠ Este navegador não deixou <b>gravar</b> os arquivos carregados — eles somem ao fechar o painel. Baixe o arquivo do painel e abra-o direto no <b>Edge ou Chrome</b> (clique duplo no arquivo na pasta Downloads), não pela visualização do chat.';
+  document.body.insertBefore(d,document.body.firstChild.nextSibling); }
+try{ navigator.storage&&navigator.storage.persist&&navigator.storage.persist(); }catch(e){}  // kind -> data/hora em que foi salvo
 async function tkLoadSaved(){
   const hoje=new Date().toDateString(); let n=0;
   for(const k of ['cad','tasks','mes','ped']){
@@ -1502,7 +1507,7 @@ async function tkUpload(file){
   const wb=/\.(csv|txt)$/i.test(file.name)?await readCsvWb(file):XLSX.read(await file.arrayBuffer(),{type:'array'});
   const msg=[];
   // cadastro?
-  const save=k=>{ TK_SAVED[k]=Date.now(); TKSTORE.set(k,{data:TK[k],name:file.name,at:TK_SAVED[k]}); };
+  const save=k=>{ const at=Date.now(); TKSTORE.set(k,{data:TK[k],name:file.name,at}).then(ok=>{ if(ok){TK_SAVED[k]=at;} else {STORE_FAIL=true; storeWarn();} render(); }); };
   if(wb.SheetNames.some(n=>normS(n)==='rn')){ const c=tkParseCad(wb); if(c){TK.cad=c; TK.names.cad=file.name; save('cad'); msg.push('cadastro');} }
   for(const sn of wb.SheetNames){
     const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null});
