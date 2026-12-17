@@ -340,7 +340,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <section class="card">
       <div class="row" style="justify-content:space-between;align-items:flex-start">
         <div><h2>Tarefas validadas por operação, GV e RN</h2>
-        <div class="sub">% = validadas ÷ meta · M.N = (meta − validadas) ÷ dias úteis restantes · Hoje = tarefas que os pedidos do dia completam (parcial) · GAP = hoje − M.N</div></div>
+        <div class="sub">% = validadas ÷ meta · M.N = (meta − validadas) ÷ dias úteis restantes · Hoje = tarefas que os pedidos do dia completam (parcial) · % M.N = hoje ÷ M.N · GAP = hoje − M.N</div></div>
         <div class="row" style="align-items:center;gap:8px"><span class="muted small">Ver até:</span><div class="seg" id="tkLvl"><button data-l="op">Operação</button><button data-l="gv">GV</button><button data-l="rn">RN</button></div></div>
       </div>
       <div class="tablewrap" style="max-height:none;margin-top:10px"><table id="tkTable"></table></div>
@@ -1642,11 +1642,12 @@ function renderTarefas(){
   const isOpen=id=>TK.open.has('ALL')||TK.open.has(id);
   const vis=r=>{ if(r.lv===0) return true; if(r.lv===1) return isOpen('TT'); if(r.lv===2) return isOpen('TT')&&isOpen(r.par); return isOpen('TT')&&isOpen(r.par.split('|')[0])&&isOpen(r.par); };
   const kids=id=>rows.some(r=>r.par===id);
-  let h='<thead><tr class="grpHead"><th></th><th colspan="4" class="gAc">Acumulado do mês</th><th colspan="3" class="gPd">☀ Parcial do dia</th></tr><tr><th>'+(TK.grp==='gv'?'GV / RN':'Operação / GV / RN')+'</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd">Hoje</th><th class="pd">GAP</th></tr></thead><tbody>';
+  let h='<thead><tr class="grpHead"><th></th><th colspan="4" class="gAc">Acumulado do mês</th><th colspan="4" class="gPd">☀ Parcial do dia</th></tr><tr><th>'+(TK.grp==='gv'?'GV / RN':'Operação / GV / RN')+'</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd">Hoje</th><th class="pd">% M.N</th><th class="pd">GAP</th></tr></thead><tbody>';
   rows.filter(vis).forEach(r=>{ const k=kids(r.id);
     h+=`<tr class="lv${r.lv} ${k?'tog':''}" data-id="${esc(r.id)}"><td>${k?`<span class="caret">${isOpen(r.id)?'▾':'▸'}</span>`:'<span class="caret"></span>'}${esc(r.name)}</td>
       <td>${r.meta?f0(r.meta):'—'}</td><td>${f0(r.tt)}</td><td>${f0(r.val)}</td>
       <td class="${r.pct==null?'':(r.pct>=ritmo?'up':'down')}">${pc(r.pct)}</td><td class="pd pd1">${f1(r.mn)}</td><td class="pd"><b>${f0(r.hoje)}</b></td>
+      ${(()=>{const a=r.mn?r.hoje/r.mn:null; return `<td class="pd ${a==null?'':(a>=1?'up':'down')}">${a==null?'—':pc(a)}</td>`;})()}
       <td class="pd ${r.gap==null?'':(r.gap>=0?'up':'down')}"><b>${r.gap==null?'—':(r.gap>0?'▲ +':'▼ ')+f1(Math.abs(r.gap))}</b></td></tr>`; });
   document.querySelectorAll('#tkLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===TK.lvl));
   const tb=document.getElementById('tkTable'); tb.innerHTML=h+'</tbody>';
