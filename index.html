@@ -368,6 +368,10 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <div id="tkmFilters"></div>
       <div class="row" style="margin:8px 0;align-items:center;gap:10px"><span id="tkmChips" class="row"></span><span class="muted small" id="tkmDif"></span></div>
       <div class="tablewrap" style="max-height:260px;margin-bottom:14px"><table id="tkmPivot"></table></div>
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
+        <h2 style="font-size:14px;margin:0">Planificador</h2>
+        <button class="btn small" id="tkmPdf">⬇ Gerar PDF do planificador</button>
+      </div>
       <div class="tablewrap" style="max-height:420px"><table id="tkmList"></table></div>
     </div>
   </div>
@@ -1669,6 +1673,49 @@ document.getElementById('tkmXls').onclick=()=>{
   const res=new Map(); list.forEach(x=>{ const k=x.F.rn; let r=res.get(k); if(!r){r={'RN':+k,'Nome RN':rnName(k),'GV':+x.F.gv,'Nome GV':gvName(x.F.gv),'Tarefas':0,'Validadas':0,'Completas hoje':0,'Pendentes':0};res.set(k,r);} r['Tarefas']++; if(x.F.st==='Validada') r['Validadas']++; else if(x.F.st==='Completa hoje') r['Completas hoje']++; else r['Pendentes']++; });
   XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([...res.values()].sort((a,b)=>a.RN-b.RN)),'Resumo por RN');
   const d=new Date(); XLSX.writeFile(wb,`Tarefas MKTP ${String(d.getDate()).padStart(2,'0')}-${String(d.getMonth()+1).padStart(2,'0')}.xlsx`);
+};
+
+
+/* ---------- PDF do planificador (respeita os filtros da janela) ---------- */
+function loadScript(src){ return new Promise((ok,err)=>{ if([...document.scripts].some(s=>s.src===src)) return ok(); const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=()=>err(new Error('Não consegui carregar '+src)); document.head.appendChild(s); }); }
+document.getElementById('tkmPdf').onclick=async()=>{
+  const btn=document.getElementById('tkmPdf'), old=btn.textContent; btn.disabled=true; btn.textContent='Gerando PDF…';
+  try{
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+    const { jsPDF } = window.jspdf;
+    const stO={'Pendente':0,'Completa hoje':1,'Validada':2};
+    const list=[...(TKM.rows||[])].sort((a,b)=>(+a.F.rn-+b.F.rn)||((DIA_ORD.indexOf(a.F.dia)+1||9)-(DIA_ORD.indexOf(b.F.dia)+1||9))||(+a.t.pdv-+b.t.pdv)||(stO[a.F.st]-stO[b.F.st]));
+    if(!list.length){ alert('Nenhuma tarefa com os filtros atuais.'); return; }
+    const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+    const W=doc.internal.pageSize.getWidth();
+    const logo=document.querySelector('header h1 img');
+    const filtros=TKM_DIMS.filter(([d])=>TKM.f[d]&&TKM.f[d].size).map(([d,l])=>{ const v=[...TKM.f[d]].map(x=>tkmLabel(d,x)); return l+': '+(v.length>4?v.slice(0,4).join(', ')+' +'+(v.length-4):v.join(', ')); });
+    const hoje=new Date(), dt=hoje.toLocaleDateString('pt-BR')+' '+hoje.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    const nV=list.filter(x=>x.F.st==='Validada').length, nH=list.filter(x=>x.F.st==='Completa hoje').length;
+    const head=()=>{ if(logo) try{ doc.addImage(logo.src,'PNG',10,7,32,8); }catch(e){}
+      doc.setFont('helvetica','bold'); doc.setFontSize(14); doc.setTextColor(11,78,156); doc.text('Planificador de Tarefas Marketplace',46,12);
+      doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(90);
+      doc.text(`Gerado em ${dt} · ${list.length} tarefas · ${nV} validadas · ${nH} completas hoje · ${list.length-nV-nH} pendentes`,46,17);
+      doc.text(filtros.length?'Filtros: '+filtros.join(' | '):'Filtros: todos',46,21,{maxWidth:W-56});
+      doc.setDrawColor(240,186,34); doc.setLineWidth(0.8); doc.line(10,24,W-10,24); };
+    const body=list.map(x=>[x.F.st, x.F.dif+(x.t.semProd?'':x.t.difBy==='conversão'?'':x.t.difBy==='atingida'?' (atingida)':' (falta '+(x.t.fat?fmtR(x.t.gap):Math.round(x.t.gap))+')'),
+      x.t.qtd==null?'—':(x.t.fat?fmtR(x.t.real||0)+' / '+fmtR(x.t.qtd):(x.t.real??'—')+' / '+x.t.qtd),
+      x.F.rn+(rnName(x.F.rn)?' · '+rnName(x.F.rn):''), x.F.dia, x.t.pdv, pdvName(x.t), x.F.ind, x.F.cl, x.t.txt]);
+    doc.autoTable({startY:27, margin:{top:27,left:10,right:10,bottom:12},
+      head:[['Status','Dificuldade','Real / Pedido','RN','Dia','PDV','Nome PDV','Indústria','Cluster','Tarefa']], body,
+      styles:{fontSize:7.2,cellPadding:1.4,overflow:'linebreak',valign:'middle'},
+      headStyles:{fillColor:[11,78,156],textColor:255,fontStyle:'bold'},
+      alternateRowStyles:{fillColor:[245,247,251]},
+      columnStyles:{0:{cellWidth:19},1:{cellWidth:24},2:{cellWidth:20},3:{cellWidth:34},4:{cellWidth:10},5:{cellWidth:12},6:{cellWidth:36},7:{cellWidth:24},8:{cellWidth:18},9:{cellWidth:'auto'}},
+      didParseCell:d=>{ if(d.section!=='body') return;
+        if(d.column.index===0){ const v=d.cell.raw; d.cell.styles.textColor=v==='Validada'?[11,107,28]:(v==='Completa hoje'?[138,90,0]:[85,85,102]); d.cell.styles.fontStyle='bold'; }
+        if(d.column.index===1){ const v=String(d.cell.raw); d.cell.styles.textColor=v.startsWith('Alto')?[170,17,17]:(v.startsWith('Médio')?[138,90,0]:[11,107,28]); d.cell.styles.fontStyle='bold'; } },
+      didDrawPage:d=>{ head(); doc.setFontSize(7.5); doc.setTextColor(140); doc.text(`Página ${doc.internal.getNumberOfPages()}`,W-10,doc.internal.pageSize.getHeight()-6,{align:'right'}); doc.text('COBEB Distribuidora · Gestão Marketplace',10,doc.internal.pageSize.getHeight()-6); } });
+    const rn=TKM.f.rn&&TKM.f.rn.size===1?' RN '+[...TKM.f.rn][0]:'';
+    doc.save(`Planificador MKTP${rn} ${String(hoje.getDate()).padStart(2,'0')}-${String(hoje.getMonth()+1).padStart(2,'0')}.pdf`);
+  }catch(e){ alert('Não foi possível gerar o PDF: '+e.message); }
+  finally{ btn.disabled=false; btn.textContent=old; }
 };
 
 function drill(k){
