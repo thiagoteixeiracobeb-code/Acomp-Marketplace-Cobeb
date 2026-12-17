@@ -417,6 +417,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
           <div><h2 id="matTitle">Matinal · Tarefas Marketplace</h2><div class="sub" id="matSub"></div></div>
           <div class="row" style="align-items:center;gap:8px"><span class="muted small">Ver até:</span><div class="seg" id="matLvl"><button data-l="op">Operação</button><button data-l="gv">GV</button><button data-l="rn">RN</button></div></div>
         </div>
+        <div class="row" id="matFilters" style="margin-top:10px;align-items:flex-end"></div>
         <div class="kpis" id="matKpis" style="margin-top:12px"></div>
         <div class="tablewrap" style="max-height:none;margin-top:6px"><table id="matTable"></table></div>
       </section>
@@ -1785,7 +1786,7 @@ function renderTarefas(){
       <td class="pd ${r.gap==null?'':(r.gap>=0?'up':'down')}"><b>${r.gap==null?'—':(r.gap>0?'▲ +':'▼ ')+f1(Math.abs(r.gap))}</b></td></tr>`; });
   document.querySelectorAll('#tkLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===TK.lvl));
   const tb=document.getElementById('tkTable'); tb.innerHTML=h+'</tbody>';
-  TK_LAST={rows,isOpen,kids,vis,ritmo,DU,TT,m,y};
+  TK_LAST={rows,isOpen,kids,vis,ritmo,DU,TT,m,y,tree};
   tb.querySelectorAll('tr.tog').forEach(tr=>tr.onclick=()=>{ const id=tr.dataset.id; if(TK.open.has('ALL')) TK.open=new Set(rows.filter(r=>kids(r.id)).map(r=>r.id)); TK.open.has(id)?TK.open.delete(id):TK.open.add(id); TK.lvl=null; render(); });
   // por dia
   const byDay=new Array(last).fill(0); TK.tasks.rows.forEach(t=>{ if(t.dia&&t.dia<=last) byDay[t.dia-1]++; });
@@ -1943,27 +1944,51 @@ document.getElementById('tkmPdf').onclick=async()=>{
 
 
 /* ---------- Matinal (para o GV apresentar de manhã) ---------- */
-document.querySelectorAll('#matLvl button').forEach(b=>b.onclick=()=>{ document.querySelector(`#tkLvl button[data-l="${b.dataset.l}"]`).click(); });
+const MAT={lvl:'rn',f:{}};
+document.querySelectorAll('#matLvl button').forEach(b=>b.onclick=()=>{MAT.lvl=b.dataset.l;render();});
 function renderMatinal(){
   const L=TK_LAST; if(!L){ document.getElementById('matTable').innerHTML=''; return; }
-  const {rows,isOpen,kids,vis,ritmo,DU,TT}=L, n0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), n1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>v==null?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
-  document.querySelectorAll('#matLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===TK.lvl));
+  const {ritmo,DU,tree}=L, n0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), n1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>v==null?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+  document.querySelectorAll('#matLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===MAT.lvl));
+  // folhas (RN) com operação e GV
+  const leaves=[]; for(const op of Object.keys(tree)) for(const gv of Object.keys(tree[op])) for(const r of tree[op][gv]) leaves.push({op,gv,...r});
+  const pass=(x,skip)=>['op','gv','rn'].every(d=>d===skip||!MAT.f[d]||!MAT.f[d].size||MAT.f[d].has(String(x[d])));
+  // filtros
+  const box=document.getElementById('matFilters'); box.innerHTML='';
+  [['op','Operação'],['gv','GV'],['rn','RN']].forEach(([d,l])=>{
+    const vals=[...new Set(leaves.filter(x=>pass(x,d)).map(x=>String(x[d])))].sort((a,b)=>String(a).localeCompare(String(b),'pt-BR',{numeric:true}));
+    const lbl=v=>d==='gv'?opGvLbl(v):(d==='rn'?opRnLbl(v):(opLongTK[v]||v));
+    const sel=MAT.f[d]?new Set(vals.map((v,i)=>MAT.f[d].has(v)?i:-1).filter(i=>i>=0)):null;
+    box.appendChild(msel(l,vals.map((v,i)=>[i,lbl(v)]),sel,set=>{MAT.f[d]=set?new Set([...set].map(i=>vals[i])):null;render();},{allowAll:true}));
+  });
+  if(Object.values(MAT.f).some(v=>v&&v.size)){ const bt=document.createElement('button'); bt.className='btn ghost small'; bt.textContent='Limpar filtros'; bt.onclick=()=>{MAT.f={};render();}; box.appendChild(bt); }
+  const sel=leaves.filter(x=>pass(x));
+  const sum=list=>{ const o={meta:0,tt:0,val:0,opo:0}; list.forEach(x=>{o.meta+=x.meta;o.tt+=x.tt;o.val+=x.val;o.opo+=(x.opo||0);}); o.pct=o.meta?o.val/o.meta:null; o.mn=DU.rest>0?Math.max(0,o.meta-o.val)/DU.rest:null; return o; };
+  const T=sum(sel);
   const hoje=new Date(), dia=DIA_ORD[(hoje.getDay()+6)%7];
-  document.getElementById('matTitle').textContent=`☀ Matinal · Tarefas Marketplace · ${dia} ${hoje.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}`;
+  const fl=['gv','rn','op'].filter(d=>MAT.f[d]&&MAT.f[d].size).map(d=>[...MAT.f[d]].map(v=>d==='gv'?opGvLbl(v):(d==='rn'?opRnLbl(v):(opLongTK[v]||v))).join(', '));
+  document.getElementById('matTitle').textContent=`☀ Matinal · Tarefas Marketplace · ${dia} ${hoje.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}`+(fl.length?' · '+fl.join(' · '):'');
   document.getElementById('matSub').textContent=`Acumulado do mês até ${DU.pas} de ${DU.tot} dias úteis (${pc(ritmo)} do mês) · M.N = tarefas que precisa validar por dia útil para bater a meta (${DU.rest} dias restantes) · Oport. baixa = tarefas fáceis nos PDVs com visita hoje`;
   document.getElementById('matKpis').innerHTML=`
-    <div class="kpi"><div class="l">Meta do mês</div><div class="v">${n0(TT.meta)}</div><div class="s">tarefas</div></div>
-    <div class="kpi"><div class="l">Validadas</div><div class="v">${n0(TT.val)}</div><div class="s">${pc(TT.pct)} da meta · ritmo do mês ${pc(ritmo)}</div></div>
-    <div class="kpi"><div class="l">Falta para a meta</div><div class="v down">${n0(Math.max(0,TT.meta-TT.val))}</div><div class="s">tarefas</div></div>
-    <div class="kpi"><div class="l">M.N de hoje</div><div class="v">${n1(TT.mn)}</div><div class="s">tarefas a validar hoje</div></div>
-    <div class="kpi"><div class="l">Oport. baixa hoje</div><div class="v up">${n0(TT.opo)}</div><div class="s">tarefas fáceis na rota de ${dia}</div></div>`;
-  let h='<colgroup><col style="width:34%">'+'<col style="width:11%">'.repeat(6)+'</colgroup><thead><tr class="grpHead"><th></th><th colspan="4" class="gAc">Acumulado do mês</th><th colspan="2" class="gPd">☀ Para hoje</th></tr><tr><th>'+(TK.grp==='gv'?'GV / RN':'Operação / GV / RN')+'</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd">Oport. baixa</th></tr></thead><tbody>';
-  rows.filter(vis).forEach(r=>{ const k=kids(r.id);
-    h+=`<tr class="lv${r.lv} ${k?'tog':''}" data-id="${esc(r.id)}"><td>${k?`<span class="caret">${isOpen(r.id)?'▾':'▸'}</span>`:'<span class="caret"></span>'}${esc(r.name)}</td>
-      <td>${r.meta?n0(r.meta):'—'}</td><td>${n0(r.tt)}</td><td>${n0(r.val)}</td>
-      <td class="${r.pct==null?'':(r.pct>=ritmo?'up':'down')}">${pc(r.pct)}</td><td class="pd pd1"><b>${n1(r.mn)}</b></td><td class="pd">${n0(r.opo)}</td></tr>`; });
-  const tb=document.getElementById('matTable'); tb.innerHTML=h+'</tbody>';
-  tb.querySelectorAll('tr.tog').forEach(tr=>tr.onclick=()=>{ document.querySelector(`#tkTable tr[data-id="${CSS.escape(tr.dataset.id)}"]`)?.click(); });
+    <div class="kpi"><div class="l">Meta do mês</div><div class="v">${n0(T.meta)}</div><div class="s">tarefas</div></div>
+    <div class="kpi"><div class="l">Validadas</div><div class="v ${T.pct>=ritmo?'up':''}">${n0(T.val)}</div><div class="s">${pc(T.pct)} da meta · ritmo do mês ${pc(ritmo)}</div></div>
+    <div class="kpi"><div class="l">Falta para a meta</div><div class="v down">${n0(Math.max(0,T.meta-T.val))}</div><div class="s">tarefas</div></div>
+    <div class="kpi"><div class="l">M.N de hoje</div><div class="v">${n1(T.mn)}</div><div class="s">tarefas a validar hoje</div></div>
+    <div class="kpi"><div class="l">Oport. baixa hoje</div><div class="v up">${n0(T.opo)}</div><div class="s">tarefas fáceis na rota de ${dia}</div></div>`;
+  const row=(cls,name,o,pad)=>`<tr class="${cls}"><td style="padding-left:${pad}px">${name}</td><td>${o.meta?n0(o.meta):'—'}</td><td>${n0(o.tt)}</td><td>${n0(o.val)}</td><td class="${o.pct==null?'':(o.pct>=ritmo?'up':'down')}">${pc(o.pct)}</td><td class="pd pd1"><b>${n1(o.mn)}</b></td><td class="pd">${n0(o.opo)}</td></tr>`;
+  const first=MAT.lvl==='op'?'Operação':(MAT.lvl==='gv'?'GV':'Operação / GV / RN');
+  let h='<colgroup><col style="width:34%">'+'<col style="width:11%">'.repeat(6)+'</colgroup><thead><tr class="grpHead"><th></th><th colspan="4" class="gAc">Acumulado do mês</th><th colspan="2" class="gPd">☀ Para hoje</th></tr><tr><th>'+first+'</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd">Oport. baixa</th></tr></thead><tbody>';
+  if(sel.length) h+=row('lv0','<b>'+(fl.length?'Total selecionado':'Cobeb Total')+'</b>',T,12);
+  const ops=['PM','LP','AB',...Object.keys(tree).filter(o=>!['PM','LP','AB'].includes(o))].filter(o=>sel.some(x=>x.op===o));
+  const byNum=(a,b)=>+a-+b;
+  if(MAT.lvl==='op') ops.forEach(op=>{ h+=row('lv1',esc(opLongTK[op]||op),sum(sel.filter(x=>x.op===op)),14); });
+  else if(MAT.lvl==='gv') [...new Set(sel.map(x=>String(x.gv)))].sort(byNum).forEach(gv=>{ const l=sel.filter(x=>String(x.gv)===gv), o=[...new Set(l.map(x=>x.op))];
+      h+=row('lv1',esc(opGvLbl(gv))+` <span class="muted small" style="font-weight:500">· ${esc(o.join(' + '))}</span>`,sum(l),14); });
+  else ops.forEach(op=>{ const lo=sel.filter(x=>x.op===op); h+=row('lv1','<b>'+esc(opLongTK[op]||op)+'</b>',sum(lo),14);
+      [...new Set(lo.map(x=>String(x.gv)))].sort(byNum).forEach(gv=>{ const lg=lo.filter(x=>String(x.gv)===gv); h+=row('lv2',esc(opGvLbl(gv)),sum(lg),30);
+        lg.sort((a,b)=>+a.rn-+b.rn).forEach(r=>{ h+=row('lv3',esc(opRnLbl(r.rn)),sum([r]),50); }); }); });
+  if(!sel.length) h+='<tr><td colspan="7" class="muted">Nenhum RN com esses filtros.</td></tr>';
+  document.getElementById('matTable').innerHTML=h+'</tbody>';
 }
 /* ---------- Oportunidades da rota (aba dentro de Tarefas) ---------- */
 const opN=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR');
