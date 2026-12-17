@@ -2097,9 +2097,11 @@ document.getElementById('matHtml').onclick=()=>{
   const diaLbl=dias.sort((a,b)=>DIA_ORD.indexOf(a)-DIA_ORD.indexOf(b)).join(', ');
   const leaves=[]; for(const op of Object.keys(tree)) for(const gv of Object.keys(tree[op])) for(const r of tree[op][gv]) leaves.push({op,opN:opLongTK[op]||op,gv:String(gv),gvN:gvName(gv)||'',rn:String(r.rn),rnN:rnName(r.rn)||'',meta:r.meta,tt:r.tt,val:r.val,opo:r.opo||0});
   const opp=opAll(new Set(dias)).map(x=>({gv:String(x.F.gv),rn:String(x.F.rn),op:x.F.op,k:x.k,b:x.F.dif==='Baixo'?1:0,pdv:String(x.t.pdv)}));
-  const tasks=TK.tasks.rows.filter(t=>dias.includes(pdvDia(t))&&tkStatus(t)==='Pendente').map(t=>{ const F=tkRowFields(t);
-    return [String(F.gv),String(F.rn),String(t.pdv),pdvName(t),F.ind,t.qtd==null?'':(t.fat?fmtR(t.real||0)+' / '+fmtR(t.qtd):(t.real??0)+' / '+t.qtd),F.dif,t.difBy||'',t.txt]; });
-  const D={gerado:hoje.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}),dia:diaLbl,du:{pas:DU.pas,tot:DU.tot,rest:DU.rest},ritmo,leaves,opp,tasks,opOrd:['PM','LP','AB']};
+  const dict=()=>{const m=new Map(),a=[];return {i:v=>{v=v??'';let k=m.get(v);if(k===undefined){k=a.length;a.push(v);m.set(v,k);}return k;},a};};
+  const dN=dict(), dT=dict(), dB=dict();
+  const tasks=TK.tasks.rows.map(t=>{ const F=tkRowFields(t);
+    return [F.op,String(F.gv),String(F.rn),F.dia,String(t.pdv),dN.i(pdvName(t)),F.ind,F.cl||'',F.st,F.dif,dB.i(t.difBy||''),t.qtd==null?'':(t.fat?fmtR(t.real||0)+' / '+fmtR(t.qtd):(t.real??0)+' / '+t.qtd),dT.i(t.txt)]; });
+  const D={names:dN.a,txts:dT.a,difBys:dB.a,diasSel:dias,gerado:hoje.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}),dia:diaLbl,du:{pas:DU.pas,tot:DU.tot,rest:DU.rest},ritmo,leaves,opp,tasks,opOrd:['PM','LP','AB']};
   const logo=document.querySelector('header h1 img'), logoSrc=logo?logo.src:'';
   const css=`*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f3f5f9;color:#1b2333}
 header{background:#fff;border-bottom:4px solid #f0ba22;padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}header img{height:34px}
@@ -2117,22 +2119,38 @@ td.pd{background:#fff8e1}td.pd1,th.pd1{border-left:3px solid #f0ba22}tr.l0 td{ba
 td.ac{background:#f6f9fd}td.acT{background:#eaf1fb;font-weight:700}
 .list td{font-size:12.5px;text-align:left;white-space:normal;vertical-align:top}.list td:first-child{white-space:nowrap}
 .tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700}.tB{background:#e3f3e6;color:#0b6b1c}.tM{background:#fff1d6;color:#8a5a00}.tA{background:#fde2e2;color:#a11}
+.pf{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px}.pf select,.pf input{min-width:150px;font:inherit;font-size:14px;padding:7px 10px;border:1px solid #cfd6e2;border-radius:8px}
+.st{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#eef0f4;color:#555}.sV{background:#e3f3e6;color:#0b6b1c}.sH{background:#fff1d6;color:#8a5a00}
 .foot{font-size:11px;color:#8a93a3;text-align:center;margin:10px 0 20px}
 @media print{header,.card{break-inside:avoid}.noprint{display:none}body{background:#fff}.card{border:0;padding:6px 0}}
 @media (max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}table{font-size:12px}}`;
   const app=`const D=${JSON.stringify(D).replace(/</g,'\\u003c')};
 const n0=v=>Math.round(v||0).toLocaleString('pt-BR'),n1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}),pc=v=>v==null?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
 const opName={PM:'Cobeb Para de Minas',LP:'Cobeb LP',AB:'Cobeb - Abaete'};
-const gvs=[...new Map(D.leaves.map(x=>[x.gv,x.gvN])).entries()].sort((a,b)=>+a[0]-+b[0]);
-const sg=document.getElementById('gv'),sr=document.getElementById('rn');
-sg.innerHTML='<option value="">Todos os GVs</option>'+gvs.map(([g,n])=>'<option value="'+g+'">GV '+g+(n?' · '+n:'')+'</option>').join('');
-function fillRn(){ const g=sg.value; const rns=D.leaves.filter(x=>!g||x.gv===g).sort((a,b)=>+a.rn-+b.rn); sr.innerHTML='<option value="">Todos os RNs</option>'+rns.map(x=>'<option value="'+x.rn+'">RN '+x.rn+(x.rnN?' · '+x.rnN:'')+'</option>').join(''); }
+const so=document.getElementById('op'),sg=document.getElementById('gv'),sr=document.getElementById('rn');
+const opt=(v,t)=>'<option value="'+v+'">'+t+'</option>';
+so.innerHTML=opt('','Todas')+D.opOrd.filter(o=>D.leaves.some(x=>x.op===o)).map(o=>opt(o,opName[o]||o)).join('');
+function fillGv(){ const o=so.value, cur=sg.value; const g=[...new Map(D.leaves.filter(x=>!o||x.op===o).map(x=>[x.gv,x.gvN])).entries()].sort((a,b)=>+a[0]-+b[0]);
+  sg.innerHTML=opt('','Todos os GVs')+g.map(([v,n])=>opt(v,'GV '+v+(n?' · '+n:''))).join(''); if(g.some(x=>x[0]===cur)) sg.value=cur; }
+function fillRn(){ const o=so.value,g=sg.value,cur=sr.value; const rns=D.leaves.filter(x=>(!o||x.op===o)&&(!g||x.gv===g)).sort((a,b)=>+a.rn-+b.rn);
+  sr.innerHTML=opt('','Todos os RNs')+rns.map(x=>opt(x.rn,'RN '+x.rn+(x.rnN?' · '+x.rnN:''))).join(''); if(rns.some(x=>x.rn===cur)) sr.value=cur; }
 const sum=l=>{const o={meta:0,tt:0,val:0,opo:0};l.forEach(x=>{o.meta+=x.meta;o.tt+=x.tt;o.val+=x.val;o.opo+=x.opo;});o.pct=o.meta?o.val/o.meta:null;o.mn=D.du.rest>0?Math.max(0,o.meta-o.val)/D.du.rest:null;return o;};
 const osum=l=>{const o={pdv:new Set(),f1:0,f2:0,fat:0,n:0,b:0};l.forEach(x=>{o.pdv.add(x.pdv);o[x.k]++;o.n++;o.b+=x.b;});return o;};
+const PF={dia:D.diasSel.length===1?D.diasSel[0]:'',pdv:'',ind:'',cl:'',dif:'',st:''};
+const DIAS=['SEG','TER','QUA','QUI','SEX','SAB','DOM'], difO={Alto:0,'Médio':1,Baixo:2};
+const COL={op:0,gv:1,rn:2,dia:3,pdv:4,ind:6,cl:7,st:8,dif:9};
+function topPass(x){ const o=so.value,g=sg.value,r=sr.value; return (!o||x[0]===o)&&(!g||x[1]===g)&&(!r||x[2]===r); }
+function pPass(x,skip){ if(!topPass(x)) return false; for(const k of ['dia','ind','cl','dif','st']) if(k!==skip&&PF[k]&&x[COL[k]]!==PF[k]) return false;
+  if(skip!=='pdv'&&PF.pdv){ const q=PF.pdv.toLowerCase(); if(!(x[4].includes(q)||String(D.names[x[5]]).toLowerCase().includes(q))) return false; } return true; }
+function fillPF(){ [['dia','f_dia'],['ind','f_ind'],['cl','f_cl'],['dif','f_dif'],['st','f_st']].forEach(([k,id])=>{
+    let v=[...new Set(D.tasks.filter(x=>pPass(x,k)).map(x=>x[COL[k]]))].filter(x=>x!=='');
+    v.sort((a,b)=>k==='dia'?DIAS.indexOf(a)-DIAS.indexOf(b):(k==='dif'?(difO[a]??9)-(difO[b]??9):String(a).localeCompare(String(b),'pt-BR')));
+    if(PF[k]&&!v.includes(PF[k])) v.push(PF[k]);
+    const el=document.getElementById(id); el.innerHTML=opt('','Todos')+v.map(x=>opt(x,x)).join(''); el.value=PF[k]; }); }
 function render(){
-  const g=sg.value,r=sr.value, f=x=>(!g||x.gv===g)&&(!r||x.rn===r);
-  const L=D.leaves.filter(f), O=D.opp.filter(f), T=D.tasks.filter(x=>(!g||x[0]===g)&&(!r||x[1]===r)), S=sum(L);
-  const nm=r?('RN '+r+' · '+(L[0]&&L[0].rnN||'')):(g?('GV '+g+' · '+(L[0]&&L[0].gvN||'')):'Cobeb Total');
+  const o=so.value,g=sg.value,r=sr.value, f=x=>(!o||x.op===o)&&(!g||x.gv===g)&&(!r||x.rn===r);
+  const L=D.leaves.filter(f), O=D.opp.filter(f), S=sum(L);
+  const nm=r?('RN '+r+' · '+(L[0]&&L[0].rnN||'')):(g?('GV '+g+' · '+(L[0]&&L[0].gvN||'')):(o?(opName[o]||o):'Cobeb Total'));
   document.getElementById('who').textContent=nm;
   document.getElementById('kpis').innerHTML='<div class="kpi"><div class="l">Meta do mês</div><div class="v">'+n0(S.meta)+'</div><div class="s">tarefas</div></div>'+
    '<div class="kpi"><div class="l">Validadas</div><div class="v '+(S.pct>=D.ritmo?'up':'')+'">'+n0(S.val)+'</div><div class="s">'+pc(S.pct)+' da meta · ritmo do mês '+pc(D.ritmo)+'</div></div>'+
@@ -2141,24 +2159,45 @@ function render(){
    '<div class="kpi"><div class="l">Oport. baixa ('+D.dia+')</div><div class="v up">'+n0(S.opo)+'</div><div class="s">tarefas fáceis na rota</div></div>';
   const row=(c,n,o)=>'<tr class="'+c+'"><td>'+n+'</td><td>'+(o.meta?n0(o.meta):'—')+'</td><td>'+n0(o.tt)+'</td><td>'+n0(o.val)+'</td><td class="'+(o.pct==null?'':(o.pct>=D.ritmo?'up':'down'))+'">'+pc(o.pct)+'</td><td class="pd pd1"><b>'+n1(o.mn)+'</b></td><td class="pd">'+n0(o.opo)+'</td></tr>';
   const orow=(c,n,o)=>'<tr class="'+c+'"><td>'+n+'</td><td>'+n0(o.pdv.size)+'</td><td class="ac">'+n0(o.f1)+'</td><td class="ac">'+n0(o.f2)+'</td><td class="ac">'+n0(o.fat)+'</td><td class="acT">'+n0(o.n)+'</td><td class="ac">'+n0(o.b)+'</td></tr>';
-  let h='',oh='';
-  h+=row('l0','<b>'+nm+'</b>',S); oh+=orow('l0','<b>'+nm+'</b>',osum(O));
-  const ops=D.opOrd.filter(op=>L.some(x=>x.op===op));
-  ops.forEach(op=>{ const lo=L.filter(x=>x.op===op), oo=O.filter(x=>x.op===op);
-    if(!g){ h+=row('l1',opName[op]||op,sum(lo)); oh+=orow('l1',opName[op]||op,osum(oo)); }
+  let h=row('l0','<b>'+nm+'</b>',S), oh=orow('l0','<b>'+nm+'</b>',osum(O));
+  D.opOrd.filter(op=>L.some(x=>x.op===op)).forEach(op=>{ const lo=L.filter(x=>x.op===op), oo=O.filter(x=>x.op===op);
+    if(!g&&!o){ h+=row('l1',opName[op]||op,sum(lo)); oh+=orow('l1',opName[op]||op,osum(oo)); }
     [...new Set(lo.map(x=>x.gv))].sort((a,b)=>+a-+b).forEach(gv=>{ const lg=lo.filter(x=>x.gv===gv), og=oo.filter(x=>x.gv===gv), gn='GV '+gv+(lg[0].gvN?' · '+lg[0].gvN:'');
       if(!r){ h+=row('l2',gn,sum(lg)); oh+=orow('l2',gn,osum(og)); }
       lg.sort((a,b)=>+a.rn-+b.rn).forEach(x=>{ const rn='RN '+x.rn+(x.rnN?' · '+x.rnN:''); h+=row('l3',rn,sum([x])); oh+=orow('l3',rn,osum(og.filter(y=>y.rn===x.rn))); }); }); });
   document.getElementById('tb').innerHTML=h; document.getElementById('ob').innerHTML=oh;
-  const tg=d=>'<span class="tag '+(d==='Alto'?'tA':(d==='Médio'?'tM':'tB'))+'">'+d+'</span>';
-  const TT=T.slice().sort((a,b)=>(+a[1]-+b[1])||(+a[2]-+b[2]));
-  document.getElementById('lc').textContent=n0(T.length)+' tarefas pendentes em '+n0(new Set(T.map(x=>x[2])).size)+' PDVs';
-  document.getElementById('lb').innerHTML=TT.slice(0,3000).map(x=>'<tr><td>'+x[1]+'</td><td>'+x[2]+'</td><td>'+x[3]+'</td><td>'+x[4]+'</td><td>'+x[5]+'</td><td>'+tg(x[6])+'<br><span style="color:#8a93a3;font-size:11px">'+x[7]+'</span></td><td>'+x[8]+'</td></tr>').join('')+(TT.length>3000?'<tr><td colspan="7">… filtre por GV ou RN para ver todas</td></tr>':'');
+  renderPlan();
 }
-sg.onchange=()=>{fillRn();render();}; sr.onchange=render; fillRn(); render();`;
+function planRows(){ return D.tasks.filter(x=>pPass(x)).sort((a,b)=>(+a[2]-+b[2])||(DIAS.indexOf(a[3])-DIAS.indexOf(b[3]))||(+a[4]-+b[4])); }
+function renderPlan(){
+  fillPF(); const T=planRows(), c=k=>T.filter(x=>x[8]===k).length;
+  document.getElementById('ptitle').textContent='📋 Planificador de tarefas'+(PF.dia?' · '+PF.dia:'');
+  document.getElementById('lc').textContent=n0(T.length)+' tarefas · '+n0(c('Validada'))+' validadas · '+n0(c('Completa hoje'))+' completas hoje · '+n0(c('Pendente'))+' pendentes · '+n0(new Set(T.map(x=>x[4])).size)+' PDVs';
+  const P=D.tasks.filter(x=>pPass(x,'dif')&&x[8]==='Pendente');
+  document.getElementById('ldif').textContent='Pendentes por dificuldade — '+['Alto','Médio','Baixo'].map(d=>d+': '+n0(P.filter(x=>x[9]===d).length)).join(' · ');
+  const tg=d=>'<span class="tag '+(d==='Alto'?'tA':(d==='Médio'?'tM':'tB'))+'">'+d+'</span>';
+  const st=v=>'<span class="st '+(v==='Validada'?'sV':(v==='Completa hoje'?'sH':''))+'">'+v+'</span>';
+  document.getElementById('lb').innerHTML=T.slice(0,2500).map(x=>'<tr><td>'+st(x[8])+'</td><td>'+tg(x[9])+'<br><span style="color:#8a93a3;font-size:11px">'+D.difBys[x[10]]+'</span></td><td>'+x[11]+'</td><td>'+x[2]+'</td><td>'+x[3]+'</td><td>'+x[4]+'</td><td>'+D.names[x[5]]+'</td><td>'+x[6]+'</td><td>'+x[7]+'</td><td>'+D.txts[x[12]]+'</td></tr>').join('')+(T.length>2500?'<tr><td colspan="10">Mostrando 2.500 de '+n0(T.length)+' — use os filtros ou baixe o Excel para ver todas.</td></tr>':'');
+}
+[['dia','f_dia'],['ind','f_ind'],['cl','f_cl'],['dif','f_dif'],['st','f_st']].forEach(([k,id])=>document.getElementById(id).onchange=e=>{PF[k]=e.target.value;renderPlan();});
+document.getElementById('f_pdv').oninput=e=>{PF.pdv=e.target.value.trim();renderPlan();};
+document.getElementById('f_clear').onclick=()=>{Object.keys(PF).forEach(k=>PF[k]='');document.getElementById('f_pdv').value='';renderPlan();};
+document.getElementById('xls').onclick=()=>{
+  const T=planRows(); const head=['Status','Dificuldade','Critério','Real / Meta','Operação','GV','RN','Nome RN','Dia visita','PDV','Nome PDV','Indústria','Cluster','Tarefa'];
+  const rnN={},gvN={}; D.leaves.forEach(l=>{rnN[l.rn]=l.rnN;gvN[l.gv]=l.gvN;});
+  const rows=T.map(x=>[x[8],x[9],D.difBys[x[10]],x[11],opName[x[0]]||x[0],+x[1],+x[2],rnN[x[2]]||'',x[3],+x[4],D.names[x[5]],x[6],x[7],D.txts[x[12]]]);
+  const nome='Planificador tarefas '+(document.getElementById('who').textContent.replace(/·/g,'-').replace(/[^\\w\\s\\-À-ú]/g,'').trim())+(PF.dia?' '+PF.dia:'');
+  const go=()=>{ const ws=XLSX.utils.aoa_to_sheet([head,...rows]); ws['!cols']=[12,10,30,14,20,6,6,22,8,8,30,22,12,90].map(w=>({wch:w})); ws['!autofilter']={ref:ws['!ref']}; const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Tarefas'); XLSX.writeFile(wb,nome+'.xlsx'); };
+  if(window.XLSX) return go();
+  const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload=go;
+  sc.onerror=()=>{ const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"'; const csv='\\ufeff'+[head,...rows].map(r=>r.map(esc).join(';')).join('\\r\\n');
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download=nome+'.csv'; a.click(); };
+  document.head.appendChild(sc);
+};
+so.onchange=()=>{fillGv();fillRn();render();}; sg.onchange=()=>{fillRn();render();}; sr.onchange=render; fillGv(); fillRn(); render();`;
   const html=`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Matinal Tarefas MKTP ${D.dia} ${hoje.toLocaleDateString('pt-BR')}</title><style>${css}</style></head><body>
 <header>${logoSrc?`<img src="${logoSrc}" alt="COBEB">`:''}<div><h1>☀ Matinal · Tarefas Marketplace · ${D.dia} ${hoje.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}</h1><div class="sub">Acumulado do mês até ${DU.pas} de ${DU.tot} dias úteis (${(ritmo*100).toFixed(1).replace('.',',')}% do mês) · gerado em ${D.gerado}</div></div>
-<div class="ctl noprint"><label>GV<select id="gv"></select></label><label>RN<select id="rn"></select></label><button onclick="window.print()">🖨 Imprimir / PDF</button></div></header>
+<div class="ctl noprint"><label>Operação<select id="op"></select></label><label>GV<select id="gv"></select></label><label>RN<select id="rn"></select></label><button onclick="window.print()">🖨 Imprimir / PDF</button></div></header>
 <main><div class="card"><h2 id="who"></h2><div class="kpis" id="kpis"></div>
 <table><colgroup><col style="width:34%"><col><col><col><col><col><col></colgroup><thead><tr class="gh"><th></th><th colspan="4" class="ga">Acumulado do mês</th><th colspan="2" class="gp">☀ Para hoje</th></tr>
 <tr><th>Operação / GV / RN</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd">Oport. baixa</th></tr></thead><tbody id="tb"></tbody></table>
@@ -2166,8 +2205,10 @@ sg.onchange=()=>{fillRn();render();}; sr.onchange=render; fillRn(); render();`;
 <div class="card"><h2>🎯 Oportunidades da rota · ${D.dia}</h2><div class="sub">Tarefas pendentes perto de concluir: falta 1 ou 2 SKUs, ou faturamento com 70% ou mais vendido</div><br>
 <table><colgroup><col style="width:34%"><col><col><col><col><col><col></colgroup><thead><tr class="gh"><th></th><th></th><th colspan="5" class="ga">Perto de concluir na rota</th></tr>
 <tr><th>Operação / GV / RN</th><th>PDVs</th><th>Falta 1 SKU</th><th>Falta 2 SKUs</th><th>Fat. ≥ 70%</th><th>Total</th><th>Dific. baixa</th></tr></thead><tbody id="ob"></tbody></table></div>
-<div class="card"><h2>📋 Planificador da rota · ${D.dia}</h2><div class="sub" id="lc"></div><br>
-<table class="list"><colgroup><col style="width:5%"><col style="width:6%"><col style="width:17%"><col style="width:12%"><col style="width:10%"><col style="width:16%"><col></colgroup><thead><tr><th>RN</th><th>PDV</th><th>Nome PDV</th><th>Indústria</th><th>Real / Meta</th><th>Dificuldade</th><th>Tarefa</th></tr></thead><tbody id="lb"></tbody></table></div>
+<div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h2 id="ptitle">📋 Planificador de tarefas</h2><div class="sub" id="lc"></div></div><button class="noprint" id="xls">⬇ Baixar Excel</button></div>
+<div class="pf noprint"><label>Dia de visita<select id="f_dia"></select></label><label>PDV<input id="f_pdv" placeholder="código ou nome"></label><label>Indústria<select id="f_ind"></select></label><label>Cluster<select id="f_cl"></select></label><label>Dificuldade<select id="f_dif"></select></label><label>Status<select id="f_st"></select></label><button id="f_clear" style="background:#fff;color:#0b4e9c;border:1px solid #cfd6e2">Limpar filtros</button></div>
+<div class="sub" id="ldif" style="margin:6px 0 10px"></div>
+<table class="list"><colgroup><col style="width:9%"><col style="width:12%"><col style="width:9%"><col style="width:6%"><col style="width:5%"><col style="width:6%"><col style="width:14%"><col style="width:10%"><col style="width:7%"><col></colgroup><thead><tr><th>Status</th><th>Dificuldade</th><th>Real / Meta</th><th>RN</th><th>Dia</th><th>PDV</th><th>Nome PDV</th><th>Indústria</th><th>Cluster</th><th>Tarefa</th></tr></thead><tbody id="lb"></tbody></table></div>
 <div class="foot">COBEB Distribuidora · Gestão Marketplace</div></main><script>${app}<\/script></body></html>`;
   const blob=new Blob([html],{type:'text/html'}), a=document.createElement('a');
   a.href=URL.createObjectURL(blob); a.download=`Matinal Tarefas ${diaLbl.replace(/, /g,'-')} ${String(hoje.getDate()).padStart(2,'0')}-${String(hoje.getMonth()+1).padStart(2,'0')}.html`;
