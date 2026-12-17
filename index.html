@@ -1875,7 +1875,7 @@ function tkmRender(){
     </tbody></table>
     <div class="muted small" style="margin-top:6px">Hoje: ${P(pr)} do mês já passou (dias úteis). Ritmo = % feito ÷ % do mês passado. % feito = real do mês + pedidos de hoje ÷ meta da tarefa (lida no texto: SKUs distintos ou R$). SKU 4+ e faturamento (qualquer valor) só são Baixo com 70% feito a partir da metade do mês (antes disso, o exigido é proporcional ao mês). Tarefa já atingida = Baixo.</div>`; }
   const rowsD=all.filter(x=>pass(x,'dif'));
-  const dl=['Alto','Médio','Baixo'].map(d=>{const r=rowsD.filter(x=>x.F.dif===d);return `${d}: ${r.length.toLocaleString('pt-BR')}`;}).join(' · ');
+  const dl='Pendentes por dificuldade — '+['Alto','Médio','Baixo'].map(d=>{const r=rowsD.filter(x=>x.F.dif===d&&x.F.st==='Pendente');return `${d}: ${r.length.toLocaleString('pt-BR')}`;}).join(' · ');
   document.getElementById('tkmDif').innerHTML=`<a href="#" id="tkmMatLink">Ver matriz de dificuldade</a> · ${dl}`; document.getElementById('tkmMatLink').onclick=e=>{e.preventDefault(); const m=document.getElementById('tkmMatrix'); m.hidden=!m.hidden;};
   document.getElementById('tkmSub').textContent=`${rows.length.toLocaleString('pt-BR')} tarefas · ${nV.toLocaleString('pt-BR')} validadas · ${nH.toLocaleString('pt-BR')} completas hoje · ${(rows.length-nV-nH).toLocaleString('pt-BR')} pendentes · ${new Set(rows.map(x=>x.t.unb+'|'+x.t.pdv)).size.toLocaleString('pt-BR')} PDVs`;
   // pivot indústria × cluster (pendentes / total)
