@@ -1436,17 +1436,28 @@ function tkCompute(){
   for(const t of rows){
     const cfg=TK.cad&&TK.cad.cfg.get(t.txt);
     t.ind=cfg?upN(cfg.ind):'SEM CADASTRO';
-    t.hoje=0;
-    if(!cfg||!hasPed) continue;
+    t.hoje=0; t.qtd=null; t.real=null; t.gap=null; t.fat=false;
+    if(!cfg) continue;
     const q=cfg.qtd, num=typeof q==='number'||(q!==''&&q!=null&&!isNaN(+q)); if(!num) continue;
-    const k=t.unb+'|'+t.pdv, f=tkVal(mesM.get(k),cfg.ind,cfg.tipo), m=tkVal(hojeM.get(k),cfg.ind,cfg.tipo);
+    const k=t.unb+'|'+t.pdv, f=tkVal(mesM.get(k),cfg.ind,cfg.tipo), m=hasPed?tkVal(hojeM.get(k),cfg.ind,cfg.tipo):0;
+    t.qtd=+q; t.fat=upN(cfg.tipo)==='FAT';
+    if(hasMes||hasPed){ t.real=f+m; t.gap=Math.max(0,+q-(f+m)); }
+    if(!hasPed) continue;
     const okMes = hasMes ? f>=+q : t.val===1;
     if(!okMes && f+m>=+q) t.hoje=1;
   }
   // Dificuldade: conversão histórica do mesmo modelo de tarefa (validadas ÷ criadas); <30 tarefas usa a conversão da indústria
   const byTxt=new Map(), byInd=new Map();
   for(const t of rows){ for(const [m,k] of [[byTxt,t.txt],[byInd,t.ind]]){ let x=m.get(k); if(!x){x={n:0,v:0};m.set(k,x);} x.n++; x.v+=t.val; } }
-  for(const t of rows){ const a=byTxt.get(t.txt), b=byInd.get(t.ind); const cv=a.n>=30?a.v/a.n:(b.n?b.v/b.n:0); t.conv=cv; t.dif=cv<0.10?'Alto':(cv<0.20?'Médio':'Baixo'); }
+  const byConv=cv=>cv<0.10?'Alto':(cv<0.20?'Médio':'Baixo');
+  for(const t of rows){ const a=byTxt.get(t.txt), b=byInd.get(t.ind); const cv=a.n>=30?a.v/a.n:(b.n?b.v/b.n:0); t.conv=cv;
+    // Dificuldade pelo que falta (gap) quando há vendas do mês; senão, pela conversão do modelo
+    if(t.gap!=null&&t.qtd!=null){
+      if(t.gap<=0) { t.dif='Baixo'; t.difBy='atingida'; }
+      else if(t.fat){ const r=t.gap/t.qtd; t.dif=r<=0.15?'Baixo':(r<=0.40?'Médio':'Alto'); t.difBy='gap R$'; }
+      else if(t.qtd>=2){ t.dif=t.gap<=1?'Baixo':(t.gap<=3?'Médio':'Alto'); t.difBy='gap SKUs'; }
+      else { t.dif=byConv(cv); t.difBy='conversão'; }
+    } else { t.dif=byConv(cv); t.difBy='conversão'; } }
   _tkC={ver:TK.ver}; return _tkC;
 }
 function tkDU(y,m,ateDia){ const last=new Date(y,m,0).getDate(); let tot=0,pas=0;
@@ -1586,7 +1597,7 @@ function tkmRender(){
   const nV=rows.filter(x=>x.t.val===1).length, nH=rows.filter(x=>x.t.hoje&&x.t.val!==1).length;
   const rowsD=all.filter(x=>pass(x,'dif'));
   const dl=['Alto','Médio','Baixo'].map(d=>{const r=rowsD.filter(x=>x.F.dif===d);return `${d}: ${r.length.toLocaleString('pt-BR')}`;}).join(' · ');
-  document.getElementById('tkmDif').textContent=`Dificuldade pela conversão histórica do mesmo modelo de tarefa — Alto: abaixo de 10% · Médio: 10% a 20% · Baixo: 20% ou mais · ${dl}`;
+  document.getElementById('tkmDif').textContent=`Dificuldade pelo que falta: SKUs (falta 1 = Baixo · 2–3 = Médio · 4+ = Alto) · R$ (falta até 15% = Baixo · até 40% = Médio · mais = Alto) · tarefas de 1 SKU pela conversão do modelo (<10% Alto · 10–20% Médio · 20%+ Baixo) · ${dl}`;
   document.getElementById('tkmSub').textContent=`${rows.length.toLocaleString('pt-BR')} tarefas · ${nV.toLocaleString('pt-BR')} validadas · ${nH.toLocaleString('pt-BR')} completas hoje · ${(rows.length-nV-nH).toLocaleString('pt-BR')} pendentes · ${new Set(rows.map(x=>x.t.unb+'|'+x.t.pdv)).size.toLocaleString('pt-BR')} PDVs`;
   // pivot indústria × cluster (pendentes / total)
   const cls=[...new Set(rows.map(x=>x.F.cl))].sort();
@@ -1603,9 +1614,9 @@ function tkmRender(){
   const list=[...rows].sort((a,b)=>(order[a.F.st]-order[b.F.st])||(+a.F.rn-+b.F.rn)||(+a.t.pdv-+b.t.pdv));
   const tag=st=>`<span class="stTag ${st==='Validada'?'v':(st==='Completa hoje'?'h':'p')}">${st}</span>`;
   const dtag=d=>`<span class="stTag ${d==='Alto'?'dA':(d==='Médio'?'dM':'dB')}">${d}</span>`;
-  let l='<thead><tr><th>Status</th><th>Dificuldade</th><th>Operação</th><th>GV</th><th>RN</th><th>PDV</th><th>Nome PDV</th><th>Indústria</th><th>Cluster</th><th style="text-align:left">Tarefa</th></tr></thead><tbody>';
-  list.slice(0,800).forEach(x=>{ l+=`<tr><td style="text-align:left">${tag(x.F.st)}</td><td>${dtag(x.F.dif)} <span class="muted small">${(x.t.conv*100).toLocaleString('pt-BR',{maximumFractionDigits:0})}%</span></td><td>${x.F.op}</td><td>${esc(tkmLabel('gv',x.F.gv))}</td><td>${esc(tkmLabel('rn',x.F.rn))}</td><td>${x.t.pdv}</td><td>${esc(pdvName(x.t))}</td><td>${esc(x.F.ind)}</td><td>${esc(x.F.cl)}</td><td style="text-align:left;white-space:normal;min-width:240px">${esc(x.t.txt)}</td></tr>`; });
-  if(list.length>800) l+=`<tr><td colspan="10" class="muted" style="text-align:center">Mostrando 800 de ${list.length.toLocaleString('pt-BR')} — use os filtros ou baixe o Excel para ver todas.</td></tr>`;
+  let l='<thead><tr><th>Status</th><th>Dificuldade</th><th>Real / Pedido</th><th>Operação</th><th>GV</th><th>RN</th><th>PDV</th><th>Nome PDV</th><th>Indústria</th><th>Cluster</th><th style="text-align:left">Tarefa</th></tr></thead><tbody>';
+  list.slice(0,800).forEach(x=>{ l+=`<tr><td style="text-align:left">${tag(x.F.st)}</td><td style="white-space:nowrap">${dtag(x.F.dif)}<br><span class="muted small">${x.t.difBy==='conversão'?'conv. '+(x.t.conv*100).toLocaleString('pt-BR',{maximumFractionDigits:0})+'%':(x.t.difBy==='atingida'?'atingida':'falta '+(x.t.fat?fmtR(x.t.gap):Math.round(x.t.gap)))}</span></td><td>${x.t.qtd==null?'—':(x.t.fat?fmtR(x.t.real||0)+' / '+fmtR(x.t.qtd):(x.t.real??'—')+' / '+x.t.qtd)}</td><td>${x.F.op}</td><td title="${esc(gvName(x.F.gv))}">${x.F.gv}</td><td>${esc(tkmLabel('rn',x.F.rn))}</td><td>${x.t.pdv}</td><td>${esc(pdvName(x.t))}</td><td>${esc(x.F.ind)}</td><td>${esc(x.F.cl)}</td><td style="text-align:left;white-space:normal;min-width:240px">${esc(x.t.txt)}</td></tr>`; });
+  if(list.length>800) l+=`<tr><td colspan="11" class="muted" style="text-align:center">Mostrando 800 de ${list.length.toLocaleString('pt-BR')} — use os filtros ou baixe o Excel para ver todas.</td></tr>`;
   document.getElementById('tkmList').innerHTML=l+'</tbody>';
   TKM.rows=list;
 }
@@ -1615,8 +1626,8 @@ document.getElementById('tkModal').onclick=e=>{ if(e.target.id==='tkModal') e.ta
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') document.getElementById('tkModal').hidden=true; });
 document.getElementById('tkmXls').onclick=()=>{
   const list=TKM.rows||[];
-  const data=list.map(x=>({'Status':x.F.st,'Dificuldade':x.F.dif,'Conversão do modelo':Math.round(x.t.conv*1000)/10+'%','Operação':opLongTK[x.F.op]||x.F.op,'GV':+x.F.gv,'Nome GV':gvName(x.F.gv),'RN':+x.F.rn,'Nome RN':rnName(x.F.rn),'PDV':+x.t.pdv,'Nome PDV':pdvName(x.t),'Indústria':x.F.ind,'Cluster':x.F.cl,'Tarefa':x.t.txt}));
-  const ws=XLSX.utils.json_to_sheet(data); ws['!cols']=[{wch:14},{wch:11},{wch:10},{wch:20},{wch:5},{wch:22},{wch:5},{wch:24},{wch:8},{wch:30},{wch:24},{wch:12},{wch:90}];
+  const data=list.map(x=>({'Status':x.F.st,'Dificuldade':x.F.dif,'Critério':x.t.difBy,'Pedido':x.t.qtd,'Real (mês + hoje)':x.t.real==null?null:Math.round(x.t.real*100)/100,'Falta':x.t.gap==null?null:Math.round(x.t.gap*100)/100,'Conversão do modelo':Math.round(x.t.conv*1000)/10+'%','Operação':opLongTK[x.F.op]||x.F.op,'GV':+x.F.gv,'Nome GV':gvName(x.F.gv),'RN':+x.F.rn,'Nome RN':rnName(x.F.rn),'PDV':+x.t.pdv,'Nome PDV':pdvName(x.t),'Indústria':x.F.ind,'Cluster':x.F.cl,'Tarefa':x.t.txt}));
+  const ws=XLSX.utils.json_to_sheet(data); ws['!cols']=[{wch:14},{wch:11},{wch:11},{wch:8},{wch:10},{wch:8},{wch:10},{wch:20},{wch:5},{wch:22},{wch:5},{wch:24},{wch:8},{wch:30},{wch:24},{wch:12},{wch:90}];
   ws['!autofilter']={ref:ws['!ref']};
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Tarefas');
   // resumo por RN
