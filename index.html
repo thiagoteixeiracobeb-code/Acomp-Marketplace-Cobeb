@@ -340,6 +340,8 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       </div>
       <div id="tkWarn"></div>
     </section>
+    <div class="seg" id="tkSub" style="margin:0 0 12px"><button data-s="main" class="on">📊 Acompanhamento</button><button data-s="opo">🎯 Oportunidades da rota</button></div>
+    <div id="tkMain">
     <div class="kpis" id="tkKpis"></div>
     <section class="card">
       <div class="row" style="justify-content:space-between;align-items:flex-start">
@@ -364,6 +366,26 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <h2>Tarefas por tipo</h2>
         <div class="sub">Cluster secundário do BEES Force</div>
         <div class="tablewrap"><table id="tkTipo"></table></div>
+      </section>
+    </div>
+    </div>
+    <div id="tkOpo" hidden>
+      <section class="card">
+        <div class="row" style="justify-content:space-between;align-items:flex-start">
+          <div><h2>Oportunidades da rota</h2><div class="sub" id="opSub"></div></div>
+          <div class="row"><button class="btn small" id="opXls">⬇ Excel</button><button class="btn small" id="opPdf">⬇ PDF por RN</button><button class="btn ghost small" id="opCopy">📋 Copiar resumo</button></div>
+        </div>
+        <div class="row" id="opFilters" style="margin-top:10px;align-items:flex-end"></div>
+        <div class="row" id="opCrit" style="gap:16px;margin-top:4px">
+          <label class="small"><input type="checkbox" data-c="f1" checked> Falta 1 SKU</label>
+          <label class="small"><input type="checkbox" data-c="f2" checked> Falta 2 SKUs</label>
+          <label class="small"><input type="checkbox" data-c="fat" checked> Faturamento ≥ 70% vendido</label>
+        </div>
+        <div class="kpis" id="opKpis" style="margin-top:12px"></div>
+        <h2 style="font-size:14px;margin-top:6px">Resumo por GV e RN <span class="muted small" style="font-weight:400">· clique num RN para ver só as tarefas dele</span></h2>
+        <div class="tablewrap" style="max-height:420px"><table id="opRes"></table></div>
+        <h2 style="font-size:14px;margin-top:16px">Tarefas</h2>
+        <div class="tablewrap" style="max-height:560px"><table id="opList"></table></div>
       </section>
     </div>
   </div>
@@ -747,7 +769,7 @@ function render(){
   if(SALES_SAVED&&FILES.length){ fi.textContent+=` · salvo ${new Date(SALES_SAVED).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`; fi.title+='\n\nOs relatórios carregados ficam salvos neste navegador e valem nas próximas versões do painel.'; }
   renderWarnings();
   document.getElementById('tabTarefas').hidden = state.tab!=='tarefas';
-  if(state.tab==='tarefas'){ document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; renderTarefas(); return; }
+  if(state.tab==='tarefas'){ document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; renderTarefas(); renderOpo(); return; }
   if(!has) return;
   buildFilters();
   document.getElementById('tabReal').hidden = state.tab!=='real';
@@ -1857,6 +1879,131 @@ document.getElementById('tkmPdf').onclick=async()=>{
       didDrawPage:d=>{ head(); doc.setFontSize(7.5); doc.setTextColor(140); doc.text(`Página ${doc.internal.getNumberOfPages()}`,W-10,doc.internal.pageSize.getHeight()-6,{align:'right'}); doc.text('COBEB Distribuidora · Gestão Marketplace',10,doc.internal.pageSize.getHeight()-6); } });
     const rn=TKM.f.rn&&TKM.f.rn.size===1?' RN '+[...TKM.f.rn][0]:'';
     doc.save(`Planificador MKTP${rn} ${String(hoje.getDate()).padStart(2,'0')}-${String(hoje.getMonth()+1).padStart(2,'0')}.pdf`);
+  }catch(e){ alert('Não foi possível gerar o PDF: '+e.message); }
+  finally{ btn.disabled=false; btn.textContent=old; }
+};
+
+
+/* ---------- Oportunidades da rota (aba dentro de Tarefas) ---------- */
+const opN=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR');
+const OP={sub:'main',dia:null,f:{},crit:{f1:true,f2:true,fat:true}};
+document.querySelectorAll('#tkSub button').forEach(b=>b.onclick=()=>{OP.sub=b.dataset.s;render();});
+document.querySelectorAll('#opCrit input').forEach(i=>i.onchange=()=>{OP.crit[i.dataset.c]=i.checked;render();});
+const opHojeCod=()=>{ const c=DIA_ORD[(new Date().getDay()+6)%7]; return c==='DOM'?'SEG':c; };
+function opAll(){
+  if(!TK.tasks) return [];
+  const dia=OP.dia||opHojeCod(), out=[];
+  for(const t of TK.tasks.rows){
+    if(t.val===1||t.hoje||t.semProd||t.qtd==null||t.real==null) continue;
+    if(pdvDia(t)!==dia) continue;
+    const gap=t.qtd-t.real; if(gap<=0) continue;
+    let k=null;
+    if(t.fat){ if(t.real/t.qtd>=0.7) k='fat'; }
+    else if(gap<=1) k='f1'; else if(gap<=2) k='f2';
+    if(!k) continue;
+    const F=tkRowFields(t);
+    out.push({t,F,k,gap,sit:k==='fat'?Math.round(t.real/t.qtd*100)+'% vendido · falta '+fmtR(gap):(k==='f1'?'Falta 1 SKU':'Falta 2 SKUs')});
+  }
+  return out;
+}
+function opRows(){
+  const all=opAll();
+  return all.filter(x=>OP.crit[x.k]&&['op','gv','rn'].every(d=>!OP.f[d]||!OP.f[d].size||OP.f[d].has(x.F[d])));
+}
+const opRnLbl=rn=>'RN '+rn+(rnName(rn)?' · '+rnName(rn):'');
+const opGvLbl=gv=>'GV '+gv+(gvName(gv)?' · '+gvName(gv):'');
+function opSummary(rows){
+  const G=new Map();
+  for(const x of rows){ let g=G.get(x.F.gv); if(!g){g={rn:new Map(),pdv:new Set(),n:0,f1:0,f2:0,fat:0};G.set(x.F.gv,g);}
+    let r=g.rn.get(x.F.rn); if(!r){r={op:x.F.op,pdv:new Set(),n:0,f1:0,f2:0,fat:0};g.rn.set(x.F.rn,r);}
+    for(const o of [g,r]){ o.pdv.add(x.F.pdv); o.n++; o[x.k]++; } }
+  return [...G.entries()].sort((a,b)=>+a[0]-+b[0]).map(([gv,g])=>({gv,...g,rns:[...g.rn.entries()].sort((a,b)=>+a[0]-+b[0]).map(([rn,r])=>({rn,...r}))}));
+}
+function renderOpo(){
+  document.getElementById('tkMain').hidden=OP.sub!=='main';
+  document.getElementById('tkOpo').hidden=OP.sub!=='opo';
+  document.querySelectorAll('#tkSub button').forEach(b=>b.classList.toggle('on',b.dataset.s===OP.sub));
+  if(OP.sub!=='opo') return;
+  const dia=OP.dia||opHojeCod();
+  const all=opAll().filter(x=>OP.crit[x.k]);
+  // filtros
+  const box=document.getElementById('opFilters'); box.innerHTML='';
+  const ds=document.createElement('label'); ds.className='f'; ds.innerHTML='Dia de visita<select style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)">'+DIA_ORD.filter(d=>d!=='DOM').map(d=>`<option ${d===dia?'selected':''}>${d}</option>`).join('')+'</select>';
+  ds.querySelector('select').onchange=e=>{OP.dia=e.target.value;render();}; box.appendChild(ds);
+  [['op','Operação'],['gv','GV'],['rn','RN']].forEach(([d,l])=>{
+    const pass=x=>['op','gv','rn'].every(o=>o===d||!OP.f[o]||!OP.f[o].size||OP.f[o].has(x.F[o]));
+    const vals=[...new Set(all.filter(pass).map(x=>x.F[d]))].sort((a,b)=>String(a).localeCompare(String(b),'pt-BR',{numeric:true}));
+    const lbl=v=>d==='gv'?opGvLbl(v):(d==='rn'?opRnLbl(v):(opLongTK[v]||v));
+    const sel=OP.f[d]?new Set(vals.map((v,i)=>OP.f[d].has(v)?i:-1).filter(i=>i>=0)):null;
+    box.appendChild(msel(l,vals.map((v,i)=>[i,lbl(v)]),sel,set=>{OP.f[d]=set?new Set([...set].map(i=>vals[i])):null;render();},{allowAll:true}));
+  });
+  if(Object.values(OP.f).some(v=>v&&v.size)){ const b=document.createElement('button'); b.className='btn ghost small'; b.textContent='Limpar filtros'; b.onclick=()=>{OP.f={};render();}; box.appendChild(b); }
+  const rows=opRows(), S=opSummary(rows);
+  const nP=new Set(rows.map(x=>x.F.pdv)).size, c=k=>rows.filter(x=>x.k===k).length;
+  document.getElementById('opSub').textContent=`Rota de ${dia} · tarefas pendentes dos PDVs com visita no dia que estão perto de concluir · atualiza sozinho a cada upload de tarefas, pedidos do dia e vendas do mês · já tira as validadas e as que os pedidos de hoje completam`;
+  document.getElementById('opKpis').innerHTML=`<div class="kpi"><div class="l">Tarefas</div><div class="v">${opN(rows.length)}</div><div class="s">oportunidades na rota de ${dia}</div></div>
+    <div class="kpi"><div class="l">PDVs</div><div class="v">${opN(nP)}</div><div class="s">com pelo menos 1 oportunidade</div></div>
+    <div class="kpi"><div class="l">Falta 1 SKU</div><div class="v">${opN(c('f1'))}</div></div>
+    <div class="kpi"><div class="l">Falta 2 SKUs</div><div class="v">${opN(c('f2'))}</div></div>
+    <div class="kpi"><div class="l">Faturamento ≥ 70%</div><div class="v">${opN(c('fat'))}</div></div>`;
+  let h='<thead><tr><th>GV / RN</th><th>Operação</th><th>PDVs</th><th>Tarefas</th><th>Falta 1 SKU</th><th>Falta 2 SKUs</th><th>Fat. ≥ 70%</th></tr></thead><tbody>';
+  S.forEach(g=>{ h+=`<tr class="lv1"><td><b>${esc(opGvLbl(g.gv))}</b></td><td></td><td><b>${opN(g.pdv.size)}</b></td><td><b>${opN(g.n)}</b></td><td><b>${opN(g.f1)}</b></td><td><b>${opN(g.f2)}</b></td><td><b>${opN(g.fat)}</b></td></tr>`;
+    g.rns.forEach(r=>{ h+=`<tr class="lv2 opRn" data-rn="${esc(r.rn)}" style="cursor:pointer"><td style="padding-left:22px">${esc(opRnLbl(r.rn))}</td><td>${esc(r.op)}</td><td>${opN(r.pdv.size)}</td><td>${opN(r.n)}</td><td>${opN(r.f1)}</td><td>${opN(r.f2)}</td><td>${opN(r.fat)}</td></tr>`; }); });
+  if(!S.length) h+='<tr><td colspan="7" class="muted">Nenhuma oportunidade com esses filtros.</td></tr>';
+  const tr=document.getElementById('opRes'); tr.innerHTML=h+'</tbody>';
+  tr.querySelectorAll('tr.opRn').forEach(r=>r.onclick=()=>{OP.f.rn=new Set([r.dataset.rn]);render();});
+  const L=[...rows].sort(opSort);
+  let l='<thead><tr><th>RN</th><th>PDV</th><th>Nome PDV</th><th>Indústria</th><th>Situação</th><th>Real / Meta</th><th>Dificuldade</th><th style="text-align:left">Tarefa</th></tr></thead><tbody>';
+  L.slice(0,1500).forEach(x=>{ l+=`<tr><td>${esc(x.F.rn)}</td><td>${esc(x.t.pdv)}</td><td style="text-align:left">${esc(pdvName(x.t))}</td><td>${esc(x.F.ind)}</td><td><b>${esc(x.sit)}</b></td><td>${x.t.fat?fmtR(x.t.real)+' / '+fmtR(x.t.qtd):x.t.real+' / '+x.t.qtd}</td><td>${esc(x.F.dif)}</td><td style="text-align:left;white-space:normal;min-width:320px">${esc(x.t.txt)}</td></tr>`; });
+  if(L.length>1500) l+=`<tr><td colspan="8" class="muted">Mostrando 1.500 de ${opN(L.length)} — use os filtros ou baixe o Excel/PDF para ver todas.</td></tr>`;
+  document.getElementById('opList').innerHTML=l+'</tbody>';
+}
+const opSort=(a,b)=>(+a.F.gv-+b.F.gv)||(+a.F.rn-+b.F.rn)||(+a.t.pdv-+b.t.pdv)||({f1:0,f2:1,fat:2}[a.k]-{f1:0,f2:1,fat:2}[b.k]);
+const opStamp=()=>{ const d=new Date(); return String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0'); };
+document.getElementById('opXls').onclick=()=>{
+  const rows=[...opRows()].sort(opSort); if(!rows.length){alert('Nenhuma oportunidade com esses filtros.');return;}
+  const det=rows.map(x=>({'Operação':x.F.op,'GV':+x.F.gv,'Nome GV':gvName(x.F.gv)||'','RN':+x.F.rn,'Nome RN':rnName(x.F.rn)||'','Dia visita':x.F.dia,'PDV':+x.t.pdv,'Nome PDV':pdvName(x.t),'Indústria':x.F.ind,'Cluster':x.F.cl,'Tipo':x.t.fat?'Faturamento':'SKU','Meta':x.t.qtd,'Real (mês + hoje)':x.t.real,'Falta':Math.round(x.gap*100)/100,'Situação':x.sit,'Dificuldade':x.F.dif,'Tarefa':x.t.txt}));
+  const res=[]; opSummary(rows).forEach(g=>g.rns.forEach(r=>res.push({'GV':+g.gv,'Nome GV':gvName(g.gv)||'','RN':+r.rn,'Nome RN':rnName(r.rn)||'','Operação':r.op,'PDVs':r.pdv.size,'Tarefas':r.n,'Falta 1 SKU':r.f1,'Falta 2 SKUs':r.f2,'Faturamento ≥70%':r.fat})));
+  const wb=XLSX.utils.book_new();
+  const w1=XLSX.utils.json_to_sheet(res); w1['!cols']=[6,20,6,24,10,8,8,11,12,15].map(w=>({wch:w})); XLSX.utils.book_append_sheet(wb,w1,'Resumo por RN');
+  const w2=XLSX.utils.json_to_sheet(det); w2['!cols']=[10,6,18,6,22,8,8,30,22,14,11,8,14,8,28,10,90].map(w=>({wch:w})); w2['!autofilter']={ref:w2['!ref']}; XLSX.utils.book_append_sheet(wb,w2,'Oportunidades');
+  XLSX.writeFile(wb,`Oportunidades rota ${OP.dia||opHojeCod()} ${opStamp()}.xlsx`);
+};
+document.getElementById('opCopy').onclick=async()=>{
+  const rows=opRows(), S=opSummary(rows), dia=OP.dia||opHojeCod();
+  let txt=`*Oportunidades da rota – ${dia} ${opStamp().replace('-','/')}*\n${opN(rows.length)} tarefas em ${opN(new Set(rows.map(x=>x.F.pdv)).size)} PDVs (falta 1 SKU, falta 2 SKUs ou faturamento ≥70%)\n`;
+  S.forEach(g=>{ txt+=`\n*${opGvLbl(g.gv)}* – ${opN(g.n)} tarefas / ${opN(g.pdv.size)} PDVs\n`; g.rns.forEach(r=>{ txt+=`• ${opRnLbl(r.rn)}: ${opN(r.n)} (falta 1: ${r.f1} · falta 2: ${r.f2} · fat ≥70%: ${r.fat})\n`; }); });
+  try{ await navigator.clipboard.writeText(txt); const b=document.getElementById('opCopy'), o=b.textContent; b.textContent='✓ Copiado'; setTimeout(()=>b.textContent=o,1800); }
+  catch(e){ prompt('Copie o resumo:',txt); }
+};
+document.getElementById('opPdf').onclick=async()=>{
+  const btn=document.getElementById('opPdf'), old=btn.textContent; btn.disabled=true; btn.textContent='Gerando PDF…';
+  try{
+    const rows=[...opRows()].sort(opSort); if(!rows.length){alert('Nenhuma oportunidade com esses filtros.');return;}
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+    const { jsPDF } = window.jspdf; const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+    const W=doc.internal.pageSize.getWidth(), Hh=doc.internal.pageSize.getHeight(), logo=document.querySelector('header h1 img'), dia=OP.dia||opHojeCod();
+    const byRn=new Map(); rows.forEach(x=>{ if(!byRn.has(x.F.rn)) byRn.set(x.F.rn,[]); byRn.get(x.F.rn).push(x); });
+    let first=true;
+    for(const [rn,list] of byRn){
+      if(!first) doc.addPage(); first=false;
+      const gv=list[0].F.gv, nP=new Set(list.map(x=>x.F.pdv)).size;
+      const head=()=>{ if(logo) try{ doc.addImage(logo.src,'PNG',10,7,32,8); }catch(e){}
+        doc.setFont('helvetica','bold'); doc.setFontSize(14); doc.setTextColor(11,78,156); doc.text(`Oportunidades da rota – ${dia} ${opStamp().replace('-','/')}`,46,12);
+        doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(40); doc.text(`${opRnLbl(rn)}  ·  ${opGvLbl(gv)}  ·  ${list[0].F.op}`,46,17.5);
+        doc.setFontSize(8.5); doc.setTextColor(90); doc.text(`${list.length} tarefas em ${nP} PDVs · falta 1 SKU: ${list.filter(x=>x.k==='f1').length} · falta 2 SKUs: ${list.filter(x=>x.k==='f2').length} · faturamento 70%+: ${list.filter(x=>x.k==='fat').length}`,46,21.5);
+        doc.setDrawColor(240,186,34); doc.setLineWidth(0.8); doc.line(10,24,W-10,24); };
+      doc.autoTable({startY:27, margin:{top:27,left:10,right:10,bottom:12},
+        head:[['PDV','Nome PDV','Indústria','Situação','Real / Meta','Tarefa']],
+        body:list.map(x=>[x.t.pdv,pdvName(x.t),x.F.ind,x.sit,x.t.fat?fmtR(x.t.real)+' / '+fmtR(x.t.qtd):x.t.real+' / '+x.t.qtd,x.t.txt]),
+        styles:{fontSize:7.6,cellPadding:1.5,overflow:'linebreak',valign:'middle'},
+        headStyles:{fillColor:[11,78,156],textColor:255,fontStyle:'bold'}, alternateRowStyles:{fillColor:[245,247,251]},
+        columnStyles:{0:{cellWidth:14},1:{cellWidth:44},2:{cellWidth:30},3:{cellWidth:40,fontStyle:'bold'},4:{cellWidth:28},5:{cellWidth:'auto'}},
+        didDrawPage:()=>{ head(); doc.setFontSize(7.5); doc.setTextColor(140); doc.text(`Página ${doc.internal.getNumberOfPages()}`,W-10,Hh-6,{align:'right'}); doc.text('COBEB Distribuidora · Gestão Marketplace',10,Hh-6); } });
+    }
+    const one=byRn.size===1?' RN '+[...byRn.keys()][0]:'';
+    doc.save(`Oportunidades rota ${dia}${one} ${opStamp()}.pdf`);
   }catch(e){ alert('Não foi possível gerar o PDF: '+e.message); }
   finally{ btn.disabled=false; btn.textContent=old; }
 };
