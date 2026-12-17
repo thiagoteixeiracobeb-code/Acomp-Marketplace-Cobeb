@@ -1528,6 +1528,8 @@ let _tkC={ver:-1};
    Já atingida no mês → Baixo */
 const DIF_MATRIX={sizes:{SKU:[3,9],FAT:[1000,3000]}};
 const DIF_ALTO_DESDE=0.40; // só vira Alto depois de 40% dos dias úteis do mês
+// % feito exigido para Média/Grande ser Baixo: 70% a partir da metade do mês, proporcional antes disso
+const difLimBaixo=prog=>Math.min(0.70,1.4*prog);
 function tkSize(t){ const [a,b]=DIF_MATRIX.sizes[t.fat?'FAT':'SKU']; return t.qtd<=a?'Pequena':(t.qtd<=b?'Média':'Grande'); }
 function tkDifficulty(){
   const prog=TK.prog??0.5; if(!TK.tasks) return;
@@ -1540,7 +1542,7 @@ function tkDifficulty(){
     if(t.tam==='Pequena'){ t.dif=(!t.fat&&t.ind==='DIAGEO'&&pct===0)?'Médio':'Baixo'; if(t.dif==='Médio') t.difBy='Diageo · ticket alto'; continue; }
     // ritmo = % feito ÷ % do mês já passado (dias úteis)
     const ritmo=prog>0?pct/prog:1; t.ritmo=ritmo;
-    if(pct>=0.70||ritmo>=1){ t.dif='Baixo'; continue; }
+    if(pct>=difLimBaixo(prog)){ t.dif='Baixo'; continue; }
     if(ritmo>=0.5){ t.dif='Médio'; continue; }
     t.dif=prog>=DIF_ALTO_DESDE?'Alto':'Médio';
   }
@@ -1718,11 +1720,11 @@ function tkmRender(){
   const rows=all.filter(x=>pass(x));
   const nV=rows.filter(x=>x.t.val===1).length, nH=rows.filter(x=>x.t.hoje&&x.t.val!==1).length;
   { const pr=TK.prog??0.5, P=v=>Math.round(v*100)+'%';
-    document.getElementById('tkmMatrix').innerHTML=`<table><thead><tr><th>Tamanho da meta</th><th>No ritmo ou ≥ 70% feito<br><span class="small">% feito ≥ ${P(pr)}</span></th><th>Abaixo do ritmo<br><span class="small">% feito entre ${P(pr*0.5)} e ${P(pr)}</span></th><th>Bem abaixo do ritmo<br><span class="small">% feito abaixo de ${P(pr*0.5)}</span></th></tr></thead><tbody>
+    document.getElementById('tkmMatrix').innerHTML=`<table><thead><tr><th>Tamanho da meta</th><th>Bem encaminhada<br><span class="small">% feito ≥ ${P(difLimBaixo(pr))}</span></th><th>Abaixo do esperado<br><span class="small">% feito entre ${P(pr*0.5)} e ${P(difLimBaixo(pr))}</span></th><th>Bem abaixo do ritmo<br><span class="small">% feito abaixo de ${P(pr*0.5)}</span></th></tr></thead><tbody>
       <tr><td><b>Pequena</b><br><span class="muted small">1–3 SKUs · até R$ 1.000</span></td><td class="dB">Baixo</td><td class="dB">Baixo</td><td class="dB">Baixo<br><span class="small">Diageo sem compra = Médio</span></td></tr>
       <tr><td><b>Média e Grande</b><br><span class="muted small">4+ SKUs · acima de R$ 1.000</span></td><td class="dB">Baixo</td><td class="dM">Médio</td><td class="${pr>=DIF_ALTO_DESDE?'dA':'dM'}">${pr>=DIF_ALTO_DESDE?'Alto':'Médio'}<br><span class="small">Alto só depois de ${P(DIF_ALTO_DESDE)} do mês (Médio antes)</span></td></tr>
     </tbody></table>
-    <div class="muted small" style="margin-top:6px">Hoje: ${P(pr)} do mês já passou (dias úteis). Ritmo = % feito ÷ % do mês passado. % feito = real do mês + pedidos de hoje ÷ meta da tarefa (lida no texto: SKUs distintos ou R$). Tarefa já atingida = Baixo.</div>`; }
+    <div class="muted small" style="margin-top:6px">Hoje: ${P(pr)} do mês já passou (dias úteis). Ritmo = % feito ÷ % do mês passado. % feito = real do mês + pedidos de hoje ÷ meta da tarefa (lida no texto: SKUs distintos ou R$). Média/Grande só é Baixo com 70% feito a partir da metade do mês (antes disso, o exigido é proporcional ao mês). Tarefa já atingida = Baixo.</div>`; }
   const rowsD=all.filter(x=>pass(x,'dif'));
   const dl=['Alto','Médio','Baixo'].map(d=>{const r=rowsD.filter(x=>x.F.dif===d);return `${d}: ${r.length.toLocaleString('pt-BR')}`;}).join(' · ');
   document.getElementById('tkmDif').innerHTML=`<a href="#" id="tkmMatLink">Ver matriz de dificuldade</a> · ${dl}`; document.getElementById('tkmMatLink').onclick=e=>{e.preventDefault(); const m=document.getElementById('tkmMatrix'); m.hidden=!m.hidden;};
