@@ -433,7 +433,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <div class="tablewrap" style="max-height:none;margin-top:6px"><table id="matTable"></table></div>
       </section>
       <section class="card">
-        <h2>🎯 Oportunidades da rota de hoje</h2>
+        <h2 id="matOpoTitle">🎯 Oportunidades da rota de hoje</h2>
         <div class="sub" id="matOpoSub"></div>
         <div class="tablewrap" style="max-height:none;margin-top:10px"><table id="matOpo"></table></div>
       </section>
@@ -1898,6 +1898,7 @@ function tkmRender(){
   if(list.length>800) l+=`<tr><td colspan="12" class="muted" style="text-align:center">Mostrando 800 de ${list.length.toLocaleString('pt-BR')} — use os filtros ou baixe o Excel para ver todas.</td></tr>`;
   document.getElementById('tkmList').innerHTML=l+'</tbody>';
   TKM.rows=list;
+  if(document.getElementById('tkmInner').parentElement.id==='matPlan'&&OP.sub==='mat') matOpoRender();
 }
 document.getElementById('tkListBtn').onclick=()=>{ if(!TK.tasks){alert('Carregue primeiro o export de tarefas do BEES.');return;} tkmPlace(false); document.getElementById('tkModal').hidden=false; tkmRender(); };
 // o mesmo planificador aparece dentro da Matinal (embaixo) ou na janela do botão
@@ -2014,11 +2015,6 @@ function renderMatinal(){
         lg.sort((a,b)=>+a.rn-+b.rn).forEach(r=>{ h+=row('lv3',esc(opRnLbl(r.rn)),sum([r]),50); }); }); });
   if(!sel.length) h+='<tr><td colspan="7" class="muted">Nenhum RN com esses filtros.</td></tr>';
   document.getElementById('matTable').innerHTML=h+'</tbody>';
-  // oportunidades da rota de hoje (mesmos filtros da Matinal)
-  const orows=opAll(dia==='DOM'?'SEG':dia).filter(x=>['op','gv','rn'].every(d=>!MAT.f[d]||!MAT.f[d].size||MAT.f[d].has(String(x.F[d]))));
-  document.getElementById('matOpoSub').textContent=`Tarefas pendentes nos PDVs com visita hoje (${dia}) que estão perto de concluir: falta 1 ou 2 SKUs, ou faturamento com 70% ou mais vendido · Dific. baixa = dessas, quantas são de dificuldade Baixo`;
-  const mo=document.getElementById('matOpo'); mo.innerHTML=opTableHTML(orows,MAT.lvl,false);
-  mo.querySelectorAll('tr.opClick').forEach(r=>r.onclick=()=>{MAT.f[r.dataset.d]=new Set([r.dataset.v]);render();});
   // planificador completo embaixo, já com os filtros da Matinal e o dia de hoje
   if(TK.tasks){
     tkmPlace(true);
@@ -2026,6 +2022,18 @@ function renderMatinal(){
     if(sig!==MAT_SYNC){ MAT_SYNC=sig; ['op','gv','rn'].forEach(d=>{ TKM.f[d]=MAT.f[d]&&MAT.f[d].size?new Set(MAT.f[d]):null; }); if(!TKM.f.dia) TKM.f.dia=new Set([dia==='DOM'?'SEG':dia]); }
     tkmRender();
   }
+  matOpoRender();
+}
+// Oportunidades da Matinal: seguem os filtros da Matinal e o dia de visita escolhido no planificador
+function matOpoRender(){
+  const hojeC=DIA_ORD[(new Date().getDay()+6)%7], dsel=TKM.f.dia&&TKM.f.dia.size?TKM.f.dia:null;
+  const dias=dsel?new Set(dsel):new Set([hojeC==='DOM'?'SEG':hojeC]);
+  const lbl=[...dias].sort((a,b)=>DIA_ORD.indexOf(a)-DIA_ORD.indexOf(b)).join(', ');
+  const orows=opAll(dias).filter(x=>['op','gv','rn'].every(d=>!MAT.f[d]||!MAT.f[d].size||MAT.f[d].has(String(x.F[d]))));
+  document.getElementById('matOpoTitle').textContent=`🎯 Oportunidades da rota · ${lbl}`;
+  document.getElementById('matOpoSub').textContent=`Tarefas pendentes nos PDVs com visita em ${lbl} (dia de visita do planificador abaixo) que estão perto de concluir: falta 1 ou 2 SKUs, ou faturamento com 70% ou mais vendido · Dific. baixa = dessas, quantas são de dificuldade Baixo`;
+  const mo=document.getElementById('matOpo'); mo.innerHTML=opTableHTML(orows,MAT.lvl,false);
+  mo.querySelectorAll('tr.opClick').forEach(r=>r.onclick=()=>{MAT.f[r.dataset.d]=new Set([r.dataset.v]);render();});
 }
 /* ---------- Oportunidades da rota (aba dentro de Tarefas) ---------- */
 /* Tabela de oportunidades (mesmo visual do acompanhamento) — usada na aba Oportunidades e na Matinal */
@@ -2067,10 +2075,11 @@ const opHojeCod=()=>{ const c=DIA_ORD[(new Date().getDay()+6)%7]; return c==='DO
 function opAll(diaArg){
   if(!TK.tasks) return [];
   const dia=diaArg||OP.dia||opHojeCod(), out=[];
+  const okDia=dia==='*'?()=>true:(dia instanceof Set?d=>dia.has(d):d=>d===dia);
   const pedKeys=new Set((TK.ped||[]).map(r=>r.key));
   for(const t of TK.tasks.rows){
     if(t.val===1||t.hoje||t.semProd||t.qtd==null||t.real==null) continue;
-    if(pdvDia(t)!==dia) continue;
+    if(!okDia(pdvDia(t))) continue;
     const gap=t.qtd-t.real; if(gap<=0) continue;
     let k=null;
     if(t.fat){ if(t.real/t.qtd>=0.7) k='fat'; }
