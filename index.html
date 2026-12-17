@@ -15,7 +15,7 @@
   --real:#0b4e9c; --aa:#b7c3d3;
   --up:#008a17; --down:#d63a3b; --accent:#0b4e9c;
   --warn-bg:#fff4e0; --warn-border:#f2a600; --warn-text:#6b4a00;
-  --grid:#eceef1; --ambev:#f0ba22; --real-strong:#063570; --aa-strong:#8e9cb0;
+  --grid:#eceef1; --ambev:#f0ba22; --real-strong:#063570; --mkt-all:#9dbbe2; --mkt-all-strong:#6f97cb; --aa-strong:#8e9cb0;
   --th-bg:#0b4e9c; --th-text:#ffffff;
 }
 @media (prefers-color-scheme: dark){
@@ -27,7 +27,7 @@
     --real:#3d82d4; --aa:#4a5566;
     --up:#0aac23; --down:#eb6263; --accent:#3d82d4;
     --warn-bg:#2e2410; --warn-border:#d28e05; --warn-text:#f3d79a;
-    --grid:#26282c; --ambev:#f0ba22; --real-strong:#6aaaf5; --aa-strong:#6b7890;
+    --grid:#26282c; --ambev:#f0ba22; --real-strong:#6aaaf5; --mkt-all:#34506f; --mkt-all-strong:#4a6a90; --aa-strong:#6b7890;
     --th-bg:#0b4e9c; --th-text:#ffffff;
   }
 }
@@ -228,7 +228,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <div id="ambInfo"></div>
       <div class="kpis" id="akpis"></div>
       <section class="card">
-        <h2>SKU/PDV por mês</h2>
+        <h2 id="skuTitle">SKU/PDV por mês</h2>
         <div class="sub">Média de SKUs diferentes comprados por PDV positivado no mês · % embaixo = variação do ano atual sobre o anterior · respeita os filtros (exceto meses)</div>
         <div class="legend"><span><i style="background:var(--aa)"></i><span class="lgAA2"></span></span><span><i style="background:var(--real)"></i><span class="lgReal2"></span></span></div>
         <div class="chartbox" style="height:300px"><canvas id="chSkuMes"></canvas></div>
@@ -236,7 +236,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <h3 class="secTitle">4. Coberturas</h3>
       <section class="card">
         <div class="row" style="justify-content:space-between;align-items:flex-start">
-          <div><h2>Compradores Ambev versus Marketplace</h2>
+          <div><h2 id="cobTitle">Compradores Ambev versus Marketplace</h2>
           <div class="sub" id="cobSub"></div></div>
           <div class="seg" id="cobYear"></div>
         </div>
@@ -568,7 +568,7 @@ const arrow=v=>v>0?'▲ ':(v<0?'▼ ':'');
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 /* Rótulos: valor em cima de cada coluna e % (ano sobre ano) embaixo do mês */
-function barLabelsPlugin(fmtVal,pcts,neutral){
+function barLabelsPlugin(fmtVal,pcts,neutral,pcts2,fmt2){
   return {id:'barLabels',afterDatasetsDraw(ch){
     const c=ch.ctx, up=css('--up'), dn=css('--down'), tx=css('--text-2'), t1=css('--text');
     c.save(); c.textAlign='center';
@@ -582,6 +582,8 @@ function barLabelsPlugin(fmtVal,pcts,neutral){
       if(neutral){ c.fillStyle=t1; c.fillText((p*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%',xs.getPixelForValue(i),yb); return; }
       c.fillStyle=p>0?up:(p<0?dn:tx);
       c.fillText((p>0?'▲ ':(p<0?'▼ ':''))+Math.abs(p*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%',xs.getPixelForValue(i),yb); });
+    if(pcts2){ c.font='500 10px system-ui,-apple-system,Segoe UI,sans-serif'; c.fillStyle=tx;
+      pcts2.forEach((p,i)=>{ if(p==null||!isFinite(p)) return; c.fillText(fmt2?fmt2(p):fPc(p),xs.getPixelForValue(i),yb+15); }); }
     c.restore();
   }};
 }
@@ -903,6 +905,7 @@ function skuPdv(groupDim){
 const f2=v=>v==null?'—':v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const fInt=v=>Math.round(v).toLocaleString('pt-BR');
 const fPc=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+function indLabel(){ const v=state.f.forn; if(!v||!v.size) return null; const n=[...v].map(k=>DB.dict.forn[k]); return n.length<=2?n.join(' + '):n.length+' indústrias'; }
 const dPP=(r,a)=>(r==null||a==null)?null:(Math.round((r-a)*1000)/10||0);
 const fPP=v=>v==null?'—':(v>0?'+':'')+v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' p.p.';
 const dSku=(r,a)=>(r==null||a==null)?null:(Math.round((r-a)*100)/100||0);
@@ -918,6 +921,10 @@ function renderAnal(){
 
   // Geral
   const G=skuPdv(null);
+  const IND=indLabel(), sufI=IND?' · '+IND:'';
+  // sem o filtro de indústria (para comparar a indústria com o Marketplace todo)
+  const GT=IND?(()=>{const sv=state.f.forn; state.f.forn=null; try{return skuPdv(null);} finally{state.f.forn=sv;}})():null;
+  document.getElementById('skuTitle').textContent='SKU/PDV por mês'+sufI;
   const r=G.period(0,CUR), a=G.period(0,PREV), d=dSku(r.v,a.v);
   const cartR=r.base, cartA=a.base;
   const AMBM=useAmb();
@@ -925,10 +932,10 @@ function renderAnal(){
   document.getElementById('ambInfo').innerHTML='';
   const pd=a.pdv?r.pdv/a.pdv-1:null;
   document.getElementById('akpis').innerHTML=`
-    <div class="kpi"><div class="l">SKU/PDV ${per}/${CUR}</div><div class="v">${f2(r.v)}</div><div class="s">média mensal</div></div>
+    <div class="kpi"><div class="l">SKU/PDV ${per}/${CUR}${sufI}</div><div class="v">${f2(r.v)}</div><div class="s">média mensal</div></div>
     <div class="kpi"><div class="l">SKU/PDV ${per}/${PREV}</div><div class="v">${f2(a.v)}</div><div class="s">ano anterior</div></div>
     <div class="kpi"><div class="l">Variação SKU/PDV</div><div class="v ${cls(d)}">${arrow(d)}${fmtD(d)}</div><div class="s">${a.v?fmtP(r.v/a.v-1):''} vs AA</div></div>
-    <div class="kpi"><div class="l">Cobertura ${AMBM?'s/ base Ambev':''} (média/mês)</div><div class="v">${fPc(r.cob)}</div><div class="s">${a.cob!=null?`<span class="${cls(dPP(r.cob,a.cob))}">${arrow(dPP(r.cob,a.cob))}${fPP(dPP(r.cob,a.cob))}</span> vs ${fPc(a.cob)} em ${PREV} · `:''}${AMBM?'base Ambev '+(cartR!=null?fInt(cartR):'—')+' PDVs/mês':'carteira '+fInt(cartR||0)+' PDVs'}</div></div>
+    <div class="kpi"><div class="l">Cobertura${sufI} ${AMBM?'s/ base Ambev':''} (média/mês)</div><div class="v">${fPc(r.cob)}</div><div class="s">${a.cob!=null?`<span class="${cls(dPP(r.cob,a.cob))}">${arrow(dPP(r.cob,a.cob))}${fPP(dPP(r.cob,a.cob))}</span> vs ${fPc(a.cob)} em ${PREV} · `:''}${AMBM?'base Ambev '+(cartR!=null?fInt(cartR):'—')+' PDVs/mês':'carteira '+fInt(cartR||0)+' PDVs'}</div></div>
     <div class="kpi"><div class="l">PDVs positivados (média/mês)</div><div class="v">${fInt(r.pdv)}</div><div class="s"><span class="${cls(pd)}">${arrow(pd)}${fmtP(pd)}</span> vs ${fInt(a.pdv)} em ${PREV}</div></div>`;
 
   // Linha mensal
@@ -971,13 +978,19 @@ function renderAnal(){
   if(mode==='amb'){
     // Compradores Ambev x compradores Marketplace (ano atual) · % embaixo = cobertura
     const yb=COBYEAR, off=yb===CUR?12:0, lastM=yb===CUR?LASTM:12;
-    const ab=[], mk=[], cv=[];
-    for(let i=0;i<12;i++){ const x=(i+1>lastM)?null:G.ambAt(0,off+i); if(x&&x.b>0){ab.push(x.b);mk.push(x.n);cv.push(x.n/x.b);} else {ab.push(null);mk.push(null);cv.push(null);} }
-    let sb=0,sn=0,nm=0; for(const m of state.months){ const i=m-1; if(ab[i]!=null){sb+=ab[i];sn+=mk[i];nm++;} }
-    ab.push(nm?sb/nm:null); mk.push(nm?sn/nm:null); cv.push(nm?sn/sb:null);
-    document.getElementById('cobLegend').innerHTML=`<span><i style="background:var(--ambev)"></i>Compradores Ambev ${yb}</span><span><i style="background:var(--real)"></i>Compradores Marketplace ${yb}</span>`;
+    const ab=[], mk=[], cv=[], mt=[], sh=[];
+    for(let i=0;i<12;i++){ const x=(i+1>lastM)?null:G.ambAt(0,off+i), xt=GT&&x?GT.ambAt(0,off+i):null;
+      if(x&&x.b>0){ab.push(x.b);mk.push(x.n);cv.push(x.n/x.b); mt.push(xt?xt.n:null); sh.push(xt&&xt.n?x.n/xt.n:null);} else {ab.push(null);mk.push(null);cv.push(null);mt.push(null);sh.push(null);} }
+    let sb=0,sn=0,st=0,nm=0; for(const m of state.months){ const i=m-1; if(ab[i]!=null){sb+=ab[i];sn+=mk[i];st+=(mt[i]||0);nm++;} }
+    ab.push(nm?sb/nm:null); mk.push(nm?sn/nm:null); cv.push(nm?sn/sb:null); mt.push(GT&&nm?st/nm:null); sh.push(GT&&st?sn/st:null);
+    document.getElementById('cobTitle').textContent=IND?`Compradores Ambev versus ${IND}`:'Compradores Ambev versus Marketplace';
+    document.getElementById('cobLegend').innerHTML=IND
+      ? `<span><i style="background:var(--ambev)"></i>Compradores Ambev ${yb}</span><span><i style="background:var(--mkt-all)"></i>Compradores Marketplace (todas as indústrias) ${yb}</span><span><i style="background:var(--real)"></i>Compradores ${esc(IND)} ${yb}</span>`
+      : `<span><i style="background:var(--ambev)"></i>Compradores Ambev ${yb}</span><span><i style="background:var(--real)"></i>Compradores Marketplace ${yb}</span>`;
     const temBase=ab.slice(0,12).some(v=>v!=null);
-    document.getElementById('cobSub').textContent=temBase
+    document.getElementById('cobSub').textContent=temBase&&IND
+      ? `PDVs que compraram Ambev × PDVs que, entre eles, compraram ${IND} no mês · 1ª linha embaixo = cobertura da indústria (${IND} ÷ Ambev) · 2ª linha = parcela dos compradores Marketplace que compraram ${IND} · acumulado = média mensal`
+      : temBase
       ? `PDVs que compraram Ambev × PDVs que, entre eles, compraram Marketplace no mês · % embaixo = cobertura (Marketplace ÷ Ambev) · acumulado = média mensal`
       : `Ainda não há base de compradores Ambev carregada para ${yb}. Os meses aparecem conforme os relatórios de faturamento total forem carregados.`;
     const labelsY=[...MESES.map((m,i)=>m+((yb===CUR&&PARTIAL&&i+1===LASTM)?'*':'')),['Acum.',per]];
@@ -985,13 +998,14 @@ function renderAnal(){
     chCobMes=new Chart(document.getElementById('chCobMes'),{type:'bar',
       data:{labels:labelsY,datasets:[
         {label:'Compradores Ambev',data:ab,backgroundColor:ab.map((_,i)=>i===12?'#c9950f':cAmb),borderRadius:4,borderSkipped:'bottom',maxBarThickness:26},
-        {label:'Compradores Marketplace',data:mk,backgroundColor:mk.map((_,i)=>i===12?css('--real-strong'):cReal),borderRadius:4,borderSkipped:'bottom',maxBarThickness:26}]},
+        ...(IND?[{label:'Compradores Marketplace (todas)',data:mt,backgroundColor:mt.map((_,i)=>i===12?css('--mkt-all-strong'):css('--mkt-all')),borderRadius:4,borderSkipped:'bottom',maxBarThickness:26}]:[]),
+        {label:IND?'Compradores '+IND:'Compradores Marketplace',data:mk,backgroundColor:mk.map((_,i)=>i===12?css('--real-strong'):cReal),borderRadius:4,borderSkipped:'bottom',maxBarThickness:26}]},
       options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
-        layout:{padding:{top:18,bottom:18}},
-        datasets:{bar:{categoryPercentage:.78,barPercentage:.92}},
-        plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y==null?'—':fInt(c.parsed.y)}`,footer:it=>{const v=cv[it[0].dataIndex];return v==null?'':`Cobertura: ${fPc(v)}`;}}}},
+        layout:{padding:{top:18,bottom:IND?32:18}},
+        datasets:{bar:{categoryPercentage:IND?.84:.78,barPercentage:.92}},
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y==null?'—':fInt(c.parsed.y)}`,footer:it=>{const i=it[0].dataIndex, v=cv[i]; if(v==null) return ''; return IND?[`Cobertura ${IND} s/ Ambev: ${fPc(v)}`,`Cobertura Marketplace s/ Ambev: ${fPc(ab[i]&&mt[i]!=null?mt[i]/ab[i]:null)}`,`${IND} ÷ compradores Marketplace: ${fPc(sh[i])}`]:`Cobertura: ${fPc(v)}`;}}}},
         scales:{x:{grid:{display:false},ticks:{color:cTxt,font:{weight:'600'},maxRotation:0,autoSkip:false}},y:{beginAtZero:true,suggestedMax:temBase?undefined:6000,grace:'10%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,precision:0,callback:v=>fInt(v)}}}},
-      plugins:[barLabelsPlugin(v=>fInt(v),cv,true),{id:'sepAcum',beforeDatasetsDraw(ch){
+      plugins:[barLabelsPlugin(v=>fInt(v),cv,true,IND?sh:null,p=>fPc(p)+' do MKP'),{id:'sepAcum',beforeDatasetsDraw(ch){
         const xs=ch.scales.x, a=ch.chartArea, x=(xs.getPixelForValue(11)+xs.getPixelForValue(12))/2, c=ch.ctx;
         c.save(); c.strokeStyle=css('--border'); c.setLineDash([4,4]); c.lineWidth=1.5; c.beginPath(); c.moveTo(x,a.top); c.lineTo(x,a.bottom+34); c.stroke(); c.restore();}}]});
   } else {
