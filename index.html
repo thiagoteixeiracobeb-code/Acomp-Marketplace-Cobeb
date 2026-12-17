@@ -135,6 +135,34 @@ tr.tog td:first-child{cursor:pointer}
 #tkTable tr.lv0 td.pd{background:#ffefbf}
 #tkTable .pd1{border-left:3px solid var(--brand-y)}
 #tkTable{table-layout:fixed;width:100%}
+/* Resumo de oportunidades */
+#opRes{table-layout:fixed;width:100%;border-collapse:separate;border-spacing:0}
+#opRes thead th{text-align:center;vertical-align:middle;line-height:1.2}
+#opRes thead th:first-child{text-align:left}
+#opRes td{text-align:center;vertical-align:middle;padding:9px 8px;border-bottom:1px solid var(--border)}
+#opRes td:first-child{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#opRes tr.opClick:hover td{background:#eef4fc}
+#opRes tr.lv0 td{background:#e8eef7;font-weight:700;border-bottom:2px solid var(--brand)}
+#opRes tr.opL1 td{font-weight:700}
+#opRes tr.opL1 td:first-child{border-left:4px solid var(--brand)}
+#opRes tr.opL2 td:first-child{border-left:4px solid var(--brand-y);padding-left:22px;font-weight:600}
+#opRes tr.opL3 td:first-child{padding-left:44px;color:var(--text-2)}
+#opRes tr.opL3 td{font-size:13px}
+.opBar{display:flex;align-items:center;gap:8px}
+.opBar b,.opBar span.n{min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
+.opBar .tr{flex:1;height:8px;border-radius:4px;background:#eef1f6;overflow:hidden}
+.opBar .tr i{display:block;height:100%;background:var(--brand);border-radius:4px}
+.opMix{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#eef1f6;gap:2px}
+.opMix i{display:block;height:100%}
+.opMix .m1{background:#0b4e9c}.opMix .m2{background:#6f97cb}.opMix .m3{background:#f0ba22}
+.opMixLeg{display:flex;justify-content:center;gap:10px;font-size:11px;color:var(--text-2);margin-top:4px;font-variant-numeric:tabular-nums}
+.opMixLeg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px;vertical-align:-1px}
+.opPill{display:inline-flex;align-items:baseline;gap:6px;padding:3px 10px;border-radius:999px;font-weight:700;font-variant-numeric:tabular-nums}
+.opPill small{font-weight:600;opacity:.85}
+.opLegend{display:flex;gap:14px;font-size:12px;color:var(--text-2);margin:0 0 8px}
+.opLegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+@media (prefers-color-scheme: dark){#opRes tr.lv0 td{background:#1d2a3d}#opRes tr.opClick:hover td{background:#1a2740}.opBar .tr,.opMix{background:#2a3242}}
+
 #tkTable thead tr:nth-child(2) th:not(:first-child),#tkTable tbody td:not(:first-child){text-align:center;padding-left:6px;padding-right:6px}
 #tkTable .grpHead th:first-child,#tkTable thead tr:nth-child(2) th:first-child,#tkTable tbody td:first-child{width:28%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #tkTable thead tr:nth-child(2) th{white-space:normal;line-height:1.2;vertical-align:middle}
@@ -1958,27 +1986,35 @@ function renderOpo(){
   document.querySelectorAll('#opLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===OP.lvl));
   const agg=keyFn=>{ const M=new Map(); rows.forEach(x=>{ const k=keyFn(x); let o=M.get(k); if(!o){o={pdv:new Set(),n:0,f1:0,f2:0,fat:0,ped:0,ops:new Set()};M.set(k,o);} o.pdv.add(x.F.pdv); o.n++; o[x.k]++; if(x.ped) o.ped++; o.ops.add(x.F.op); }); return M; };
   const T=agg(()=>'T').get('T');
-  const cells=(o,b)=>{ const w=v=>b?`<b>${opN(v)}</b>`:opN(v); return `<td>${w(o.pdv.size)}</td><td>${w(o.n)}</td><td>${w(o.f1)}</td><td>${w(o.f2)}</td><td>${w(o.fat)}</td><td class="down">${w(o.ped)}</td>`; };
+  const maxN=Math.max(1,...[...agg(x=>OP.lvl==='op'?x.F.op:(OP.lvl==='gv'?x.F.gv:x.F.rn)).values()].map(o=>o.n));
+  const pillCol=p=>p>=0.5?['#fde2e2','#a11'] :(p>=0.25?['#fff1d6','#8a5a00']:['#e3f3e6','#0b6b1c']);
+  const cells=(o,b,noBar)=>{ const w=v=>b?`<b>${opN(v)}</b>`:opN(v), t=o.n||1, pp=o.ped/t, [bg,fg]=pillCol(pp);
+    return `<td>${w(o.pdv.size)}</td>
+      <td><div class="opBar">${b?`<b>${opN(o.n)}</b>`:`<span class="n">${opN(o.n)}</span>`}${noBar?'':`<span class="tr"><i style="width:${Math.min(100,Math.round(o.n/maxN*100))}%"></i></span>`}</div></td>
+      <td title="Falta 1 SKU: ${o.f1} · Falta 2 SKUs: ${o.f2} · Faturamento ≥70%: ${o.fat}"><div class="opMix"><i class="m1" style="width:${o.f1/t*100}%"></i><i class="m2" style="width:${o.f2/t*100}%"></i><i class="m3" style="width:${o.fat/t*100}%"></i></div>
+        <div class="opMixLeg"><span><i style="background:#0b4e9c"></i>${opN(o.f1)}</span><span><i style="background:#6f97cb"></i>${opN(o.f2)}</span><span><i style="background:#f0ba22"></i>${opN(o.fat)}</span></div></td>
+      <td><span class="opPill" style="background:${bg};color:${fg}">${opN(o.ped)} <small>${Math.round(pp*100)}%</small></span></td>`; };
   const first=OP.lvl==='op'?'Operação':(OP.lvl==='gv'?'GV':'Operação / GV / RN');
-  let h=`<thead><tr><th>${first}</th><th>PDVs</th><th>Tarefas</th><th>Falta 1 SKU</th><th>Falta 2 SKUs</th><th>Fat. ≥ 70%</th><th>Deixou passar hoje</th></tr></thead><tbody>`;
-  if(T) h+=`<tr class="lv0"><td><b>Cobeb Total</b></td>${cells(T,true)}</tr>`;
+  let h=`<colgroup><col style="width:34%"><col style="width:9%"><col style="width:21%"><col style="width:22%"><col style="width:14%"></colgroup>
+    <thead><tr><th>${first}</th><th>PDVs</th><th>Tarefas</th><th>Composição<br><span style="font-weight:500;font-size:10px;opacity:.85">falta 1 · falta 2 · fat. ≥70%</span></th><th>Deixou passar hoje<br><span style="font-weight:500;font-size:10px;opacity:.85">tarefas · % do total</span></th></tr></thead><tbody>`;
+  if(T) h+=`<tr class="lv0"><td><b>Cobeb Total</b></td>${cells(T,true,true)}</tr>`;
   const opOrd=M=>['PM','LP','AB',...[...M.keys()].filter(k=>!['PM','LP','AB'].includes(k))].filter(k=>M.has(k));
-  const opRow=(k,o,b)=>`<tr class="lv1 opClick" data-d="op" data-v="${esc(k)}" style="cursor:pointer"><td>${b?'<b>':''}${esc(opLongTK[k]||k)}${b?'</b>':''}</td>${cells(o,b)}</tr>`;
+  const opRow=(k,o)=>`<tr class="opL1 opClick" data-d="op" data-v="${esc(k)}" style="cursor:pointer"><td>${esc(opLongTK[k]||k)}</td>${cells(o,true)}</tr>`;
   if(OP.lvl==='op'){
     const M=agg(x=>x.F.op); opOrd(M).forEach(k=>{ h+=opRow(k,M.get(k)); });
   } else if(OP.lvl==='gv'){
     const G=agg(x=>x.F.gv);
     [...G.keys()].sort((a,b)=>+a-+b).forEach(gv=>{ const g=G.get(gv);
-      h+=`<tr class="lv1 opClick" data-d="gv" data-v="${esc(gv)}" style="cursor:pointer"><td>${esc(opGvLbl(gv))} <span class="muted small">· ${esc([...g.ops].join(' + '))}</span></td>${cells(g)}</tr>`; });
+      h+=`<tr class="opL1 opClick" data-d="gv" data-v="${esc(gv)}" style="cursor:pointer"><td>${esc(opGvLbl(gv))} <span class="muted small" style="font-weight:500">· ${esc([...g.ops].join(' + '))}</span></td>${cells(g,true)}</tr>`; });
   } else {
     const M=agg(x=>x.F.op), G=agg(x=>x.F.op+'|'+x.F.gv), R=agg(x=>x.F.op+'|'+x.F.gv+'|'+x.F.rn);
-    opOrd(M).forEach(op=>{ h+=opRow(op,M.get(op),true);
+    opOrd(M).forEach(op=>{ h+=`<tr class="opL1 opClick" data-d="op" data-v="${esc(op)}" style="cursor:pointer"><td>${esc(opLongTK[op]||op)}</td>${cells(M.get(op),true,true)}</tr>`;
       [...G.keys()].filter(k=>k.split('|')[0]===op).sort((a,b)=>+a.split('|')[1]-+b.split('|')[1]).forEach(kg=>{ const gv=kg.split('|')[1];
-        h+=`<tr class="lv2 opClick" data-d="gv" data-v="${esc(gv)}" style="cursor:pointer"><td style="padding-left:20px"><b>${esc(opGvLbl(gv))}</b></td>${cells(G.get(kg),true)}</tr>`;
+        h+=`<tr class="opL2 opClick" data-d="gv" data-v="${esc(gv)}" style="cursor:pointer"><td>${esc(opGvLbl(gv))}</td>${cells(G.get(kg),true,true)}</tr>`;
         [...R.keys()].filter(k=>k.startsWith(kg+'|')).sort((a,b)=>+a.split('|')[2]-+b.split('|')[2]).forEach(kr=>{ const rn=kr.split('|')[2];
-          h+=`<tr class="lv3 opClick" data-d="rn" data-v="${esc(rn)}" style="cursor:pointer"><td style="padding-left:40px">${esc(opRnLbl(rn))}</td>${cells(R.get(kr))}</tr>`; }); }); });
+          h+=`<tr class="opL3 opClick" data-d="rn" data-v="${esc(rn)}" style="cursor:pointer"><td>${esc(opRnLbl(rn))}</td>${cells(R.get(kr))}</tr>`; }); }); });
   }
-  if(!T) h+='<tr><td colspan="7" class="muted">Nenhuma oportunidade com esses filtros.</td></tr>';
+  if(!T) h+='<tr><td colspan="5" class="muted">Nenhuma oportunidade com esses filtros.</td></tr>';
   const tr=document.getElementById('opRes'); tr.innerHTML=h+'</tbody>';
   tr.querySelectorAll('tr.opClick').forEach(r=>r.onclick=()=>{OP.f[r.dataset.d]=new Set([r.dataset.v]);render();});
   const L=[...rows].sort(opSort);
