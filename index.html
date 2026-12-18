@@ -352,7 +352,6 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <div class="row" style="margin-top:14px">
           <label class="f">Mês das metas<select id="mMes"></select></label>
           <label class="f">Dados até (dia)<input type="date" id="mAte" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></label>
-          <label class="f" style="flex-direction:row;align-items:center;gap:6px;min-width:auto;padding-bottom:8px"><input type="checkbox" id="mSab"> Sábado conta como dia útil</label>
           <span class="muted small" id="mDU" style="padding-bottom:8px"></span>
         </div>
         <div id="metasWarn"></div>
@@ -388,7 +387,6 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       </div>
       <div class="row" style="margin-top:12px">
         <label class="f">Dados até (dia)<input type="date" id="tkAte" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></label>
-        <label class="f" style="flex-direction:row;align-items:center;gap:6px;min-width:auto;padding-bottom:8px"><input type="checkbox" id="tkSab"> Sábado conta como dia útil</label>
         <span class="muted small" id="tkDU" style="padding-bottom:8px"></span>
       </div>
       <div id="tkWarn"></div>
@@ -1269,7 +1267,7 @@ function renderAnal(){
 
 /* ---------- Metas ---------- */
 let METAS=null;   // {name, tt, ops:{LP:{meta,salas:{22:v}}}, setores:[{setor,sala,meta}]}
-const MS={mes:null, ate:null, sab:false, grp:'gv', open:new Set(['TT'])};
+const MS={mes:null, ate:null, ateAuto:true, sab:false, grp:'gv', open:new Set(['TT'])};
 const OPKEY={AB:'abaete',LP:'lp',PM:'para de minas'};
 const normS=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
 function opNameFor(code){
@@ -1308,8 +1306,7 @@ document.getElementById('fileMetas').onchange=async e=>{
   e.target.value=''; render();
 };
 document.getElementById('mMes').onchange=e=>{MS.mes=+e.target.value;MS.ate=null;render();};
-document.getElementById('mAte').onchange=e=>{MS.ate=e.target.value;render();};
-document.getElementById('mSab').onchange=e=>{MS.sab=e.target.checked;render();};
+document.getElementById('mAte').onchange=e=>{MS.ate=e.target.value;MS.ateAuto=false;render();};
 document.querySelectorAll('#mGrp button').forEach(b=>b.onclick=()=>{MS.grp=b.dataset.g;MS.open=new Set(['TT']);document.querySelectorAll('#mGrp button').forEach(x=>x.classList.toggle('on',x===b));render();});
 document.getElementById('mExp').onclick=()=>{MS.open=new Set(['ALL']);render();};
 document.getElementById('mCol').onclick=()=>{MS.open=new Set();render();};
@@ -1339,18 +1336,18 @@ function renderMetas(){
   if(MS.mes==null) MS.mes=LASTM;
   sel.innerHTML=MESES.map((m,i)=>`<option value="${i+1}" ${MS.mes===i+1?'selected':''}>${m}/${CUR}</option>`).join('');
   const y=CUR, m=MS.mes, last=new Date(y,m,0).getDate();
-  // dados até: padrão = ontem se for o mês corrente, senão fim do mês
-  if(!MS.ate){
-    const now=new Date(); let d;
-    if(now.getFullYear()===y&&now.getMonth()+1===m){const t=new Date(now);t.setDate(t.getDate()-1);d=Math.max(1,t.getMonth()+1===m?t.getDate():1);}
-    else d=last;
-    MS.ate=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  // dados até: padrão = hoje se for o mês corrente (atualiza sozinho a cada dia), senão fim do mês
+  const now=new Date(), isCurM=now.getFullYear()===y&&now.getMonth()+1===m;
+  const hojeISO=`${y}-${String(m).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+  if(!MS.ate||(MS.ateAuto&&isCurM&&MS.ate!==hojeISO)){
+    MS.ate = isCurM ? hojeISO : `${y}-${String(m).padStart(2,'0')}-${String(last).padStart(2,'0')}`; MS.ateAuto=true;
   }
   const ate=document.getElementById('mAte'); ate.value=MS.ate; ate.min=`${y}-${String(m).padStart(2,'0')}-01`; ate.max=`${y}-${String(m).padStart(2,'0')}-${last}`;
-  document.getElementById('mSab').checked=MS.sab;
-  const ateDia=Math.min(last,Math.max(1,+MS.ate.slice(8,10)));
+  // com a data de hoje, as vendas vão até ontem: hoje conta como dia que ainda falta
+  const ehHoje=isCurM&&MS.ate===hojeISO;
+  const ateDia=Math.min(last,Math.max(0,+MS.ate.slice(8,10)-(ehHoje?1:0)));
   const DU=diasUteis(y,m,ateDia);
-  document.getElementById('mDU').textContent=`Dias úteis: ${DU.pas} passados de ${DU.tot} · faltam ${DU.rest}`;
+  document.getElementById('mDU').textContent=`Dias úteis: ${DU.pas} passados de ${DU.tot} · faltam ${DU.rest}${ehHoje?' (hoje incluído)':''} · sábado não conta`;
 
   if(!METAS){info.textContent='Nenhuma planilha de metas carregada.';['mkpis','tMetas','metasWarn'].forEach(i=>document.getElementById(i).innerHTML='');if(chMetas){chMetas.destroy();chMetas=null;}return;}
   info.textContent='Metas: '+METAS.name;
@@ -1644,7 +1641,6 @@ async function tkUpload(file){
 ['tkUpTasks','tkUpPed','tkUpMes','tkUpCad'].forEach(id=>document.getElementById(id).onclick=()=>document.getElementById('tkFile').click());
 document.getElementById('tkFile').onchange=async e=>{ for(const f of e.target.files){ try{await tkUpload(f);}catch(err){alert('Erro em '+f.name+': '+err.message);} } e.target.value=''; render(); };
 document.getElementById('tkAte').onchange=e=>{TK.ate=e.target.value;render();};
-document.getElementById('tkSab').onchange=e=>{TK.sab=e.target.checked;render();};
 document.querySelectorAll('#tkLvl button').forEach(b=>b.onclick=()=>{TK.lvl=b.dataset.l; TK.grp=b.dataset.l==='op'?'op':'gv'; TK.open=new Set(b.dataset.l==='rn'?['ALL']:['TT']); render();});
 
 const IND_ALIAS={PERNODRICARD:'PERNOD',CIAMULLERBEBIDAS:'CIAMULLER',REDBULL:'REDBULL'};
@@ -1793,7 +1789,7 @@ function renderTarefas(){
   const last=new Date(y,m,0).getDate();
   if(!TK.ate){ const now=new Date(); let d; if(now.getFullYear()===y&&now.getMonth()+1===m){const t=new Date(now);t.setDate(t.getDate()-1);d=t.getMonth()+1===m?t.getDate():1;} else d=last;
     TK.ate=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
-  const ate=document.getElementById('tkAte'); ate.value=TK.ate; document.getElementById('tkSab').checked=TK.sab;
+  const ate=document.getElementById('tkAte'); ate.value=TK.ate;
   const ateDia=Math.min(last,Math.max(1,+TK.ate.slice(8,10))), DU=tkDU(y,m,ateDia);
   document.getElementById('tkDU').textContent=`${MESES[m-1]}/${y} · dias úteis: ${DU.pas} passados de ${DU.tot} · faltam ${DU.rest}`;
   const progNew=DU.tot?DU.pas/DU.tot:0.5; if(progNew!==TK.prog||TK.pvVer!==PV.ver){ TK.prog=progNew; tkDifficulty(); }
