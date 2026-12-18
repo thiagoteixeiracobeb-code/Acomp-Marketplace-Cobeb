@@ -2687,6 +2687,7 @@ async function esUpload(file,opSel){
           rows.slice(h0.i+1).forEach(r=>{ const c=esK(r[a]), op=ES_OPMAP(r[o]); if(!c||!op) return; let ym, day=null;
             if(dt>=0){ const d=toD(r[dt]); if(!d) return; ym=d.getUTCFullYear()*100+d.getUTCMonth()+1; day=d.getUTCDate(); if(!maxD||d>maxD) maxD=d; }
             else if(an>=0&&me>=0) ym=esN(r[an])*100+esN(r[me]); else ym=esDias().ym;
+            if(!(ym>190001)) return;   // linhas de total/rodapé sem ano e mês
             const B=byYm[ym]||(byYm[ym]={PM:{},LP:{},AB:{},days:{PM:{},LP:{},AB:{}}}); B[op][c]=(B[op][c]||0)+esN(r[q]);
             if(day){ const k=c+'|'+day; B.days[op][k]=(B.days[op][k]||0)+esN(r[q]); } });
           const yms=Object.keys(byYm).map(Number).sort(), today=esDias().ym; ES.hist=ES.hist||{};
