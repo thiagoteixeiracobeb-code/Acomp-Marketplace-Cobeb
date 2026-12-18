@@ -477,6 +477,7 @@ D-1 e M-1 são automáticos.">ⓘ</span>
       <div class="row" style="justify-content:space-between;align-items:flex-start">
         <div><h2>Tarefas validadas por operação, GV e RN</h2>
         <div class="sub">% = validadas ÷ meta · M.N = (meta − validadas) ÷ dias úteis restantes · Hoje = tarefas que os pedidos do dia completam (parcial) · Oport. = pendentes de dificuldade Baixo nos PDVs com visita hoje · % M.N = hoje ÷ M.N · GAP = hoje − M.N</div></div>
+        <div class="row" id="tkFilters" style="align-items:flex-end;margin-bottom:10px"></div>
         <div class="row" style="align-items:center;gap:8px"><span class="muted small">Ver até:</span><div class="seg" id="tkLvl"><button data-l="op">Operação</button><button data-l="gv">GV</button><button data-l="rn">RN</button></div><button class="btn small" id="tkNvXls" title="Lista das tarefas que, pelo Relatório Self Service, o PDV já comprou o que a tarefa pede, mas o BEES Force não validou">⬇ OK s/ validação (Excel)</button><button class="btn small" id="tkPassXls" title="Tarefas abertas em PDVs que já fizeram pedido hoje: o RN vendeu, mas o pedido não garantiu a tarefa. Com ranking por RN (CONT.SE)">⬇ Vendeu hoje e não garantiu (Excel)</button></div>
       </div>
       <div class="tablewrap" style="max-height:none;margin-top:10px"><table id="tkTable"></table></div>
@@ -1883,10 +1884,16 @@ function renderTarefas(){
   const isOpo=t=>t.val!==1&&!t.hoje&&t.dif==='Baixo'&&t.difBy!=='atingida'&&pdvDia(t)===hojeCod;
   for(const t of TK.tasks.rows){ let a=agg.get(t.setor); if(!a){a={tt:0,val:0,hoje:0,opo:0,nv:0,ops:new Map(),gv:t.gv};agg.set(t.setor,a);} a.tt++; a.val+=t.val; if(t.ssOk&&t.val!==1) a.nv++; a.hoje+=t.hoje; if(isOpo(t)) a.opo++; a.ops.set(t.op,(a.ops.get(t.op)||0)+1); }
   const rns=new Set([...agg.keys(), ...(TK.cad?[...TK.cad.rn.keys()]:[])]);
-  const tree={};
+  let tree={};
   for(const rn of rns){ const a=agg.get(rn)||{tt:0,val:0,hoje:0,opo:0,nv:0,ops:new Map(),gv:null}, c=TK.cad&&TK.cad.rn.get(rn);
     const opL=c&&c.op?c.op:([...a.ops.entries()].sort((x,y)=>y[1]-x[1])[0]||['—'])[0], op=opShortTK(opL), gv=c?c.gv:(a.gv||String(Math.floor(+rn/10)));
     tree[op]=tree[op]||{}; tree[op][gv]=tree[op][gv]||[]; tree[op][gv].push({rn,meta:c?c.meta:0,tt:a.tt,val:a.val,hoje:a.hoje,opo:a.opo,nv:a.nv}); }
+  const fullTree=tree; tkFiltersUI(fullTree);
+  const tkFOn=['op','gv','rn'].some(d=>TKF[d]&&TKF[d].size);
+  if(tkFOn){ const ft={}; for(const op of Object.keys(fullTree)){ if(TKF.op&&TKF.op.size&&!TKF.op.has(op)) continue;
+      for(const gv of Object.keys(fullTree[op])){ if(TKF.gv&&TKF.gv.size&&!TKF.gv.has(String(gv))) continue;
+        const l=fullTree[op][gv].filter(r=>!(TKF.rn&&TKF.rn.size)||TKF.rn.has(String(r.rn))); if(l.length){ ft[op]=ft[op]||{}; ft[op][gv]=l; } } }
+    tree=ft; }
   const calc=(meta,tt,val,hoje,opo,nv)=>{ const mn=DU.rest>0?Math.max(0,meta-val)/DU.rest:null; return {meta,tt,val,hoje,opo,nv,pct:meta?val/meta:null,mn,gap:mn!=null?hoje-mn:null}; };
   const rows=[]; let T={meta:0,tt:0,val:0,hoje:0,opo:0,nv:0};
   const opOrder=['PM','LP','AB'].filter(o=>tree[o]).concat(Object.keys(tree).filter(o=>!['PM','LP','AB'].includes(o)));
@@ -1898,11 +1905,11 @@ function renderTarefas(){
       opRows.push({lv:2,id:op+'|'+gv,par:op,name:`GV ${gv}`+(gvName(gv)?' · '+gvName(gv):''),...calc(G.meta,G.tt,G.val,G.hoje,G.opo,G.nv)},...rnRows); }
     ['meta','tt','val','hoje','opo','nv'].forEach(k=>T[k]+=O[k]);
     rows.push({lv:1,id:op,par:'TT',name:opLongTK[op]||op,...calc(O.meta,O.tt,O.val,O.hoje,O.opo,O.nv)},...opRows); }
-  const TT=calc(T.meta,T.tt,T.val,T.hoje,T.opo,T.nv); rows.unshift({lv:0,id:'TT',par:null,name:'Cobeb Total',...TT});
+  const TT=calc(T.meta,T.tt,T.val,T.hoje,T.opo,T.nv); rows.unshift({lv:0,id:'TT',par:null,name:tkFOn?'Total selecionado':'Cobeb Total',...TT});
   if(TK.grp==='gv'){ // Cobeb → GV (unificado entre operações) → RN
     const G=new Map();
     for(const op of Object.keys(tree)) for(const gv of Object.keys(tree[op])) for(const r of tree[op][gv]){ let g=G.get(gv); if(!g){g={ops:new Set(),rns:[]};G.set(gv,g);} g.ops.add(op); g.rns.push({...r,op}); }
-    rows.length=0; rows.push({lv:0,id:'TT',par:null,name:'Cobeb Total',...TT});
+    rows.length=0; rows.push({lv:0,id:'TT',par:null,name:tkFOn?'Total selecionado':'Cobeb Total',...TT});
     for(const gv of [...G.keys()].sort((a,b)=>+a-+b)){ const g=G.get(gv), S={meta:0,tt:0,val:0,hoje:0,opo:0,nv:0}; g.rns.forEach(r=>['meta','tt','val','hoje','opo','nv'].forEach(k=>S[k]+=r[k]));
       rows.push({lv:1,id:'G'+gv,par:'TT',name:`GV ${gv}`+(gvName(gv)?' · '+gvName(gv):'')+' · '+[...g.ops].join(' + '),...calc(S.meta,S.tt,S.val,S.hoje,S.opo,S.nv)});
       g.rns.sort((a,b)=>+a.rn-+b.rn).forEach(r=>rows.push({lv:2,id:'G'+gv+'|'+r.rn,par:'G'+gv,name:`RN ${r.rn}`+(rnName(r.rn)?' · '+rnName(r.rn):'')+(g.ops.size>1?' · '+r.op:''),...calc(r.meta,r.tt,r.val,r.hoje,r.opo,r.nv)})); }
@@ -1929,10 +1936,10 @@ function renderTarefas(){
       <td class="pd ${r.gap==null?'':(r.gap>=0?'up':'down')}"><b>${r.gap==null?'—':(r.gap>0?'▲ +':'▼ ')+f1(Math.abs(r.gap))}</b></td></tr>`; });
   document.querySelectorAll('#tkLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===TK.lvl));
   const tb=document.getElementById('tkTable'); tb.innerHTML=h+'</tbody>';
-  TK_LAST={rows,isOpen,kids,vis,ritmo,DU,TT,m,y,tree};
+  TK_LAST={rows,isOpen,kids,vis,ritmo,DU,TT,m,y,tree:fullTree};
   tb.querySelectorAll('tr.tog').forEach(tr=>tr.onclick=()=>{ const id=tr.dataset.id; if(TK.open.has('ALL')) TK.open=new Set(rows.filter(r=>kids(r.id)).map(r=>r.id)); TK.open.has(id)?TK.open.delete(id):TK.open.add(id); TK.lvl=null; render(); });
   // por dia
-  const byDay=new Array(last).fill(0); TK.tasks.rows.forEach(t=>{ if(t.dia&&t.dia<=last) byDay[t.dia-1]++; });
+  const byDay=new Array(last).fill(0); TK.tasks.rows.forEach(t=>{ if(t.dia&&t.dia<=last&&(!tkFOn||tkFPass(tkRowFields(t)))) byDay[t.dia-1]++; });
   const today=new Date(), isCur=today.getFullYear()===y&&today.getMonth()+1===m, td=today.getDate();
   const hojeArr=byDay.map((_,i)=>isCur&&i+1===td?TT.hoje:null);
   const metaDia=DU.tot?TT.meta/DU.tot:0;
@@ -1996,7 +2003,7 @@ document.getElementById('tkPassXls').onclick=()=>{
   if(!TK.tasks){alert('Carregue as tarefas do Bees Force.');return;} tkCompute();
   if(!TK.ped){alert('Carregue o Relatório Cora (pedidos do dia) de hoje.');return;}
   const pk=new Set(TK.ped.map(r=>r.key));
-  const L=TK.tasks.rows.filter(t=>t.val!==1&&!t.hoje&&!t.semProd&&pk.has(t.unb+'|'+t.pdv)).map(t=>{ const F=tkRowFields(t), g=t.gap;
+  const L=TK.tasks.rows.filter(t=>t.val!==1&&!t.hoje&&!t.semProd&&pk.has(t.unb+'|'+t.pdv)&&tkFPass(tkRowFields(t))).map(t=>{ const F=tkRowFields(t), g=t.gap;
     const perto=t.real!=null&&g>0&&(t.fat?t.real/t.qtd>=0.7:g<=2);
     return {'Operação':F.op,'GV':+F.gv,'Nome GV':gvName(F.gv)||'','RN':+F.rn,'Nome RN':rnName(F.rn)||'','Dia visita':F.dia,'PDV':+t.pdv,'Nome PDV':pdvName(t),'Indústria':F.ind,'Tipo':t.fat?'Faturamento (R$)':'SKUs distintos','Meta da tarefa':t.qtd,'Real (mês + pedido hoje)':t.real,'Falta':g==null?null:Math.round(g*100)/100,'Perto de concluir':perto?'Sim':'Não','Dificuldade':F.dif,'Tarefa':t.txt}; })
     .sort((a,b)=>(a['GV']-b['GV'])||(a['RN']-b['RN'])||(a['PDV']-b['PDV']));
@@ -2017,7 +2024,7 @@ document.getElementById('tkPassXls').onclick=()=>{
 document.getElementById('tkNvXls').onclick=()=>{
   if(!TK.tasks){alert('Carregue as tarefas do Bees Force.');return;} tkCompute();
   if(!TK.ssOn){alert('Carregue o Relatório Self Service (aba Faturamento) do mês das tarefas.');return;}
-  const L=TK.tasks.rows.filter(t=>t.ssOk&&t.val!==1).map(t=>{ const F=tkRowFields(t); return {'Operação':F.op,'GV':+F.gv,'Nome GV':gvName(F.gv)||'','RN':+F.rn,'Nome RN':rnName(F.rn)||'','Dia visita':F.dia,'PDV':+t.pdv,'Nome PDV':pdvName(t),'Indústria':F.ind,'Tipo':t.fat?'Faturamento (R$)':'SKUs distintos','Meta da tarefa':t.qtd,'Real Self Service':t.ss,'Validada no BEES':'Não','Status no BEES':tkStatus(t),'Tarefa':t.txt}; })
+  const L=TK.tasks.rows.filter(t=>t.ssOk&&t.val!==1&&tkFPass(tkRowFields(t))).map(t=>{ const F=tkRowFields(t); return {'Operação':F.op,'GV':+F.gv,'Nome GV':gvName(F.gv)||'','RN':+F.rn,'Nome RN':rnName(F.rn)||'','Dia visita':F.dia,'PDV':+t.pdv,'Nome PDV':pdvName(t),'Indústria':F.ind,'Tipo':t.fat?'Faturamento (R$)':'SKUs distintos','Meta da tarefa':t.qtd,'Real Self Service':t.ss,'Validada no BEES':'Não','Status no BEES':tkStatus(t),'Tarefa':t.txt}; })
     .sort((a,b)=>(a['GV']-b['GV'])||(a['RN']-b['RN'])||(a['PDV']-b['PDV']));
   if(!L.length){alert('Nenhuma tarefa ok sem validação.');return;}
   const wb=XLSX.utils.book_new(), w=XLSX.utils.json_to_sheet(L); w['!cols']=[10,6,20,6,22,8,8,30,22,16,10,12,12,14,90].map(x=>({wch:x})); w['!autofilter']={ref:w['!ref']};
@@ -2184,6 +2191,20 @@ document.getElementById('tkmPdf').onclick=async()=>{
 
 /* ---------- Matinal (para o GV apresentar de manhã) ---------- */
 const MAT={lvl:'rn',f:{}};
+const TKF={};   // filtros Operação / GV / RN do Acompanhamento
+function tkFiltersUI(tree){
+  const box=document.getElementById('tkFilters'); if(!box) return; box.innerHTML='';
+  const leaves=[]; for(const op of Object.keys(tree)) for(const gv of Object.keys(tree[op])) for(const r of tree[op][gv]) leaves.push({op,gv:String(gv),rn:String(r.rn)});
+  const pass=(x,skip)=>['op','gv','rn'].every(d=>d===skip||!TKF[d]||!TKF[d].size||TKF[d].has(String(x[d])));
+  [['op','Operação'],['gv','GV'],['rn','RN']].forEach(([d,l])=>{
+    const vals=[...new Set(leaves.filter(x=>pass(x,d)).map(x=>String(x[d])))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
+    const lbl=v=>d==='gv'?opGvLbl(v):(d==='rn'?opRnLbl(v):(opLongTK[v]||v));
+    const sel=TKF[d]?new Set(vals.map((v,i)=>TKF[d].has(v)?i:-1).filter(i=>i>=0)):null;
+    box.appendChild(msel(l,vals.map((v,i)=>[i,lbl(v)]),sel,set=>{TKF[d]=set?new Set([...set].map(i=>vals[i])):null;render();},{allowAll:true}));
+  });
+  if(['op','gv','rn'].some(d=>TKF[d]&&TKF[d].size)){ const bt=document.createElement('button'); bt.className='btn ghost small'; bt.textContent='Limpar filtros'; bt.onclick=()=>{['op','gv','rn'].forEach(d=>delete TKF[d]);render();}; box.appendChild(bt); }
+}
+const tkFPass=F=>['op','gv','rn'].every(d=>!TKF[d]||!TKF[d].size||TKF[d].has(String(F[d])));
 document.querySelectorAll('#matLvl button').forEach(b=>b.onclick=()=>{MAT.lvl=b.dataset.l;render();});
 function renderMatinal(){
   const L=TK_LAST; if(!L){ document.getElementById('matTable').innerHTML=''; return; }
