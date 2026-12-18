@@ -1343,9 +1343,8 @@ function renderMetas(){
     MS.ate = isCurM ? hojeISO : `${y}-${String(m).padStart(2,'0')}-${String(last).padStart(2,'0')}`; MS.ateAuto=true;
   }
   const ate=document.getElementById('mAte'); ate.value=MS.ate; ate.min=`${y}-${String(m).padStart(2,'0')}-01`; ate.max=`${y}-${String(m).padStart(2,'0')}-${last}`;
-  // com a data de hoje, as vendas vão até ontem: hoje conta como dia que ainda falta
-  const ehHoje=isCurM&&MS.ate===hojeISO;
-  const ateDia=Math.min(last,Math.max(0,+MS.ate.slice(8,10)-(ehHoje?1:0)));
+  // o real conta pela data de entrega: o que entra hoje veio da venda de ontem, então hoje já é dia acumulado
+  const ateDia=Math.min(last,Math.max(1,+MS.ate.slice(8,10)));
   const DU=diasUteis(y,m,ateDia);
   document.getElementById('mDU').innerHTML=`Dias úteis: <b>${DU.tot}</b><br>Dias acumulados: <b>${DU.pas}</b>`;
 
