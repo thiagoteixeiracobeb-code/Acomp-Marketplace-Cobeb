@@ -400,7 +400,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <div class="row" style="justify-content:space-between;align-items:flex-start">
         <div><h2>Tarefas validadas por operação, GV e RN</h2>
         <div class="sub">% = validadas ÷ meta · M.N = (meta − validadas) ÷ dias úteis restantes · Hoje = tarefas que os pedidos do dia completam (parcial) · Oport. = pendentes de dificuldade Baixo nos PDVs com visita hoje · % M.N = hoje ÷ M.N · GAP = hoje − M.N</div></div>
-        <div class="row" style="align-items:center;gap:8px"><span class="muted small">Ver até:</span><div class="seg" id="tkLvl"><button data-l="op">Operação</button><button data-l="gv">GV</button><button data-l="rn">RN</button></div><button class="btn small" id="tkNvXls" title="Lista das tarefas que, pelo Relatório Self Service, o PDV já comprou o que a tarefa pede, mas o BEES Force não validou">⬇ OK s/ validação (Excel)</button></div>
+        <div class="row" style="align-items:center;gap:8px"><span class="muted small">Ver até:</span><div class="seg" id="tkLvl"><button data-l="op">Operação</button><button data-l="gv">GV</button><button data-l="rn">RN</button></div><button class="btn small" id="tkNvXls" title="Lista das tarefas que, pelo Relatório Self Service, o PDV já comprou o que a tarefa pede, mas o BEES Force não validou">⬇ OK s/ validação (Excel)</button><button class="btn small" id="tkPassXls" title="Tarefas abertas em PDVs que já fizeram pedido hoje: o RN vendeu, mas o pedido não garantiu a tarefa. Com ranking por RN (CONT.SE)">⬇ Vendeu hoje e não garantiu (Excel)</button></div>
       </div>
       <div class="tablewrap" style="max-height:none;margin-top:10px"><table id="tkTable"></table></div>
     </section>
@@ -1911,6 +1911,28 @@ function tkSsApply(rows){
     const x=M.get(String(t.op)+' | '+String(t.pdv)), p=tkPick(x,t.ind,t.fat?'FAT':'SKU');
     t.ss=p.sum!=null?Math.round(p.sum*100)/100:p.set.size; t.ssOk=t.ss>=t.qtd; }
 }
+document.getElementById('tkPassXls').onclick=()=>{
+  if(!TK.tasks){alert('Carregue as tarefas do Bees Force.');return;} tkCompute();
+  if(!TK.ped){alert('Carregue o Relatório Cora (pedidos do dia) de hoje.');return;}
+  const pk=new Set(TK.ped.map(r=>r.key));
+  const L=TK.tasks.rows.filter(t=>t.val!==1&&!t.hoje&&!t.semProd&&pk.has(t.unb+'|'+t.pdv)).map(t=>{ const F=tkRowFields(t), g=t.gap;
+    const perto=t.real!=null&&g>0&&(t.fat?t.real/t.qtd>=0.7:g<=2);
+    return {'Operação':F.op,'GV':+F.gv,'Nome GV':gvName(F.gv)||'','RN':+F.rn,'Nome RN':rnName(F.rn)||'','Dia visita':F.dia,'PDV':+t.pdv,'Nome PDV':pdvName(t),'Indústria':F.ind,'Tipo':t.fat?'Faturamento (R$)':'SKUs distintos','Meta da tarefa':t.qtd,'Real (mês + pedido hoje)':t.real,'Falta':g==null?null:Math.round(g*100)/100,'Perto de concluir':perto?'Sim':'Não','Dificuldade':F.dif,'Tarefa':t.txt}; })
+    .sort((a,b)=>(a['GV']-b['GV'])||(a['RN']-b['RN'])||(a['PDV']-b['PDV']));
+  if(!L.length){alert('Nenhuma tarefa aberta em PDV que pediu hoje.');return;}
+  const wb=XLSX.utils.book_new(), w=XLSX.utils.json_to_sheet(L); w['!cols']=[10,6,20,6,22,8,8,30,22,16,10,12,8,10,10,90].map(x=>({wch:x})); w['!autofilter']={ref:w['!ref']};
+  XLSX.utils.book_append_sheet(wb,w,'Tarefas');
+  const R=new Map(); L.forEach(x=>{ let o=R.get(x['RN']); if(!o){o={op:x['Operação'],gv:x['GV'],ngv:x['Nome GV'],rn:x['RN'],nrn:x['Nome RN'],n:0,p:0,pdv:new Set()};R.set(x['RN'],o);} o.n++; if(x['Perto de concluir']==='Sim') o.p++; o.pdv.add(x['PDV']); });
+  const rk=[...R.values()].sort((a,b)=>b.n-a.n||b.p-a.p||a.rn-b.rn), n=L.length+1, tr=rk.length+2;
+  const aoa=[['#','Operação','GV','Nome GV','RN','Nome RN','PDVs que pediram hoje com tarefa aberta','Tarefas não garantidas','Dessas, perto de concluir','% do total']];
+  rk.forEach((o,i)=>aoa.push([i+1,o.op,o.gv,o.ngv,o.rn,o.nrn,o.pdv.size,o.n,o.p,o.n/L.length])); aoa.push(['','','','','','Total','',L.length,0,1]);
+  const w2=XLSX.utils.aoa_to_sheet(aoa);
+  rk.forEach((o,i)=>{ const r=i+2; w2['H'+r]={t:'n',v:o.n,f:`COUNTIF(Tarefas!$D$2:$D$${n},E${r})`}; w2['I'+r]={t:'n',v:o.p,f:`COUNTIFS(Tarefas!$D$2:$D$${n},E${r},Tarefas!$N$2:$N$${n},"Sim")`}; w2['J'+r]={t:'n',v:o.n/L.length,f:`H${r}/H$${tr}`,z:'0.0%'}; });
+  const tp=rk.reduce((a,o)=>a+o.p,0); w2['G'+tr]={t:'n',v:rk.reduce((a,o)=>a+o.pdv.size,0),f:`SUM(G2:G${tr-1})`}; w2['H'+tr]={t:'n',v:L.length,f:`SUM(H2:H${tr-1})`}; w2['I'+tr]={t:'n',v:tp,f:`SUM(I2:I${tr-1})`}; w2['J'+tr]={t:'n',v:1,f:`H${tr}/H${tr}`,z:'0.0%'};
+  w2['!cols']=[4,10,6,22,6,24,16,12,14,10].map(x=>({wch:x})); w2['!autofilter']={ref:'A1:J'+(tr-1)};
+  XLSX.utils.book_append_sheet(wb,w2,'Ranking por RN'); wb.SheetNames=['Ranking por RN','Tarefas'];
+  XLSX.writeFile(wb,`Vendeu hoje e nao garantiu a tarefa ${opStamp()}.xlsx`);
+};
 document.getElementById('tkNvXls').onclick=()=>{
   if(!TK.tasks){alert('Carregue as tarefas do Bees Force.');return;} tkCompute();
   if(!TK.ssOn){alert('Carregue o Relatório Self Service (aba Faturamento) do mês das tarefas.');return;}
