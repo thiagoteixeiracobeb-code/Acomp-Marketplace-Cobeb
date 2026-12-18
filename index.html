@@ -1773,6 +1773,7 @@ function renderTarefas(){
   const sv=k=>TK_SAVED[k]?` (salvo ${new Date(TK_SAVED[k]).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})})`:'';
   const info=[]; if(TK.names.tasks) info.push('Tarefas: '+TK.names.tasks+sv('tasks')); if(TK.names.ped) info.push('Pedidos: '+TK.names.ped+sv('ped')); if(TK.names.mes) info.push('Vendas mês: '+TK.names.mes+sv('mes')); if(TK.names.cad) info.push('Cadastro: '+TK.names.cad+sv('cad'));
   const tki=document.getElementById('tkInfo'); tki.textContent=info.join(' · ')||'Carregue o export de tarefas do BEES Force e o cadastro de metas.';
+  tki.hidden=info.length>0;   // nomes dos arquivos ficam ocultos; só aparece a dica quando nada foi carregado
   if(Object.keys(TK_SAVED).length){ tki.insertAdjacentHTML('beforeend',' · <a href="#" id="tkForget">usar os dados que vêm no arquivo</a>'); document.getElementById('tkForget').onclick=async e=>{ e.preventDefault(); if(!confirm('Esquecer os arquivos de Tarefas salvos neste navegador e voltar para os dados que vêm no arquivo?')) return; await TKSTORE.clear(); location.reload(); }; }
   const warn=[]; if(TK.tasks&&!TK.cad) warn.push('Sem cadastro: as metas, nomes e indústrias das tarefas não aparecem. Carregue o arquivo de cadastro.');
   if(TK.tasks&&!TK.ped) warn.push('Sem pedidos do dia: a coluna "Hoje" fica zerada.');
