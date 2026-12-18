@@ -342,11 +342,11 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <div class="row" style="align-items:center;gap:16px">
           <button class="btn" id="btnMetas">Carregar metas (.xlsx)</button>
           <input type="file" id="fileMetas" accept=".xlsx,.xls" hidden>
-          <span class="muted small" id="metasInfo">Nenhuma planilha de metas carregada.</span>
+          <span class="muted small" id="metasInfo" hidden>Nenhuma planilha de metas carregada.</span>
           <span class="upSep"></span>
           <button class="btn" id="btnUpload" title="Carregar o Relatório Self Service (faturamento total: Ambev + Marketplace) — pode selecionar vários. Atualiza a Visão Geral e as Metas.">⬆ Relatório Self Service</button>
           <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple hidden>
-          <span class="muted small" id="fileInfo">Nenhum arquivo carregado</span>
+          <span class="muted small" id="fileInfo" hidden>Nenhum arquivo carregado</span>
           <button class="btn ghost small" id="btnClear" hidden title="Limpar dados carregados">Limpar</button>
         </div>
         <div class="row" style="margin-top:14px">
@@ -688,7 +688,7 @@ document.getElementById('file').onchange=async e=>{
   // Mantém os dados já carregados (inclusive os que vêm no arquivo) e só substitui os meses que o relatório novo trouxer
   if(FROM_EMB&&DB){ DIMS.forEach(d=>BUILDER.cols[d]=Array.from(DB.cols[d])); BUILDER.ano=Array.from(DB.ano); BUILDER.mes=Array.from(DB.mes); BUILDER.gmv=Array.from(DB.gmv); BUILDER.sku=Array.from(DB.sku); FROM_EMB=false; }
   BATCH_YM=new Set(); PV_BATCH=new Set();
-  const info=document.getElementById('fileInfo');
+  const info=document.getElementById('fileInfo'); info.hidden=false;   // só aparece enquanto lê os arquivos
   for(const f of e.target.files){
     info.textContent='Lendo '+f.name+'…';
     try{FILES.push(await readFile(f));}
@@ -858,7 +858,7 @@ function render(){
   document.getElementById('emptyState').hidden=has;
   document.getElementById('btnClear').hidden=!FILES.length;
   const ok=FILES.filter(f=>!f.error);
-  const fi=document.getElementById('fileInfo'); fi.title=FILES.filter(f=>!f.error).map(f=>f.name).join('\n');
+  const fi=document.getElementById('fileInfo'); fi.hidden=true; fi.title=FILES.filter(f=>!f.error).map(f=>f.name).join('\n');
   fi.textContent = !FILES.length ? (has?'Dados de exemplo carregados':'Nenhum arquivo carregado')
     : `${FILES.filter(f=>!f.error).length} arquivo(s) · ${(has?DB.n:0).toLocaleString('pt-BR')} linhas`;
   if(SALES_SAVED&&FILES.length){ fi.textContent+=` · salvo ${new Date(SALES_SAVED).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`; fi.title+='\n\nOs relatórios carregados ficam salvos neste navegador e valem nas próximas versões do painel.'; }
