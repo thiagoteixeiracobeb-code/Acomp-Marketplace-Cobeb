@@ -1918,7 +1918,20 @@ document.getElementById('tkNvXls').onclick=()=>{
     .sort((a,b)=>(a['GV']-b['GV'])||(a['RN']-b['RN'])||(a['PDV']-b['PDV']));
   if(!L.length){alert('Nenhuma tarefa ok sem validação.');return;}
   const wb=XLSX.utils.book_new(), w=XLSX.utils.json_to_sheet(L); w['!cols']=[10,6,20,6,22,8,8,30,22,16,10,12,12,14,90].map(x=>({wch:x})); w['!autofilter']={ref:w['!ref']};
-  XLSX.utils.book_append_sheet(wb,w,'OK sem validação'); XLSX.writeFile(wb,`Tarefas ok sem validacao ${opStamp()}.xlsx`);
+  XLSX.utils.book_append_sheet(wb,w,'OK sem validação');
+  // ranking por RN: CONT.SE na aba de tarefas (coluna D = RN), do RN que mais deixou passar para o que menos
+  const R=new Map(); L.forEach(x=>{ const k=x['RN']; let o=R.get(k); if(!o){o={op:x['Operação'],gv:x['GV'],ngv:x['Nome GV'],rn:k,nrn:x['Nome RN'],n:0};R.set(k,o);} o.n++; });
+  const rk=[...R.values()].sort((a,b)=>b.n-a.n||a.rn-b.rn), n=L.length+1;
+  const aoa=[['#','Operação','GV','Nome GV','RN','Nome RN','Tarefas ok sem validação','% do total']];
+  rk.forEach((o,i)=>aoa.push([i+1,o.op,o.gv,o.ngv,o.rn,o.nrn,o.n,o.n/L.length]));
+  aoa.push(['','','','','','Total',L.length,1]);
+  const w2=XLSX.utils.aoa_to_sheet(aoa);
+  rk.forEach((o,i)=>{ const r=i+2; w2['G'+r]={t:'n',v:o.n,f:`COUNTIF('OK sem validação'!$D$2:$D$${n},E${r})`}; w2['H'+r]={t:'n',v:o.n/L.length,f:`G${r}/G$${rk.length+2}`,z:'0.0%'}; });
+  const tr=rk.length+2; w2['G'+tr]={t:'n',v:L.length,f:`SUM(G2:G${tr-1})`}; w2['H'+tr]={t:'n',v:1,f:`G${tr}/G${tr}`,z:'0.0%'};
+  w2['!cols']=[4,10,6,22,6,24,14,10].map(x=>({wch:x})); w2['!autofilter']={ref:'A1:H'+(tr-1)};
+  XLSX.utils.book_append_sheet(wb,w2,'Ranking por RN');
+  wb.SheetNames=['Ranking por RN','OK sem validação'];
+  XLSX.writeFile(wb,`Tarefas ok sem validacao ${opStamp()}.xlsx`);
 };
 function tkStatus(t){ return t.val===1?'Validada':(t.hoje?'Completa hoje':'Pendente'); }
 const IND_LABEL={MKP:'Marketplace (mix de SKUs)',AGUA:'ÁGUA',CIAMULLER:'CIA MULLER',MDIASBRANCO:'M. DIAS BRANCO',PERNOD:'PERNOD RICARD'};
