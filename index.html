@@ -198,7 +198,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 @media (prefers-color-scheme: dark){#matOpo td.pd{background:#2e2610}#matOpo tr.lv0 td.pd{background:#3a3014}#matOpo .grpHead .gAc{background:#1d2a3d;color:#9cc2f0}}
 #opRes .grpHead .gAc,#matOpo .grpHead .gAc{background:#e8eef7;color:var(--brand)}
 .rankT{table-layout:fixed;width:100%}.rankT th{white-space:normal;line-height:1.2;vertical-align:middle}.rankT th,.rankT td{text-align:center}.rankT th:nth-child(2),.rankT td:nth-child(2){text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rankT td.pos{font-weight:700;color:var(--text-2)}.rankT tr.top td{background:#fff8e1}.rankT td.big{font-weight:700;font-size:15px;color:var(--brand)}
+.rankT td.pos{font-weight:700;color:var(--text-2)}.rankT tr.top td{background:#fdecec}.rankT td.big{font-weight:700;font-size:15px;color:var(--brand)}
 #opRes .grpHead th:not([class]),#matOpo .grpHead th:not([class]){background:transparent}
 #opRes tr.lv2 td,#matOpo tr.lv2 td{font-weight:600}
 #opRes td.ac,#matOpo td.ac{background:#f6f9fd}
@@ -441,11 +441,11 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <div class="tablewrap" style="max-height:none;margin-top:10px"><table id="matOpo"></table></div>
       </section>
       <section class="card">
-        <h2 id="matRankTitle">🏆 Maiores oportunidades</h2>
+        <h2 id="matRankTitle">🚨 Mais atrasados no mês</h2>
         <div class="sub" id="matRankSub"></div>
-        <div class="grid2" style="margin-top:10px;gap:16px">
+        <div style="margin-top:10px;display:grid;grid-template-columns:1fr;gap:16px">
           <div><h3 style="font-size:14px;margin:0 0 6px">GVs</h3><div class="tablewrap" style="max-height:none"><table id="matRankGv" class="rankT"></table></div></div>
-          <div><h3 style="font-size:14px;margin:0 0 6px">Top 10 RNs</h3><div class="tablewrap" style="max-height:none"><table id="matRankRn" class="rankT"></table></div></div>
+          <div><h3 style="font-size:14px;margin:0 0 6px">10 RNs mais atrasados</h3><div class="tablewrap" style="max-height:none"><table id="matRankRn" class="rankT"></table></div></div>
         </div>
       </section>
       <section class="card" id="matPlan"></section>
@@ -2101,26 +2101,25 @@ function matOpoRender(){
   const L=TK_LAST; if(!L) return;
   const rest=L.DU.rest, leaves=[]; for(const op of Object.keys(L.tree)) for(const gv of Object.keys(L.tree[op])) for(const r of L.tree[op][gv]) leaves.push({op,gv:String(gv),rn:String(r.rn),meta:r.meta,val:r.val});
   const lf=leaves.filter(x=>['op','gv','rn'].every(d=>!MAT.f[d]||!MAT.f[d].size||MAT.f[d].has(String(x[d]))));
-  const R=rankData(orows.map(x=>({gv:String(x.F.gv),rn:String(x.F.rn),pdv:x.F.op+x.F.pdv,b:x.F.dif==='Baixo'?1:0})),lf,rest);
-  document.getElementById('matRankTitle').textContent=`🏆 Maiores oportunidades · ${lbl}`;
-  document.getElementById('matRankSub').textContent='Quem tem mais tarefas perto de concluir na rota (falta 1–2 SKUs ou faturamento ≥70%) · Cobre a M.N = oportunidades de dificuldade baixa ÷ M.N do dia (acima de 1x dá para bater o dia só com tarefas fáceis)';
+  const R=rankData(orows.map(x=>({gv:String(x.F.gv),rn:String(x.F.rn),pdv:x.F.op+x.F.pdv,b:x.F.dif==='Baixo'?1:0})),lf,rest,L.ritmo);
+  document.getElementById('matRankTitle').textContent=`🚨 Mais atrasados no mês`;
+  document.getElementById('matRankSub').textContent=`Ordenado pelo menor % de validadas sobre a meta · Esperado = meta × ${(L.ritmo*100).toLocaleString('pt-BR',{maximumFractionDigits:1})}% do mês já passado · Atraso = esperado − validadas · Oport. fáceis = tarefas perto de concluir e de dificuldade baixa na rota de ${lbl}, para recuperar`;
   document.getElementById('matRankGv').innerHTML=rankTableHTML(R.gv,x=>opGvLbl(x.id));
   document.getElementById('matRankRn').innerHTML=rankTableHTML(R.rn.slice(0,10),x=>opRnLbl(x.id)+' <span class="muted small">· GV '+esc(x.gv)+'</span>');
 }
-function rankData(opps,leaves,rest){
+function rankData(opps,leaves,rest,ritmo){
   const mk=()=>({n:0,b:0,pdv:new Set(),meta:0,val:0});
   const G=new Map(),RN=new Map();
   leaves.forEach(l=>{ for(const [M,id] of [[G,l.gv],[RN,l.rn]]){ let o=M.get(id); if(!o){o=mk();o.id=id;o.gv=l.gv;M.set(id,o);} o.meta+=l.meta; o.val+=l.val; } });
   opps.forEach(x=>{ for(const [M,id] of [[G,x.gv],[RN,x.rn]]){ const o=M.get(id); if(!o) continue; o.n++; o.b+=x.b; o.pdv.add(x.pdv); } });
-  const fin=M=>[...M.values()].map(o=>(o.mn=rest>0?Math.max(0,o.meta-o.val)/rest:null,o.cov=o.mn?o.b/o.mn:null,o)).filter(o=>o.n>0).sort((a,b)=>b.n-a.n||b.b-a.b);
+  const fin=M=>[...M.values()].filter(o=>o.meta>0).map(o=>(o.mn=rest>0?Math.max(0,o.meta-o.val)/rest:null,o.pct=o.val/o.meta,o.esp=o.meta*ritmo,o.atraso=Math.max(0,o.meta*ritmo-o.val),o)).sort((a,b)=>a.pct-b.pct||b.atraso-a.atraso);
   return {gv:fin(G),rn:fin(RN)};
 }
 function rankTableHTML(list,name){
-  const n0=v=>Math.round(v||0).toLocaleString('pt-BR'), n1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1});
-  const med=i=>i===0?'🥇':(i===1?'🥈':(i===2?'🥉':(i+1)+'º'));
-  let h='<colgroup><col style="width:8%"><col style="width:42%"><col style="width:12%"><col style="width:13%"><col style="width:11%"><col style="width:14%"></colgroup><thead><tr><th>#</th><th>Nome</th><th>Oport.</th><th>Dific. baixa</th><th>M.N</th><th>Cobre a M.N</th></tr></thead><tbody>';
-  if(!list.length) h+='<tr><td colspan="6" class="muted">Sem oportunidades com esses filtros.</td></tr>';
-  list.forEach((x,i)=>{ h+=`<tr class="${i<3?'top':''}"><td class="pos">${med(i)}</td><td>${name(x)}</td><td class="big">${n0(x.n)}</td><td>${n0(x.b)}</td><td>${n1(x.mn)}</td><td class="${x.cov==null?'':(x.cov>=1?'up':'down')}"><b>${x.cov==null?'—':x.cov.toLocaleString('pt-BR',{maximumFractionDigits:1})+'x'}</b></td></tr>`; });
+  const n0=v=>Math.round(v||0).toLocaleString('pt-BR'), n1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+  let h='<colgroup><col style="width:7%"><col style="width:33%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"></colgroup><thead><tr><th>#</th><th>Nome</th><th>Meta</th><th>Validadas</th><th>%</th><th>Atraso</th><th>M.N</th><th>Oport. fáceis</th></tr></thead><tbody>';
+  if(!list.length) h+='<tr><td colspan="8" class="muted">Sem dados com esses filtros.</td></tr>';
+  list.forEach((x,i)=>{ h+=`<tr class="${i<3?'top':''}"><td class="pos">${i<3?'🚨':(i+1)+'º'}</td><td>${name(x)}</td><td>${n0(x.meta)}</td><td>${n0(x.val)}</td><td class="${x.pct>=1?'up':'down'}"><b>${pc(x.pct)}</b></td><td class="${x.atraso>0?'down':'up'}"><b>${x.atraso>0?'−'+n0(x.atraso):'em dia'}</b></td><td>${n1(x.mn)}</td><td>${n0(x.b)}</td></tr>`; });
   return h+'</tbody>';
 }
 
@@ -2156,7 +2155,7 @@ td.ac{background:#f6f9fd}td.acT{background:#eaf1fb;font-weight:700}
 .tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700}.tB{background:#e3f3e6;color:#0b6b1c}.tM{background:#fff1d6;color:#8a5a00}.tA{background:#fde2e2;color:#a11}
 .pf{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px}.pf select,.pf input{min-width:150px;font:inherit;font-size:14px;padding:7px 10px;border:1px solid #cfd6e2;border-radius:8px}
 .st{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#eef0f4;color:#555}.sV{background:#e3f3e6;color:#0b6b1c}.sH{background:#fff1d6;color:#8a5a00}
-.rk{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:10px}.rk h3{font-size:14px;margin:0 0 6px}.rt td{text-align:center}.rt td:nth-child(2){text-align:left}.rt tr.top td{background:#fff8e1}.rt td.big{font-weight:700;font-size:15px;color:#0b4e9c}
+.rk{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:10px}.rk h3{font-size:14px;margin:0 0 6px}.rt td{text-align:center}.rt td:nth-child(2){text-align:left}.rt tr.top td{background:#fdecec}.rt td.big{font-weight:700;font-size:15px;color:#0b4e9c}
 @media (max-width:900px){.rk{grid-template-columns:1fr}}
 .foot{font-size:11px;color:#8a93a3;text-align:center;margin:10px 0 20px}
 @media print{header,.card{break-inside:avoid}.noprint{display:none}body{background:#fff}.card{border:0;padding:6px 0}}
@@ -2211,9 +2210,8 @@ function render(){
   const mk=()=>({n:0,b:0,meta:0,val:0}), RG=new Map(), RR=new Map();
   L.forEach(l=>{ [[RG,l.gv,l],[RR,l.rn,l]].forEach(([M,id])=>{ let q=M.get(id); if(!q){q=mk();q.id=id;q.gv=l.gv;q.gvN=l.gvN;q.rnN=l.rnN;M.set(id,q);} q.meta+=l.meta; q.val+=l.val; }); });
   O.forEach(x=>{ [[RG,x.gv],[RR,x.rn]].forEach(([M,id])=>{ const q=M.get(id); if(q){q.n++; q.b+=x.b;} }); });
-  const fin=M=>[...M.values()].map(q=>(q.mn=D.du.rest>0?Math.max(0,q.meta-q.val)/D.du.rest:null,q.cov=q.mn?q.b/q.mn:null,q)).filter(q=>q.n>0).sort((a,b)=>b.n-a.n||b.b-a.b);
-  const med=i=>i===0?'🥇':(i===1?'🥈':(i===2?'🥉':(i+1)+'º'));
-  const rt=(list,nm)=>'<colgroup><col style="width:9%"><col style="width:39%"><col><col><col><col></colgroup><thead><tr><th>#</th><th>Nome</th><th>Oport.</th><th>Dific. baixa</th><th>M.N</th><th>Cobre a M.N</th></tr></thead><tbody>'+(list.length?list.map((q,i)=>'<tr class="'+(i<3?'top':'')+'"><td>'+med(i)+'</td><td>'+nm(q)+'</td><td class="big">'+n0(q.n)+'</td><td>'+n0(q.b)+'</td><td>'+n1(q.mn)+'</td><td class="'+(q.cov==null?'':(q.cov>=1?'up':'down'))+'"><b>'+(q.cov==null?'—':q.cov.toLocaleString('pt-BR',{maximumFractionDigits:1})+'x')+'</b></td></tr>').join(''):'<tr><td colspan="6">Sem oportunidades com esses filtros.</td></tr>')+'</tbody>';
+  const fin=M=>[...M.values()].filter(q=>q.meta>0).map(q=>(q.mn=D.du.rest>0?Math.max(0,q.meta-q.val)/D.du.rest:null,q.pct=q.val/q.meta,q.atraso=Math.max(0,q.meta*D.ritmo-q.val),q)).sort((a,b)=>a.pct-b.pct||b.atraso-a.atraso);
+  const rt=(list,nm)=>'<colgroup><col style="width:7%"><col style="width:33%"><col><col><col><col><col><col></colgroup><thead><tr><th>#</th><th>Nome</th><th>Meta</th><th>Validadas</th><th>%</th><th>Atraso</th><th>M.N</th><th>Oport. fáceis</th></tr></thead><tbody>'+(list.length?list.map((q,i)=>'<tr class="'+(i<3?'top':'')+'"><td>'+(i<3?'🚨':(i+1)+'º')+'</td><td>'+nm(q)+'</td><td>'+n0(q.meta)+'</td><td>'+n0(q.val)+'</td><td class="'+(q.pct>=1?'up':'down')+'"><b>'+pc(q.pct)+'</b></td><td class="'+(q.atraso>0?'down':'up')+'"><b>'+(q.atraso>0?'−'+n0(q.atraso):'em dia')+'</b></td><td>'+n1(q.mn)+'</td><td>'+n0(q.b)+'</td></tr>').join(''):'<tr><td colspan="8">Sem dados com esses filtros.</td></tr>')+'</tbody>';
   document.getElementById('rkG').innerHTML=rt(fin(RG),q=>'GV '+q.id+(q.gvN?' · '+q.gvN:''));
   document.getElementById('rkR').innerHTML=rt(fin(RR).slice(0,10),q=>'RN '+q.id+(q.rnN?' · '+q.rnN:'')+' <span style="color:#8a93a3;font-size:11px">· GV '+q.gv+'</span>');
   renderPlan();
@@ -2255,8 +2253,8 @@ so.onchange=()=>{fillGv();fillRn();render();}; sg.onchange=()=>{fillRn();render(
 <div class="card"><h2>🎯 Oportunidades da rota · <span class="dl"></span></h2><div class="sub">Tarefas pendentes perto de concluir: falta 1 ou 2 SKUs, ou faturamento com 70% ou mais vendido</div><br>
 <table><colgroup><col style="width:34%"><col><col><col><col><col><col></colgroup><thead><tr class="gh"><th></th><th></th><th colspan="5" class="ga">Perto de concluir na rota</th></tr>
 <tr><th>Operação / GV / RN</th><th>PDVs</th><th>Falta 1 SKU</th><th>Falta 2 SKUs</th><th>Fat. ≥ 70%</th><th>Total</th><th>Dific. baixa</th></tr></thead><tbody id="ob"></tbody></table></div>
-<div class="card"><h2>🏆 Maiores oportunidades · <span class="dl"></span></h2><div class="sub">Quem tem mais tarefas perto de concluir na rota · Cobre a M.N = oportunidades de dificuldade baixa ÷ M.N do dia (acima de 1x dá para bater o dia só com tarefas fáceis)</div>
-<div class="rk"><div><h3>GVs</h3><table class="rt" id="rkG"></table></div><div><h3>Top 10 RNs</h3><table class="rt" id="rkR"></table></div></div></div>
+<div class="card"><h2>🚨 Mais atrasados no mês</h2><div class="sub">Ordenado pelo menor % de validadas sobre a meta · Atraso = meta × % do mês já passado − validadas · Oport. fáceis = tarefas perto de concluir e de dificuldade baixa na rota de <span class="dl"></span>, para recuperar</div>
+<div class="rk"><div><h3>GVs</h3><table class="rt" id="rkG"></table></div><div><h3>10 RNs mais atrasados</h3><table class="rt" id="rkR"></table></div></div></div>
 <div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h2 id="ptitle">📋 Planificador de tarefas</h2><div class="sub" id="lc"></div></div><button class="noprint" id="xls">⬇ Baixar Excel</button></div>
 <div class="pf noprint"><label>Dia de visita<select id="f_dia"></select></label><label>PDV<input id="f_pdv" placeholder="código ou nome"></label><label>Indústria<select id="f_ind"></select></label><label>Cluster<select id="f_cl"></select></label><label>Dificuldade<select id="f_dif"></select></label><label>Status<select id="f_st"></select></label><button id="f_clear" style="background:#fff;color:#0b4e9c;border:1px solid #cfd6e2">Limpar filtros</button></div>
 <div class="sub" id="ldif" style="margin:6px 0 10px"></div>
