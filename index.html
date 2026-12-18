@@ -228,6 +228,9 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 #esTable th.esGy{background:#e3e6eb;color:#2b2f36}
 #esTable td.esGy{background:#eef0f3;font-weight:600}
 #esTable td.esGc{font-weight:400}
+.esCora{display:flex;flex-direction:column;align-items:center;gap:3px}
+.esCoraT{font-size:11px;font-weight:700;color:var(--brand);letter-spacing:.03em}
+.esCora .btn{min-width:48px}
 #esTable.esNeg{font-size:11px}
 #esTable.esNeg th{font-size:9px;letter-spacing:0;overflow-wrap:normal}
 #esTable th.esPc{background:#8a6d00}
@@ -441,6 +444,7 @@ D-1 e M-1 são automáticos.">ⓘ</span>
       <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
         <input id="esSearch" placeholder="Buscar código ou descrição…" style="font:inherit;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);min-width:240px">
         <select id="esCat" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></select>
+        <div id="esCora" class="esCora"><div class="esCoraT">Importar Estoque Cora</div><div class="row" style="gap:6px"><button class="btn small" data-op="PM">PM</button><button class="btn small" data-op="LP">LP</button><button class="btn small" data-op="AB">AB</button></div></div>
         <div class="seg" id="esFlt"><button data-f="" class="on">Todos</button><button data-f="crit">🔴 Menos de 1 dia</button><button data-f="zero">Zerados</button><button data-f="puxar">A puxar</button></div>
         <div id="esNegPar" class="row" style="gap:8px;align-items:center" hidden></div>
         <button class="btn small" id="esXls" style="margin-left:auto">⬇ Excel</button>
@@ -2694,6 +2698,8 @@ function esSetVend(V){
   ES.vend={ym:V.ym,ops:V.ops,name:V.name,at:Date.now(),date:today,day:V.day||null}; delete V.d1;
 }
 document.getElementById('esUp').onclick=()=>document.getElementById('esFile').click();
+// Estoque total: um botão por operação para o estoque (grade) da Cora
+document.querySelectorAll('#esCora button').forEach(b=>b.onclick=()=>{ document.getElementById('esUpOp').value=b.dataset.op; document.getElementById('esFile').click(); });
 document.getElementById('esUpOp').onchange=e=>{};
 document.getElementById('esFile').onchange=async e=>{
   const op=document.getElementById('esUpOp').value, st=document.getElementById('esStatus'); const all=[], bad=[];
@@ -2711,7 +2717,7 @@ function esRender(){
   if(!ES) return;
   const D=esDias(), v=ESV.v, isF=ES_OPS.includes(v);
   document.querySelectorAll('#esSub button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
-  document.getElementById('esFlt').style.display=isF?'':'none'; document.getElementById('esNegPar').style.display='none';
+  document.getElementById('esFlt').style.display=isF?'':'none'; document.getElementById('esNegPar').style.display='none'; document.getElementById('esCora').style.display=v==='ET'?'':'none';
   if(isF) document.getElementById('esUpOp').value=v;
   document.getElementById('esDU').innerHTML=`Dias úteis: <b>${D.DU.tot}</b> · Dias acumulados: <b>${D.DA}</b>`;
   // status das fontes
