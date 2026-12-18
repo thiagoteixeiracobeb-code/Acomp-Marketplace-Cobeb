@@ -1736,7 +1736,7 @@ function tkDifficulty(){
   }
 }
 function tkCompute(){
-  if(_tkC.ver===TK.ver) return _tkC;
+  if(_tkC.ver===TK.ver&&_tkC.db===DB) return _tkC;
   const mesM=tkMetrics(TK.mes,true), hojeM=tkMetrics(TK.ped,false), hasMes=!!TK.mes, hasPed=!!TK.ped;
   const rows=TK.tasks?TK.tasks.rows:[];
   const indWithProd=new Set(); if(TK.cad) TK.cad.prod.forEach(p=>indWithProd.add(indKey(p.ind)));
@@ -1762,7 +1762,8 @@ function tkCompute(){
   const byConv=cv=>cv<0.10?'Alto':(cv<0.20?'Médio':'Baixo');
   for(const t of rows){ const a=byTxt.get(t.txt), b=byInd.get(t.ind); const cv=a.n>=30?a.v/a.n:(b.n?b.v/b.n:0); t.conv=cv;
   }
-  _tkC={ver:TK.ver}; tkDifficulty(); return _tkC;
+  tkSsApply(rows);
+  _tkC={ver:TK.ver,db:DB}; tkDifficulty(); return _tkC;
 }
 function tkDU(y,m,ateDia){ const last=new Date(y,m,0).getDate(); let tot=0,pas=0;
   for(let d=1;d<=last;d++){ const w=new Date(y,m-1,d).getDay(), key=String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
@@ -1799,31 +1800,31 @@ function renderTarefas(){
   // oportunidades do dia: tarefas pendentes, dificuldade Baixo, de PDVs com visita hoje
   const hojeCod=DIA_ORD[(new Date().getDay()+6)%7];
   const isOpo=t=>t.val!==1&&!t.hoje&&t.dif==='Baixo'&&t.difBy!=='atingida'&&pdvDia(t)===hojeCod;
-  for(const t of TK.tasks.rows){ let a=agg.get(t.setor); if(!a){a={tt:0,val:0,hoje:0,opo:0,ops:new Map(),gv:t.gv};agg.set(t.setor,a);} a.tt++; a.val+=t.val; a.hoje+=t.hoje; if(isOpo(t)) a.opo++; a.ops.set(t.op,(a.ops.get(t.op)||0)+1); }
+  for(const t of TK.tasks.rows){ let a=agg.get(t.setor); if(!a){a={tt:0,val:0,hoje:0,opo:0,nv:0,ops:new Map(),gv:t.gv};agg.set(t.setor,a);} a.tt++; a.val+=t.val; if(t.ssOk&&t.val!==1) a.nv++; a.hoje+=t.hoje; if(isOpo(t)) a.opo++; a.ops.set(t.op,(a.ops.get(t.op)||0)+1); }
   const rns=new Set([...agg.keys(), ...(TK.cad?[...TK.cad.rn.keys()]:[])]);
   const tree={};
-  for(const rn of rns){ const a=agg.get(rn)||{tt:0,val:0,hoje:0,opo:0,ops:new Map(),gv:null}, c=TK.cad&&TK.cad.rn.get(rn);
+  for(const rn of rns){ const a=agg.get(rn)||{tt:0,val:0,hoje:0,opo:0,nv:0,ops:new Map(),gv:null}, c=TK.cad&&TK.cad.rn.get(rn);
     const opL=c&&c.op?c.op:([...a.ops.entries()].sort((x,y)=>y[1]-x[1])[0]||['—'])[0], op=opShortTK(opL), gv=c?c.gv:(a.gv||String(Math.floor(+rn/10)));
-    tree[op]=tree[op]||{}; tree[op][gv]=tree[op][gv]||[]; tree[op][gv].push({rn,meta:c?c.meta:0,tt:a.tt,val:a.val,hoje:a.hoje,opo:a.opo}); }
-  const calc=(meta,tt,val,hoje,opo)=>{ const mn=DU.rest>0?Math.max(0,meta-val)/DU.rest:null; return {meta,tt,val,hoje,opo,pct:meta?val/meta:null,mn,gap:mn!=null?hoje-mn:null}; };
-  const rows=[]; let T={meta:0,tt:0,val:0,hoje:0,opo:0};
+    tree[op]=tree[op]||{}; tree[op][gv]=tree[op][gv]||[]; tree[op][gv].push({rn,meta:c?c.meta:0,tt:a.tt,val:a.val,hoje:a.hoje,opo:a.opo,nv:a.nv}); }
+  const calc=(meta,tt,val,hoje,opo,nv)=>{ const mn=DU.rest>0?Math.max(0,meta-val)/DU.rest:null; return {meta,tt,val,hoje,opo,nv,pct:meta?val/meta:null,mn,gap:mn!=null?hoje-mn:null}; };
+  const rows=[]; let T={meta:0,tt:0,val:0,hoje:0,opo:0,nv:0};
   const opOrder=['PM','LP','AB'].filter(o=>tree[o]).concat(Object.keys(tree).filter(o=>!['PM','LP','AB'].includes(o)));
-  for(const op of opOrder){ const O={meta:0,tt:0,val:0,hoje:0,opo:0}; const opRows=[];
-    for(const gv of Object.keys(tree[op]).sort((a,b)=>+a-+b)){ const G={meta:0,tt:0,val:0,hoje:0,opo:0}; const rnRows=[];
-      for(const r of tree[op][gv].sort((a,b)=>+a.rn-+b.rn)){ ['meta','tt','val','hoje','opo'].forEach(k=>G[k]+=r[k]);
-        rnRows.push({lv:3,id:op+'|'+gv+'|'+r.rn,par:op+'|'+gv,name:`RN ${r.rn}`+(rnName(r.rn)?' · '+rnName(r.rn):''),...calc(r.meta,r.tt,r.val,r.hoje,r.opo)}); }
-      ['meta','tt','val','hoje','opo'].forEach(k=>O[k]+=G[k]);
-      opRows.push({lv:2,id:op+'|'+gv,par:op,name:`GV ${gv}`+(gvName(gv)?' · '+gvName(gv):''),...calc(G.meta,G.tt,G.val,G.hoje,G.opo)},...rnRows); }
-    ['meta','tt','val','hoje','opo'].forEach(k=>T[k]+=O[k]);
-    rows.push({lv:1,id:op,par:'TT',name:opLongTK[op]||op,...calc(O.meta,O.tt,O.val,O.hoje,O.opo)},...opRows); }
-  const TT=calc(T.meta,T.tt,T.val,T.hoje,T.opo); rows.unshift({lv:0,id:'TT',par:null,name:'Cobeb Total',...TT});
+  for(const op of opOrder){ const O={meta:0,tt:0,val:0,hoje:0,opo:0,nv:0}; const opRows=[];
+    for(const gv of Object.keys(tree[op]).sort((a,b)=>+a-+b)){ const G={meta:0,tt:0,val:0,hoje:0,opo:0,nv:0}; const rnRows=[];
+      for(const r of tree[op][gv].sort((a,b)=>+a.rn-+b.rn)){ ['meta','tt','val','hoje','opo','nv'].forEach(k=>G[k]+=r[k]);
+        rnRows.push({lv:3,id:op+'|'+gv+'|'+r.rn,par:op+'|'+gv,name:`RN ${r.rn}`+(rnName(r.rn)?' · '+rnName(r.rn):''),...calc(r.meta,r.tt,r.val,r.hoje,r.opo,r.nv)}); }
+      ['meta','tt','val','hoje','opo','nv'].forEach(k=>O[k]+=G[k]);
+      opRows.push({lv:2,id:op+'|'+gv,par:op,name:`GV ${gv}`+(gvName(gv)?' · '+gvName(gv):''),...calc(G.meta,G.tt,G.val,G.hoje,G.opo,G.nv)},...rnRows); }
+    ['meta','tt','val','hoje','opo','nv'].forEach(k=>T[k]+=O[k]);
+    rows.push({lv:1,id:op,par:'TT',name:opLongTK[op]||op,...calc(O.meta,O.tt,O.val,O.hoje,O.opo,O.nv)},...opRows); }
+  const TT=calc(T.meta,T.tt,T.val,T.hoje,T.opo,T.nv); rows.unshift({lv:0,id:'TT',par:null,name:'Cobeb Total',...TT});
   if(TK.grp==='gv'){ // Cobeb → GV (unificado entre operações) → RN
     const G=new Map();
     for(const op of Object.keys(tree)) for(const gv of Object.keys(tree[op])) for(const r of tree[op][gv]){ let g=G.get(gv); if(!g){g={ops:new Set(),rns:[]};G.set(gv,g);} g.ops.add(op); g.rns.push({...r,op}); }
     rows.length=0; rows.push({lv:0,id:'TT',par:null,name:'Cobeb Total',...TT});
-    for(const gv of [...G.keys()].sort((a,b)=>+a-+b)){ const g=G.get(gv), S={meta:0,tt:0,val:0,hoje:0,opo:0}; g.rns.forEach(r=>['meta','tt','val','hoje','opo'].forEach(k=>S[k]+=r[k]));
-      rows.push({lv:1,id:'G'+gv,par:'TT',name:`GV ${gv}`+(gvName(gv)?' · '+gvName(gv):'')+' · '+[...g.ops].join(' + '),...calc(S.meta,S.tt,S.val,S.hoje,S.opo)});
-      g.rns.sort((a,b)=>+a.rn-+b.rn).forEach(r=>rows.push({lv:2,id:'G'+gv+'|'+r.rn,par:'G'+gv,name:`RN ${r.rn}`+(rnName(r.rn)?' · '+rnName(r.rn):'')+(g.ops.size>1?' · '+r.op:''),...calc(r.meta,r.tt,r.val,r.hoje,r.opo)})); }
+    for(const gv of [...G.keys()].sort((a,b)=>+a-+b)){ const g=G.get(gv), S={meta:0,tt:0,val:0,hoje:0,opo:0,nv:0}; g.rns.forEach(r=>['meta','tt','val','hoje','opo','nv'].forEach(k=>S[k]+=r[k]));
+      rows.push({lv:1,id:'G'+gv,par:'TT',name:`GV ${gv}`+(gvName(gv)?' · '+gvName(gv):'')+' · '+[...g.ops].join(' + '),...calc(S.meta,S.tt,S.val,S.hoje,S.opo,S.nv)});
+      g.rns.sort((a,b)=>+a.rn-+b.rn).forEach(r=>rows.push({lv:2,id:'G'+gv+'|'+r.rn,par:'G'+gv,name:`RN ${r.rn}`+(rnName(r.rn)?' · '+rnName(r.rn):'')+(g.ops.size>1?' · '+r.op:''),...calc(r.meta,r.tt,r.val,r.hoje,r.opo,r.nv)})); }
   }
   const ritmo=DU.tot?DU.pas/DU.tot:null, tend=DU.pas?TT.val/DU.pas*DU.tot:null, tendP=tend!=null&&TT.meta?tend/TT.meta:null;
   const f0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), f1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
@@ -1838,11 +1839,11 @@ function renderTarefas(){
   const isOpen=id=>TK.open.has('ALL')||TK.open.has(id);
   const vis=r=>{ if(r.lv===0) return true; if(r.lv===1) return isOpen('TT'); if(r.lv===2) return isOpen('TT')&&isOpen(r.par); return isOpen('TT')&&isOpen(r.par.split('|')[0])&&isOpen(r.par); };
   const kids=id=>rows.some(r=>r.par===id);
-  let h='<colgroup><col style="width:28%">'+'<col style="width:8%">'.repeat(9)+'</colgroup><thead><tr class="grpHead"><th></th><th colspan="4" class="gAc">Acumulado do mês</th><th colspan="5" class="gPd">☀ Parcial do dia</th></tr><tr><th>'+(TK.grp==='gv'?'GV / RN':'Operação / GV / RN')+'</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd" title="Tarefas pendentes de dificuldade Baixo em PDVs com visita hoje">Oport. baixa</th><th class="pd">Hoje</th><th class="pd">% M.N</th><th class="pd">GAP</th></tr></thead><tbody>';
+  let h='<colgroup><col style="width:24%">'+'<col style="width:7.6%">'.repeat(10)+'</colgroup><thead><tr class="grpHead"><th></th><th colspan="5" class="gAc">Acumulado do mês</th><th colspan="5" class="gPd">☀ Parcial do dia</th></tr><tr><th>'+(TK.grp==='gv'?'GV / RN':'Operação / GV / RN')+'</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th title="Tarefas em que, pelo Relatório Self Service, o PDV já comprou o que a tarefa pede (status ok), mas o BEES Force ainda não validou">OK s/ validação</th><th class="pd pd1">M.N</th><th class="pd" title="Tarefas pendentes de dificuldade Baixo em PDVs com visita hoje">Oport. baixa</th><th class="pd">Hoje</th><th class="pd">% M.N</th><th class="pd">GAP</th></tr></thead><tbody>';
   rows.filter(vis).forEach(r=>{ const k=kids(r.id);
     h+=`<tr class="lv${r.lv} ${k?'tog':''}" data-id="${esc(r.id)}"><td>${k?`<span class="caret">${isOpen(r.id)?'▾':'▸'}</span>`:'<span class="caret"></span>'}${esc(r.name)}</td>
       <td>${r.meta?f0(r.meta):'—'}</td><td>${f0(r.tt)}</td><td>${f0(r.val)}</td>
-      <td class="${r.pct==null?'':(r.pct>=1?'up':'down')}">${pc(r.pct)}</td><td class="pd pd1">${f1(r.mn)}</td><td class="pd">${f0(r.opo)}</td><td class="pd"><b>${f0(r.hoje)}</b></td>
+      <td class="${r.pct==null?'':(r.pct>=1?'up':'down')}">${pc(r.pct)}</td><td class="${r.nv?'down':''}">${TK.ssOn?(r.nv?'<b>'+f0(r.nv)+'</b>':'0'):'—'}</td><td class="pd pd1">${f1(r.mn)}</td><td class="pd">${f0(r.opo)}</td><td class="pd"><b>${f0(r.hoje)}</b></td>
       ${(()=>{const a=r.mn?r.hoje/r.mn:null; return `<td class="pd ${a==null?'':(a>=1?'up':'down')}">${a==null?'—':pc(a)}</td>`;})()}
       <td class="pd ${r.gap==null?'':(r.gap>=0?'up':'down')}"><b>${r.gap==null?'—':(r.gap>0?'▲ +':'▼ ')+f1(Math.abs(r.gap))}</b></td></tr>`; });
   document.querySelectorAll('#tkLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===TK.lvl));
@@ -1883,6 +1884,33 @@ function renderTarefas(){
 
 /* ---------- Lista de tarefas por indústria e cluster ---------- */
 const TKM={f:{}};
+// Status pelo Relatório Self Service (substitui o 03.05.09 da planilha): o PDV comprou no mês o que a tarefa pede?
+// t.ss = real pelo Self Service · t.ssOk = atingiu a meta da tarefa · usado para achar tarefas "ok" que o BEES não validou
+function tkSsMonth(){ const ma=TK.tasks&&TK.tasks.ym&&TK.tasks.ym.match(/([A-Za-zç]{3})\/?(\d{2,4})/); if(!ma) return null;
+  const mi=MESES.findIndex(x=>normS(x)===normS(ma[1])); if(mi<0) return null; const y=+ma[2]<100?2000+ +ma[2]:+ma[2]; return y*100+mi+1; }
+function tkSsMetrics(ym){
+  if(!DB||!ym) return null;
+  const mercInd=new Set(); if(TK.cad) TK.cad.prod.forEach(p=>{ if(p.seg==='MERCEARIA') mercInd.add(indKey(p.ind)); });
+  const SS_FORN={UNIAOBOSCATTI:'MIDAS'}; // no Self Service a Midas vem como fornecedor União Boscatti
+  const fk=DB.dict.forn.map(v=>{ const k=indKey(v); return SS_FORN[k]||k; }), pk=DB.dict.pdv, M=new Map(); let n=0;
+  for(let i=0;i<DB.n;i++){ if(DB.ano[i]*100+DB.mes[i]!==ym) continue; n++;
+    const key=pk[DB.cols.pdv[i]]; let x=M.get(key); if(!x){x={fat:0,merc:new Set(),agua:new Set(),mkp:new Set(),ind:new Map(),fatInd:new Map(),skuV:new Map()};M.set(key,x);}
+    const ik=fk[DB.cols.forn[i]], v=DB.gmv[i], sk=DB.sku[i];
+    x.fat+=v; x.fatInd.set(ik,(x.fatInd.get(ik)||0)+v);
+    const sv=ik+'|'+sk; x.skuV.set(sv,(x.skuV.get(sv)||0)+v); }
+  if(!n) return null;
+  // SKU conta como comprado se o valor líquido no mês ficou positivo
+  M.forEach(x=>{ x.skuV.forEach((v,sv)=>{ if(v<=0.009) return; const j=sv.lastIndexOf('|'), ik=sv.slice(0,j), sk=sv.slice(j+1);
+    x.mkp.add(sv); if(ik==='MIDAS'||ik==='MINALBA') x.agua.add(sv); if(mercInd.has(ik)) x.merc.add(sv);
+    let st=x.ind.get(ik); if(!st){st=new Set();x.ind.set(ik,st);} st.add(sv); }); delete x.skuV; });
+  return M;
+}
+function tkSsApply(rows){
+  const M=tkSsMetrics(tkSsMonth()); TK.ssOn=!!M;
+  for(const t of rows){ t.ss=null; t.ssOk=false; if(!M||!t.ind||t.ind==='SEM INDÚSTRIA'||t.qtd==null) continue;
+    const x=M.get(String(t.op)+' | '+String(t.pdv)), p=tkPick(x,t.ind,t.fat?'FAT':'SKU');
+    t.ss=p.sum!=null?Math.round(p.sum*100)/100:p.set.size; t.ssOk=t.ss>=t.qtd; }
+}
 function tkStatus(t){ return t.val===1?'Validada':(t.hoje?'Completa hoje':'Pendente'); }
 const IND_LABEL={MKP:'Marketplace (mix de SKUs)',AGUA:'ÁGUA',CIAMULLER:'CIA MULLER',MDIASBRANCO:'M. DIAS BRANCO',PERNOD:'PERNOD RICARD'};
 function tkIndName(k){ return IND_LABEL[k]||k; }
