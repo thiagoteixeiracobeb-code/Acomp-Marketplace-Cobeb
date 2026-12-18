@@ -1347,7 +1347,7 @@ function renderMetas(){
   const ehHoje=isCurM&&MS.ate===hojeISO;
   const ateDia=Math.min(last,Math.max(0,+MS.ate.slice(8,10)-(ehHoje?1:0)));
   const DU=diasUteis(y,m,ateDia);
-  document.getElementById('mDU').textContent=`Dias úteis: ${DU.pas} passados de ${DU.tot} · faltam ${DU.rest}${ehHoje?' (hoje incluído)':''} · sábado não conta`;
+  document.getElementById('mDU').innerHTML=`Dias úteis: <b>${DU.tot}</b><br>Dias acumulados: <b>${DU.pas}</b>`;
 
   if(!METAS){info.textContent='Nenhuma planilha de metas carregada.';['mkpis','tMetas','metasWarn'].forEach(i=>document.getElementById(i).innerHTML='');if(chMetas){chMetas.destroy();chMetas=null;}return;}
   info.textContent='Metas: '+METAS.name;
