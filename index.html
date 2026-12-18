@@ -227,6 +227,12 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 #esTable td.esG{background:#c6efce;color:#006100}
 #esTable th.esGy{background:#e3e6eb;color:#2b2f36}
 #esTable td.esGy{background:#eef0f3;font-weight:600}
+#esTable td.esGc{font-weight:400}
+#esTable tr.esGrp th{background:transparent;padding:0;height:26px;top:0;border:none}
+#esTable tr.esGrp th.esGyH{background:#d5d9e0;color:#2b2f36;font-size:11px;letter-spacing:.08em;border-radius:8px 8px 0 0}
+#esTable tr.esGrp+tr th{top:26px}
+#esTable tr.esGrp th:first-child{border-radius:0}
+@media (prefers-color-scheme: dark){#esTable tr.esGrp th.esGyH{background:#3a3f48;color:#e6e8ec}#esTable td.esGy{background:#24272c}#esTable th.esGy{background:#3a3f48;color:#e6e8ec}}
 #esTable td.esAj.esG{background:transparent;color:#0a8a2a;font-weight:800}
 #esTable td.esAj.esR{background:transparent;color:#d32f2f;font-weight:800}
 #esTable td.esPx{color:var(--brand);font-weight:700}
@@ -2607,7 +2613,7 @@ const esFmt=(v,d=0)=>v==null||!isFinite(v)?'–':v.toLocaleString('pt-BR',{minim
 const esR=v=>v==null||!isFinite(v)?'–':'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const esF2=v=>esFmt(v,2);
 // colunas de largura fixa: código, descrição mais larga e o resto dividido igualmente (cabe na tela sem barra horizontal)
-function esColg(h){ const n=(h.match(/<th[ >]/g)||[]).length; if(!n) return ''; const w=(100-5-17)/(n-2); return '<colgroup><col style="width:5%"><col style="width:17%">'+`<col style="width:${w}%">`.repeat(n-2)+'</colgroup>'; }
+function esColg(h){ const hh=h.includes('esGrp')?h.slice(h.indexOf('</tr>')+5):h; const n=((hh.split('</thead>')[0]).match(/<th[ >]/g)||[]).length; if(!n) return ''; const w=(100-5-17)/(n-2); return '<colgroup><col style="width:5%"><col style="width:17%">'+`<col style="width:${w}%">`.repeat(n-2)+'</colgroup>'; }
 const esP=v=>v==null||!isFinite(v)?'–':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
 
 // ---------- dias (mesma regra das outras abas: hoje conta como dia acumulado) ----------
@@ -2744,8 +2750,8 @@ function esRender(){
     const rows=L.map(([cat,c,d])=>{ const p=ES.p0111[c]||{}, f=p.f||0, E=esCustoMedio(c), F=esVenda(c), G=F!=null&&E?F/E-1:null;
       return {cat,c,d:d||p.d,f,E,F,G,vf:E*(1+P.func/100),tm:E*(1+P.med/100),tn:E*(1+P.min/100),aj:G==null?'–':(G>=P.lim/100?'Não':'Sim'),su:E*(1+P.sug/100)}; });
     K.innerHTML=[['Itens',esFmt(rows.length),''],['Precisam de ajuste de TTV',esFmt(rows.filter(r=>r.aj==='Sim').length),`MKUP abaixo de ${P.lim}%`]].map(x=>`<div class="kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
-    h=`<thead><tr><th>Código</th><th class="esD">Descrição</th><th>Qtde em cx</th><th>Custo R$</th><th>Venda R$</th><th>TTV cx R$</th><th>MKUP</th><th>Venda func.</th><th>Venda func. cx</th><th class="esGy">TTV médio</th><th>TTV cx</th><th class="esGy">TTV mín.</th><th>TTV cx</th><th>Ajuste de TTV</th><th>Sugestão</th><th>TTV cx</th></tr></thead><tbody>`;
-    h+=esGroup(rows,16,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td><td>${esFmt(r.f)}</td><td>${r.E?esF2(r.E):'–'}</td><td>${r.F!=null?esF2(r.F):'–'}</td><td>${r.F!=null?esF2(r.F*r.f):'–'}</td><td>${esP(r.G)}</td><td>${esF2(r.vf)}</td><td>${esF2(r.vf*r.f)}</td><td class="esGy">${esF2(r.tm)}</td><td>${esF2(r.tm*r.f)}</td><td class="esGy">${esF2(r.tn)}</td><td>${esF2(r.tn*r.f)}</td><td class="esAj ${r.aj==='Sim'?'esR':(r.aj==='Não'?'esG':'')}" ${r.aj==='–'?'title="Sem custo ou sem preço na política"':''}>${r.aj}</td><td>${esF2(r.su)}</td><td>${esF2(r.su*r.f)}</td></tr>`)+'</tbody>';
+    h=`<thead><tr class="esGrp"><th colspan="9"></th><th colspan="4" class="esGyH">TTV Ações</th><th colspan="3"></th></tr><tr><th>Código</th><th class="esD">Descrição</th><th>Qtde em cx</th><th>Custo R$</th><th>Venda R$</th><th>TTV cx R$</th><th>MKUP</th><th>Venda func.</th><th>Venda func. cx</th><th class="esGy">TTV médio</th><th class="esGy">TTV cx</th><th class="esGy">TTV mín.</th><th class="esGy">TTV cx</th><th>Ajuste de TTV</th><th>Sugestão</th><th>TTV cx</th></tr></thead><tbody>`;
+    h+=esGroup(rows,16,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td><td>${esFmt(r.f)}</td><td>${r.E?esF2(r.E):'–'}</td><td>${r.F!=null?esF2(r.F):'–'}</td><td>${r.F!=null?esF2(r.F*r.f):'–'}</td><td>${esP(r.G)}</td><td>${esF2(r.vf)}</td><td>${esF2(r.vf*r.f)}</td><td class="esGy">${esF2(r.tm)}</td><td class="esGy esGc">${esF2(r.tm*r.f)}</td><td class="esGy">${esF2(r.tn)}</td><td class="esGy esGc">${esF2(r.tn*r.f)}</td><td class="esAj ${r.aj==='Sim'?'esR':(r.aj==='Não'?'esG':'')}" ${r.aj==='–'?'title="Sem custo ou sem preço na política"':''}>${r.aj}</td><td>${esF2(r.su)}</td><td>${esF2(r.su*r.f)}</td></tr>`)+'</tbody>';
     foot='Custo = custo médio ponderado · Venda = TTV mín. da política ÷ fator · TTV cx = valor × qtde em cx · Ajuste de TTV = "Sim" quando o MKUP fica abaixo do limite.'; T.className='esNeg';
   }
   T.innerHTML=esColg(h)+h; document.getElementById('esFoot').textContent=foot;
