@@ -585,7 +585,7 @@ const DIM_LABEL = {op:'Operação',gv:'GV',setor:'RN',cidade:'Cidade',seg:'Segme
 const COLS = {
   op:['Operação','Operacao'], gv:['Código GV','Codigo GV'], setor:['5. Código Setor','Código Setor'],
   cidade:['Cidade'], seg:['Segmentação Primária','Segmentacao Primaria'],
-  forn:['Nome Fornec. Mktplace','Fornecedor'], fam:['Familia','Família'], marca:['Marca'], emb:['Pallet HL'], skucod:['Código Produto','Codigo Produto','Cód. Produto','Cod. Produto','Cód Produto','Código do Produto','Código SKU','Codigo SKU','Cód. SKU','Cod SKU','SKU','Cod. Item','Código Item'], pdv:['4. Código PDV','Código PDV','Codigo PDV'],
+  forn:['Nome Fornec. Mktplace','Fornecedor'], fam:['Familia','Família'], marca:['Marca'], emb:['Pallet HL'], skucod:['Código Abreviado Produto','Codigo Abreviado Produto','Código Produto','Codigo Produto','Cód. Produto','Cod. Produto','Cód Produto','Código do Produto','Código SKU','Codigo SKU','Cód. SKU','Cod SKU','SKU','Cod. Item','Código Item'], pdv:['4. Código PDV','Código PDV','Codigo PDV'],
   ano:['Ano'], mes:['Mês','Mes'], gmv:['Faturamento Market Place (GMV)','Faturamento'], ft:['3. Faturamento Total (Corrigido)','Faturamento Total (Corrigido)','Faturamento Total']
 };
 
@@ -771,6 +771,8 @@ document.getElementById('file').onchange=async e=>{
     info.textContent='Lendo '+f.name+'…';
     try{FILES.push(await readFile(f));}
     catch(err){FILES.push({name:f.name,error:err.message});}
+    // o mesmo Self Service (com código do produto e volume em cx) alimenta também a aba Estoque
+    try{ if(ES){ const g=await esUpload(f,'PM'); if(g.length){ await esSave(); ES_MSG='<b class="up">✔ Self Service: '+[...new Set(g)].join(', ')+'</b>'; } } }catch(err){ console.warn('estoque',err); }
   }
   e.target.value='';
   DB=BUILDER.ano.length?finalize(BUILDER):null;
@@ -2610,7 +2612,7 @@ const ES_OPS=['PM','LP','AB'], ES_OPN={PM:'Pará de Minas',LP:'Lagoa da Prata',A
 let ES=null, ES_MSG='';            // estado completo · última mensagem de importação
 const ESV={v:'PM',q:'',cat:'',f:'',neg:{func:5,med:12,min:8,sug:15,lim:15}};
 function esBlank(){ return {at:0,lists:{PM:[],LP:[],AB:[],NEG:[]},listET:[],grade:{PM:{},LP:{},AB:{}},custo:{PM:{},LP:{},AB:{}},p0111:{},pol:{},
-  vend:null,d1:null,m1:null,conf:{S:{PM:{},LP:{},AB:{}},V:{PM:{},LP:{},AB:{}}},names:{}}; }
+  vend:null,d1:null,m1:null,hist:{},conf:{S:{PM:{},LP:{},AB:{}},V:{PM:{},LP:{},AB:{}}},names:{}}; }
 async function esSave(){ ES.at=Date.now(); const ok=await TKSTORE.setRaw('estoque',ES); if(!ok){STORE_FAIL=true; storeWarn();} }
 async function esLoad(){
   const v=await TKSTORE.getRaw('estoque');
@@ -2633,16 +2635,23 @@ function esDias(){ const now=new Date(), y=now.getFullYear(), m=now.getMonth()+1
 // ---------- cálculo ----------
 function esCustoMedio(c){ let q=0,s=0; ES_OPS.forEach(o=>{ const g=Math.max(0,ES.grade[o][c]||0); q+=g; s+=g*(ES.custo[o][c]||0); }); return q? s/q : 0; }
 function esVenda(c){ const p=ES.pol[c], f=ES.p0111[c]&&ES.p0111[c].f; return p!=null&&f? p/f : null; }
+// média por dia = venda dos 3 últimos meses fechados ÷ dias úteis desses meses (janela anda sozinha quando um mês fecha)
+function esMediaMeses(){ const cur=esDias().ym; return Object.keys(ES.hist||{}).map(Number).filter(x=>x<cur).sort((a,b)=>b-a).slice(0,3).sort((a,b)=>a-b); }
+function esMediaInfo(){ const ms=esMediaMeses(); if(!ms.length) return null; const du=ms.reduce((s,ym)=>{ const y=Math.floor(ym/100), m=ym%100, last=new Date(y,m,0).getDate(); return s+diasUteis(y,m,last).tot; },0); return {ms,du}; }
+let _esMI=null;
+function esMedia(op,c){ const I=_esMI; if(!I) return null; let q=0; I.ms.forEach(ym=>{ const H=ES.hist[ym]; q+=(H&&H[op]&&H[op][c])||0; }); return q/I.du; }
+const esYmLbl=ym=>MESES[(ym%100)-1]+'/'+String(ym).slice(2,4);
 function esVendOp(op,c){ const V=ES.vend; return V&&V.ops[op]? (V.ops[op][c]||0) : 0; }
 function esRow(op,c,desc){
   const D=esDias(), p=ES.p0111[c]||{}, H=ES.grade[op][c]||0, I=p.pal||null, J=p.las||null;
   const E=esCustoMedio(c), F=esVenda(c), G=F!=null&&E? F/E-1 : null;
-  const N=esVendOp(op,c), M=N/D.DA, L=M>0? H/M : null;
-  const O=ES.d1&&ES.d1.ops[op]? (ES.d1.ops[op][c]||0) : null, P=ES.m1&&ES.m1.ops[op]? (ES.m1.ops[op][c]||0) : null;
+  const N=esVendOp(op,c), Mh=esMedia(op,c), M=Mh!=null? Mh : N/D.DA, L=M>0? H/M : null;
+  const O=ES.d1&&ES.d1.ops[op]? (ES.d1.ops[op][c]||0) : null, m1=esM1(), P=m1&&m1.ops[op]? (m1.ops[op][c]||0) : null;
   const S=ES.conf.S[op][c]??30, Vh=ES.conf.V[op][c]??null;
   const T=S*M-H, W=M>0? (H+(Vh||0))/M : null;
   return {op,c,desc:desc||p.d||'',palm:(p.palm&&p.palm[op])||'',E,F,G,H,I,J,K:I? H/I : null,L,M,N,O,P,Q:O!=null? N-O : null,S,T,Vh,W};
 }
+function esM1(){ const cur=esDias().ym, prev=(cur%100===1)?cur-89:cur-1; if(ES.hist&&ES.hist[prev]) return {ym:prev,ops:ES.hist[prev]}; return ES.m1; }
 function esFarolCls(r){ if(r.H<=0) return 'esZ'; if(r.L==null) return ''; return r.L<1?'esR':(r.L<3?'esY':'esG'); }
 
 // ---------- importação ----------
@@ -2670,8 +2679,8 @@ async function esUpload(file,opSel){
     if((H=esHdr(rows,['Cod.Produto','Quantidade','Filial']))){ const a=esCol(H.h,'Cod.Produto'), q=esCol(H.h,'Quantidade'), fl=esCol(H.h,'Filial'); const ops={PM:{},LP:{},AB:{}};
       rows.slice(H.i+1).forEach(r=>{ const c=esK(r[a]); if(!c||r[fl]==null) return; const op=+r[fl]===1?'PM':(+r[fl]===2?'LP':'AB'); ops[op][c]=(ops[op][c]||0)+esN(r[q]); });
       V={ym:esDias().ym,ops,name:file.name,day:null}; }
-    else { const h0=esHdr(rows,['Operação','Quantidade']);
-      if(h0){ const hh=h0.h, a=esCol(hh,'Código Produto','Codigo Produto','Cód. Produto','Cod. Produto','Cód Produto','Código do Produto','Cod.Produto','Código SKU','Codigo SKU','Código'), q=esCol(hh,'Quantidade (cx)','Quantidade','Qtd','Qtde'), o=esCol(hh,'Operação'),
+    else { const h0=esHdr(rows,['Operação','Volume (cx) Real'])||esHdr(rows,['Operação','Quantidade']);
+      if(h0){ const hh=h0.h, a=esCol(hh,'Código Abreviado Produto','Codigo Abreviado Produto','Código Produto','Codigo Produto','Cód. Produto','Cod. Produto','Cód Produto','Código do Produto','Cod.Produto','Código SKU','Codigo SKU','Código'), q=esCol(hh,'Volume (cx) Real','Quantidade (cx)','Quantidade','Qtd','Qtde','Volume (cx)'), o=esCol(hh,'Operação'),
           dt=esCol(hh,'Data','Data Entrega','Data de Entrega','Dia'), an=esCol(hh,'Ano'), me=esCol(hh,'Mês','Mes');
         if(a>=0){ const byYm={}; let maxD=null;
           const toD=v=>{ if(v==null||v==='') return null; if(typeof v==='number') return new Date(Math.round((v-25569)*864e5)); const m=String(v).match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if(m) return new Date(+m[3]<100?2000+ +m[3]:+m[3],+m[2]-1,+m[1]); const d=new Date(v); return isNaN(d)?null:d; };
@@ -2680,7 +2689,10 @@ async function esUpload(file,opSel){
             else if(an>=0&&me>=0) ym=esN(r[an])*100+esN(r[me]); else ym=esDias().ym;
             const B=byYm[ym]||(byYm[ym]={PM:{},LP:{},AB:{},days:{PM:{},LP:{},AB:{}}}); B[op][c]=(B[op][c]||0)+esN(r[q]);
             if(day){ const k=c+'|'+day; B.days[op][k]=(B.days[op][k]||0)+esN(r[q]); } });
-          const yms=Object.keys(byYm).map(Number).sort(), cur=yms[yms.length-1];
+          const yms=Object.keys(byYm).map(Number).sort(), today=esDias().ym; ES.hist=ES.hist||{};
+          yms.filter(x=>x<today).forEach(x=>{ ES.hist[x]={PM:byYm[x].PM,LP:byYm[x].LP,AB:byYm[x].AB}; });     // meses fechados
+          if(yms.length) got.push('meses fechados: '+yms.filter(x=>x<today).map(esYmLbl).join(', ')||'–');
+          const cur=yms.includes(today)?today:null;
           if(cur){ V={ym:cur,ops:{PM:byYm[cur].PM,LP:byYm[cur].LP,AB:byYm[cur].AB},name:file.name,day:maxD?maxD.getUTCDate():null};
             const prev=yms.filter(x=>x<cur).pop(); if(prev) ES.m1={ym:prev,ops:{PM:byYm[prev].PM,LP:byYm[prev].LP,AB:byYm[prev].AB},auto:'relatório'};
             if(maxD){ // D-1 = acumulado do mês até o dia anterior ao último dia do relatório
@@ -2714,7 +2726,7 @@ function esListFor(v){ return v==='ET'||v==='CM'? ES.listET : (ES.lists[v]||[]);
 function esFilter(list){ const q=normS(ESV.q); return list.filter(([cat,c,d])=>(!ESV.cat||cat===ESV.cat)&&(!q||c.toString().includes(q)||normS(d||(ES.p0111[c]&&ES.p0111[c].d)||'').includes(q))); }
 function esGroup(rows,colN,fn){ let h='',cat=null; rows.forEach(r=>{ if(r.cat!==cat){cat=r.cat; h+=`<tr class="esCatRow"><td colspan="${colN}">${cat||''}</td></tr>`;} h+=fn(r); }); return h; }
 function esRender(){
-  if(!ES) return;
+  if(!ES) return; _esMI=esMediaInfo();
   const D=esDias(), v=ESV.v, isF=ES_OPS.includes(v);
   document.querySelectorAll('#esSub button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   document.getElementById('esFlt').style.display=isF?'':'none'; document.getElementById('esNegPar').style.display='none'; document.getElementById('esCora').style.display=v==='ET'?'':'none';
@@ -2723,8 +2735,8 @@ function esRender(){
   // status das fontes
   const nm=k=>ES.names[k]?`title="${ES.names[k]}"`:'';
   const vend=ES.vend?`Venda ${MESES[(ES.vend.ym%100)-1]}/${String(ES.vend.ym).slice(2,4)}${ES.vend.day?' até '+String(ES.vend.day).padStart(2,'0')+'/'+String(ES.vend.ym%100).padStart(2,'0'):''} · importada ${ES.vend.date?ES.vend.date.split('-').reverse().slice(0,2).join('/'):''}`:'<span class="down">sem venda do mês</span>';
-  const d1=ES.d1?`D-1: até ${ES.d1.date.split('-').reverse().slice(0,2).join('/')}`:'D-1: –', m1=ES.m1?`M-1: ${MESES[(ES.m1.ym%100)-1]}/${String(ES.m1.ym).slice(2,4)}`:'M-1: –';
-  document.getElementById('esStatus').innerHTML=(ES_MSG?`<div class="small" style="margin-bottom:4px">${ES_MSG}</div>`:'')+`<span class="muted small">${vend} · ${d1} · ${m1} · Grade: ${ES_OPS.map(o=>`<span ${nm('grade'+o)}>${o} ${Object.keys(ES.grade[o]).length?'✔':'–'}</span>`).join(' ')} · Custo: ${ES_OPS.map(o=>`${o} ${Object.keys(ES.custo[o]).length?'✔':'–'}`).join(' ')} · Política ${Object.keys(ES.pol).length?'✔':'–'} · 0111 ${Object.keys(ES.p0111).length?'✔':'–'}</span>`;
+  const MI=_esMI, med=MI?`Média: ${MI.ms.map(esYmLbl).join(', ')} (${MI.du} dias úteis)${MI.ms.length<3?' · faltam meses para 3':''}`:'Média: mês atual'; const d1=ES.d1?`D-1: até ${ES.d1.date.split('-').reverse().slice(0,2).join('/')}`:'D-1: –', m1=esM1()?`M-1: ${esYmLbl(esM1().ym)}`:'M-1: –';
+  document.getElementById('esStatus').innerHTML=(ES_MSG?`<div class="small" style="margin-bottom:4px">${ES_MSG}</div>`:'')+`<span class="muted small">${vend} · <b>${med}</b> · ${d1} · ${m1} · Grade: ${ES_OPS.map(o=>`<span ${nm('grade'+o)}>${o} ${Object.keys(ES.grade[o]).length?'✔':'–'}</span>`).join(' ')} · Custo: ${ES_OPS.map(o=>`${o} ${Object.keys(ES.custo[o]).length?'✔':'–'}`).join(' ')} · Política ${Object.keys(ES.pol).length?'✔':'–'} · 0111 ${Object.keys(ES.p0111).length?'✔':'–'}</span>`;
   // categorias
   const list=esListFor(v), cats=[...new Set(list.map(x=>x[0]))], cs=document.getElementById('esCat');
   if(!cats.includes(ESV.cat)) ESV.cat='';
@@ -2738,14 +2750,14 @@ function esRender(){
     K.innerHTML=[['Itens no farol',esFmt(all.length),ES_OPN[v]],['Estoque atual',esFmt(sum(all,'H'))+' cx',esFmt(sum(all,'K'),1)+' pallets'],['Valor do estoque (custo)',esR(val),'estoque × custo médio × fator'],
       ['🔴 Zerados',esFmt(all.filter(r=>r.H<=0).length),'itens sem saldo na grade'],['🔴 Menos de 1 dia',esFmt(all.filter(r=>r.H>0&&r.L!=null&&r.L<1).length),'dias de estoque < 1'],['🟡 1 a 3 dias',esFmt(all.filter(r=>r.H>0&&r.L!=null&&r.L>=1&&r.L<3).length),''],
       ['Qde. a puxar',esFmt(sum(all.filter(r=>r.T>0),'T'))+' cx',esFmt(all.filter(r=>r.T>0).length)+' itens · '+'dias ideais']].map(x=>`<div class="kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
-    h=`<thead><tr><th>Código</th><th class="esD">Descrição</th><th title="Ind Palmtop no 0111 (N = fora do palmtop / descontinuar)">Palm</th><th>Custo R$</th><th>Venda R$</th><th>MKUP</th><th>Estoque (cx)</th><th>Pallet TT</th><th>Lastro</th><th>Estoque pallets</th><th>Dias de estoque</th><th>Média dia</th><th>Venda mensal</th><th>D-1</th><th>M-1</th><th>Ontem</th><th>Dias ideais</th><th>Qde. puxar</th><th>Valor hub</th><th>Estoque final (dias)</th></tr></thead><tbody>`;
+    h=`<thead><tr><th>Código</th><th class="esD">Descrição</th><th title="Ind Palmtop no 0111 (N = fora do palmtop / descontinuar)">Palm</th><th>Custo R$</th><th>Venda R$</th><th>MKUP</th><th>Estoque (cx)</th><th>Pallet TT</th><th>Lastro</th><th>Estoque pallets</th><th>Dias de estoque</th><th>Média dia${_esMI?' ('+_esMI.ms.length+'m)':''}</th><th>Venda mensal</th><th>D-1</th><th>M-1</th><th>Ontem</th><th>Dias ideais</th><th>Qde. puxar</th><th>Valor hub</th><th>Estoque final (dias)</th></tr></thead><tbody>`;
     h+=esGroup(rows,20,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.desc}">${r.desc}</td><td class="${r.palm==='N'?'down':''}">${r.palm||''}</td><td>${r.E?esF2(r.E):'–'}</td><td>${r.F!=null?esF2(r.F):'–'}</td><td class="${r.G==null?'':(r.G<0.15?'down':'')}">${esP(r.G)}</td>
       <td class="${r.H<=0?'esZ':''}">${esFmt(r.H)}</td><td>${esFmt(r.I)}</td><td>${esFmt(r.J)}</td><td>${esFmt(r.K,2)}</td><td class="esF ${esFarolCls(r)}">${r.L==null?(r.H<=0?'0':'sem venda'):esFmt(r.L,1)}</td><td>${esFmt(r.M,1)}</td><td>${esFmt(r.N)}</td><td>${esFmt(r.O)}</td><td>${esFmt(r.P)}</td><td>${esFmt(r.Q)}</td>
       <td><input class="esIn" data-k="S" data-c="${r.c}" value="${r.S}" inputmode="numeric"></td><td class="${r.T>0?'esPx':''}">${r.T>0?esFmt(r.T):'–'}</td><td><input class="esIn" data-k="V" data-c="${r.c}" value="${r.Vh??''}" inputmode="decimal"></td><td>${esFmt(r.W,1)}</td></tr>`)+'</tbody>';
-    foot=`Média por dia = venda mensal ÷ ${D.DA} dias acumulados · Dias de estoque = estoque ÷ média por dia (🔴 < 1 · 🟡 1 a 3 · 🟢 ≥ 3) · Qde. puxar = dias ideais × média por dia − estoque · Estoque final = (estoque + valor hub) ÷ média por dia · Custo = custo médio das 3 operações ponderado pelo estoque.`;
+    foot=`Média por dia = ${_esMI?`venda de ${_esMI.ms.map(esYmLbl).join(' + ')} ÷ ${_esMI.du} dias úteis desses meses (sempre os 3 últimos meses fechados)`:`venda mensal ÷ ${D.DA} dias acumulados`} · Dias de estoque = estoque ÷ média por dia (🔴 < 1 · 🟡 1 a 3 · 🟢 ≥ 3) · Qde. puxar = dias ideais × média por dia − estoque · Estoque final = (estoque + valor hub) ÷ média por dia · Custo = custo médio das 3 operações ponderado pelo estoque.`;
     T.className='esFarol';
   } else if(v==='ET'){
-    const rows=L.map(([cat,c,d])=>{ const p=ES.p0111[c]||{}, q=ES_OPS.map(o=>ES.grade[o][c]||0), tt=q[0]+q[1]+q[2], sa=ES_OPS.reduce((s,o)=>s+esVendOp(o,c),0), m1=ES.m1?ES_OPS.reduce((s,o)=>s+((ES.m1.ops[o]||{})[c]||0),0):null;
+    const rows=L.map(([cat,c,d])=>{ const p=ES.p0111[c]||{}, q=ES_OPS.map(o=>ES.grade[o][c]||0), tt=q[0]+q[1]+q[2], sa=ES_OPS.reduce((s,o)=>s+esVendOp(o,c),0), M1=esM1(), m1=M1?ES_OPS.reduce((s,o)=>s+((M1.ops[o]||{})[c]||0),0):null;
       return {cat,c,d:d||p.d,q,tt,pal:p.pal,las:p.las,k:p.pal?tt/p.pal:null,sa,m1}; });
     const S=i=>rows.reduce((s,r)=>s+r.q[i],0);
     K.innerHTML=[['Itens',esFmt(rows.length),''],['Estoque PM',esFmt(S(0))+' cx',''],['Estoque LP',esFmt(S(1))+' cx',''],['Estoque Abaeté',esFmt(S(2))+' cx',''],['Total',esFmt(S(0)+S(1)+S(2))+' cx',esFmt(rows.reduce((s,r)=>s+(r.k||0),0),1)+' pallets'],['Saídas no mês',esFmt(rows.reduce((s,r)=>s+r.sa,0))+' cx','']].map(x=>`<div class="kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
