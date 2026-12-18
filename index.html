@@ -213,12 +213,12 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 #opRes tr.opClick:hover td,#matOpo tr.opClick:hover td{background:#eef4fc}
 #opRes tr.lv3 td,#matOpo tr.lv3 td{color:var(--text-2)}
 @media (prefers-color-scheme: dark){#opRes td.ac,#matOpo td.ac,#opRes td.acT,#matOpo td.acT{background:#18233a}#opRes tr.lv0 td.ac,#matOpo tr.lv0 td.ac{background:#1d2a3d}}
-#esTable{font-size:12px}
-.esWrap{overflow:auto;max-height:70vh;border-radius:8px}
-#esTable th{white-space:normal;line-height:1.15;text-align:center;font-size:10.5px;padding:8px 5px;vertical-align:middle}
-#esTable td{text-align:center;padding:5px 4px}
+#esTable{font-size:11.5px;table-layout:fixed;width:100%}
+.esWrap{overflow-y:auto;overflow-x:hidden;max-height:70vh;border-radius:8px}
+#esTable th{white-space:normal;line-height:1.15;text-align:center;font-size:9.5px;letter-spacing:.02em;padding:7px 2px;vertical-align:middle;overflow-wrap:anywhere}
+#esTable td{text-align:center;padding:4px 2px;overflow:hidden;text-overflow:ellipsis}
 #esTable td:first-child{text-align:left;color:var(--text-2)}
-#esTable .esD{text-align:left;max-width:210px;min-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#esTable .esD{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #esTable tr.esCatRow td{background:#e8eef7;color:var(--brand);font-weight:700;text-align:left;letter-spacing:.04em;font-size:11.5px;position:static}
 #esTable td.esZ{background:#ffc7ce;color:#9c0006;font-weight:700}
 #esTable td.esF{font-weight:700}
@@ -226,7 +226,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 #esTable td.esY{background:#ffeb9c;color:#9c6500}
 #esTable td.esG{background:#c6efce;color:#006100}
 #esTable td.esPx{color:var(--brand);font-weight:700}
-#esTable .esIn{width:58px;font:inherit;text-align:center;padding:2px 4px;border:1px solid var(--border);border-radius:6px;background:#fffbea;color:var(--text)}
+#esTable .esIn{width:100%;max-width:52px;font:inherit;text-align:center;padding:2px 4px;border:1px solid var(--border);border-radius:6px;background:#fffbea;color:var(--text)}
 #esTable tbody tr:hover td:not(.esR):not(.esY):not(.esG):not(.esZ){background:#f3f7fc}
 .esStatus{margin-top:8px}
 @media (prefers-color-scheme: dark){#esTable tr.esCatRow td{background:#1d2a3d}#esTable .esIn{background:#2a2614}#esTable tbody tr:hover td:not(.esR):not(.esY):not(.esG):not(.esZ){background:#1b2433}}
@@ -2601,6 +2601,9 @@ const esN=v=>{ const n=typeof v==='number'?v:numBR(v); return isFinite(n)?n:0; }
 const esK=c=>{ const n=parseInt(String(c??'').replace(/\D/g,''),10); return isFinite(n)?String(n):null; };
 const esFmt=(v,d=0)=>v==null||!isFinite(v)?'–':v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
 const esR=v=>v==null||!isFinite(v)?'–':'R$ '+v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const esF2=v=>esFmt(v,2);
+// colunas de largura fixa: código, descrição mais larga e o resto dividido igualmente (cabe na tela sem barra horizontal)
+function esColg(h){ const n=(h.match(/<th[ >]/g)||[]).length; if(!n) return ''; const w=(100-5-17)/(n-2); return '<colgroup><col style="width:5%"><col style="width:17%">'+`<col style="width:${w}%">`.repeat(n-2)+'</colgroup>'; }
 const esP=v=>v==null||!isFinite(v)?'–':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
 
 // ---------- dias (mesma regra das outras abas: hoje conta como dia acumulado) ----------
@@ -2712,8 +2715,8 @@ function esRender(){
     K.innerHTML=[['Itens no farol',esFmt(all.length),ES_OPN[v]],['Estoque atual',esFmt(sum(all,'H'))+' cx',esFmt(sum(all,'K'),1)+' pallets'],['Valor do estoque (custo)',esR(val),'estoque × custo médio × fator'],
       ['🔴 Zerados',esFmt(all.filter(r=>r.H<=0).length),'itens sem saldo na grade'],['🔴 Menos de 1 dia',esFmt(all.filter(r=>r.H>0&&r.L!=null&&r.L<1).length),'dias de estoque < 1'],['🟡 1 a 3 dias',esFmt(all.filter(r=>r.H>0&&r.L!=null&&r.L>=1&&r.L<3).length),''],
       ['Qde. a puxar',esFmt(sum(all.filter(r=>r.T>0),'T'))+' cx',esFmt(all.filter(r=>r.T>0).length)+' itens · '+'dias ideais']].map(x=>`<div class="kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
-    h=`<thead><tr><th>Código</th><th class="esD">Descrição</th><th title="Ind Palmtop no 0111 (N = fora do palmtop / descontinuar)">Palm</th><th>Custo</th><th>Venda</th><th>MKUP</th><th>Estoque (cx)</th><th>Pallet TT</th><th>Lastro</th><th>Estoque pallets</th><th>Dias de estoque</th><th>Média/dia</th><th>Venda mensal</th><th>D-1</th><th>M-1</th><th>Ontem</th><th>Dias ideais</th><th>Qde. puxar</th><th>Valor hub</th><th>Estoque final (dias)</th></tr></thead><tbody>`;
-    h+=esGroup(rows,20,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.desc}">${r.desc}</td><td class="${r.palm==='N'?'down':''}">${r.palm||''}</td><td>${r.E?esR(r.E):'–'}</td><td>${r.F!=null?esR(r.F):'–'}</td><td class="${r.G==null?'':(r.G<0.15?'down':'')}">${esP(r.G)}</td>
+    h=`<thead><tr><th>Código</th><th class="esD">Descrição</th><th title="Ind Palmtop no 0111 (N = fora do palmtop / descontinuar)">Palm</th><th>Custo R$</th><th>Venda R$</th><th>MKUP</th><th>Estoque (cx)</th><th>Pallet TT</th><th>Lastro</th><th>Estoque pallets</th><th>Dias de estoque</th><th>Média dia</th><th>Venda mensal</th><th>D-1</th><th>M-1</th><th>Ontem</th><th>Dias ideais</th><th>Qde. puxar</th><th>Valor hub</th><th>Estoque final (dias)</th></tr></thead><tbody>`;
+    h+=esGroup(rows,20,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.desc}">${r.desc}</td><td class="${r.palm==='N'?'down':''}">${r.palm||''}</td><td>${r.E?esF2(r.E):'–'}</td><td>${r.F!=null?esF2(r.F):'–'}</td><td class="${r.G==null?'':(r.G<0.15?'down':'')}">${esP(r.G)}</td>
       <td class="${r.H<=0?'esZ':''}">${esFmt(r.H)}</td><td>${esFmt(r.I)}</td><td>${esFmt(r.J)}</td><td>${esFmt(r.K,2)}</td><td class="esF ${esFarolCls(r)}">${r.L==null?(r.H<=0?'0':'sem venda'):esFmt(r.L,1)}</td><td>${esFmt(r.M,1)}</td><td>${esFmt(r.N)}</td><td>${esFmt(r.O)}</td><td>${esFmt(r.P)}</td><td>${esFmt(r.Q)}</td>
       <td><input class="esIn" data-k="S" data-c="${r.c}" value="${r.S}" inputmode="numeric"></td><td class="${r.T>0?'esPx':''}">${r.T>0?esFmt(r.T):'–'}</td><td><input class="esIn" data-k="V" data-c="${r.c}" value="${r.Vh??''}" inputmode="decimal"></td><td>${esFmt(r.W,1)}</td></tr>`)+'</tbody>';
     foot=`Média por dia = venda mensal ÷ ${D.DA} dias acumulados · Dias de estoque = estoque ÷ média por dia (🔴 < 1 · 🟡 1 a 3 · 🟢 ≥ 3) · Qde. puxar = dias ideais × média por dia − estoque · Estoque final = (estoque + valor hub) ÷ média por dia · Custo = custo médio das 3 operações ponderado pelo estoque.`;
@@ -2729,19 +2732,19 @@ function esRender(){
   } else if(v==='CM'){
     const rows=L.map(([cat,c,d])=>{ const q=ES_OPS.map(o=>ES.grade[o][c]||0), cu=ES_OPS.map(o=>ES.custo[o][c]||0), tq=q[0]+q[1]+q[2]; return {cat,c,d:d||(ES.p0111[c]||{}).d,q,cu,tq,cm:tq?(q[0]*cu[0]+q[1]*cu[1]+q[2]*cu[2])/tq:0}; });
     K.innerHTML=[['Itens',esFmt(rows.length),''],['Sem custo em nenhuma operação',esFmt(rows.filter(r=>!r.cu.some(x=>x)).length),'']].map(x=>`<div class="kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
-    h=`<thead><tr><th>Código</th><th class="esD">Descrição</th><th>PM qtd</th><th>PM custo</th><th>LP qtd</th><th>LP custo</th><th>AB qtd</th><th>AB custo</th><th>Total qtd</th><th>Custo médio</th></tr></thead><tbody>`;
-    h+=esGroup(rows,10,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td>${r.q.map((x,i)=>`<td>${esFmt(x)}</td><td>${r.cu[i]?esR(r.cu[i]):'–'}</td>`).join('')}<td>${esFmt(r.tq)}</td><td><b>${r.cm?esR(r.cm):'–'}</b></td></tr>`)+'</tbody>';
+    h=`<thead><tr><th>Código</th><th class="esD">Descrição</th><th>PM qtd</th><th>PM custo R$</th><th>LP qtd</th><th>LP custo R$</th><th>AB qtd</th><th>AB custo R$</th><th>Total qtd</th><th>Custo médio R$</th></tr></thead><tbody>`;
+    h+=esGroup(rows,10,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td>${r.q.map((x,i)=>`<td>${esFmt(x)}</td><td>${r.cu[i]?esF2(r.cu[i]):'–'}</td>`).join('')}<td>${esFmt(r.tq)}</td><td><b>${r.cm?esF2(r.cm):'–'}</b></td></tr>`)+'</tbody>';
     foot='Custo médio = soma(quantidade × custo de cada operação) ÷ quantidade total · custo do 02.05.02 de cada operação.'; T.className='esCM';
   } else {
     const P=ESV.neg; document.getElementById('esNegPar').innerHTML=[['func','Venda func. +'],['med','TTV médio +'],['min','TTV mín. +'],['sug','Sugestão +'],['lim','Ajuste se MKUP <']].map(([k,l])=>`<label class="muted small">${l} <input class="esPar" data-k="${k}" value="${P[k]}" style="width:44px">%</label>`).join('');
     const rows=L.map(([cat,c,d])=>{ const p=ES.p0111[c]||{}, f=p.f||0, E=esCustoMedio(c), F=esVenda(c), G=F!=null&&E?F/E-1:null;
       return {cat,c,d:d||p.d,f,E,F,G,vf:E*(1+P.func/100),tm:E*(1+P.med/100),tn:E*(1+P.min/100),aj:G==null?'–':(G>=P.lim/100?'Não':'Sim'),su:E*(1+P.sug/100)}; });
     K.innerHTML=[['Itens',esFmt(rows.length),''],['Precisam de ajuste de TTV',esFmt(rows.filter(r=>r.aj==='Sim').length),`MKUP abaixo de ${P.lim}%`]].map(x=>`<div class="kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
-    h=`<thead><tr><th>Código</th><th class="esD">Descrição</th><th>Qtde em cx</th><th>Custo</th><th>Venda</th><th>TTV cx</th><th>MKUP</th><th>Venda func.</th><th>Venda func. cx</th><th>TTV médio</th><th>TTV cx</th><th>TTV mín.</th><th>TTV cx</th><th>Ajuste de TTV</th><th>Sugestão</th><th>TTV cx</th></tr></thead><tbody>`;
-    h+=esGroup(rows,16,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td><td>${esFmt(r.f)}</td><td>${r.E?esR(r.E):'–'}</td><td>${r.F!=null?esR(r.F):'–'}</td><td>${r.F!=null?esR(r.F*r.f):'–'}</td><td>${esP(r.G)}</td><td>${esR(r.vf)}</td><td>${esR(r.vf*r.f)}</td><td>${esR(r.tm)}</td><td>${esR(r.tm*r.f)}</td><td>${esR(r.tn)}</td><td>${esR(r.tn*r.f)}</td><td class="esAj ${r.aj==='Sim'?'esR':(r.aj==='Não'?'esG':'')}" ${r.aj==='–'?'title="Sem custo ou sem preço na política"':''}>${r.aj}</td><td>${esR(r.su)}</td><td>${esR(r.su*r.f)}</td></tr>`)+'</tbody>';
+    h=`<thead><tr><th>Código</th><th class="esD">Descrição</th><th>Qtde em cx</th><th>Custo R$</th><th>Venda R$</th><th>TTV cx R$</th><th>MKUP</th><th>Venda func.</th><th>Venda func. cx</th><th>TTV médio</th><th>TTV cx</th><th>TTV mín.</th><th>TTV cx</th><th>Ajuste de TTV</th><th>Sugestão</th><th>TTV cx</th></tr></thead><tbody>`;
+    h+=esGroup(rows,16,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td><td>${esFmt(r.f)}</td><td>${r.E?esF2(r.E):'–'}</td><td>${r.F!=null?esF2(r.F):'–'}</td><td>${r.F!=null?esF2(r.F*r.f):'–'}</td><td>${esP(r.G)}</td><td>${esF2(r.vf)}</td><td>${esF2(r.vf*r.f)}</td><td>${esF2(r.tm)}</td><td>${esF2(r.tm*r.f)}</td><td>${esF2(r.tn)}</td><td>${esF2(r.tn*r.f)}</td><td class="esAj ${r.aj==='Sim'?'esR':(r.aj==='Não'?'esG':'')}" ${r.aj==='–'?'title="Sem custo ou sem preço na política"':''}>${r.aj}</td><td>${esF2(r.su)}</td><td>${esF2(r.su*r.f)}</td></tr>`)+'</tbody>';
     foot='Custo = custo médio ponderado · Venda = TTV mín. da política ÷ fator · TTV cx = valor × qtde em cx · Ajuste de TTV = "Sim" quando o MKUP fica abaixo do limite.'; T.className='esNeg';
   }
-  T.innerHTML=h; document.getElementById('esFoot').textContent=foot;
+  T.innerHTML=esColg(h)+h; document.getElementById('esFoot').textContent=foot;
 }
 document.querySelectorAll('#esSub button').forEach(b=>b.onclick=()=>{ESV.v=b.dataset.v; esRender();});
 document.querySelectorAll('#esFlt button').forEach(b=>b.onclick=()=>{ESV.f=b.dataset.f; document.querySelectorAll('#esFlt button').forEach(x=>x.classList.toggle('on',x===b)); esRender();});
