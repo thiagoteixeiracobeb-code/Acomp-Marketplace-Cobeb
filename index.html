@@ -400,7 +400,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <div class="row" style="justify-content:space-between;align-items:flex-start">
         <div><h2>Tarefas validadas por operação, GV e RN</h2>
         <div class="sub">% = validadas ÷ meta · M.N = (meta − validadas) ÷ dias úteis restantes · Hoje = tarefas que os pedidos do dia completam (parcial) · Oport. = pendentes de dificuldade Baixo nos PDVs com visita hoje · % M.N = hoje ÷ M.N · GAP = hoje − M.N</div></div>
-        <div class="row" style="align-items:center;gap:8px"><span class="muted small">Ver até:</span><div class="seg" id="tkLvl"><button data-l="op">Operação</button><button data-l="gv">GV</button><button data-l="rn">RN</button></div></div>
+        <div class="row" style="align-items:center;gap:8px"><span class="muted small">Ver até:</span><div class="seg" id="tkLvl"><button data-l="op">Operação</button><button data-l="gv">GV</button><button data-l="rn">RN</button></div><button class="btn small" id="tkNvXls" title="Lista das tarefas que, pelo Relatório Self Service, o PDV já comprou o que a tarefa pede, mas o BEES Force não validou">⬇ OK s/ validação (Excel)</button></div>
       </div>
       <div class="tablewrap" style="max-height:none;margin-top:10px"><table id="tkTable"></table></div>
     </section>
@@ -1911,6 +1911,15 @@ function tkSsApply(rows){
     const x=M.get(String(t.op)+' | '+String(t.pdv)), p=tkPick(x,t.ind,t.fat?'FAT':'SKU');
     t.ss=p.sum!=null?Math.round(p.sum*100)/100:p.set.size; t.ssOk=t.ss>=t.qtd; }
 }
+document.getElementById('tkNvXls').onclick=()=>{
+  if(!TK.tasks){alert('Carregue as tarefas do Bees Force.');return;} tkCompute();
+  if(!TK.ssOn){alert('Carregue o Relatório Self Service (aba Faturamento) do mês das tarefas.');return;}
+  const L=TK.tasks.rows.filter(t=>t.ssOk&&t.val!==1).map(t=>{ const F=tkRowFields(t); return {'Operação':F.op,'GV':+F.gv,'Nome GV':gvName(F.gv)||'','RN':+F.rn,'Nome RN':rnName(F.rn)||'','Dia visita':F.dia,'PDV':+t.pdv,'Nome PDV':pdvName(t),'Indústria':F.ind,'Tipo':t.fat?'Faturamento (R$)':'SKUs distintos','Meta da tarefa':t.qtd,'Real Self Service':t.ss,'Validada no BEES':'Não','Status no BEES':tkStatus(t),'Tarefa':t.txt}; })
+    .sort((a,b)=>(a['GV']-b['GV'])||(a['RN']-b['RN'])||(a['PDV']-b['PDV']));
+  if(!L.length){alert('Nenhuma tarefa ok sem validação.');return;}
+  const wb=XLSX.utils.book_new(), w=XLSX.utils.json_to_sheet(L); w['!cols']=[10,6,20,6,22,8,8,30,22,16,10,12,12,14,90].map(x=>({wch:x})); w['!autofilter']={ref:w['!ref']};
+  XLSX.utils.book_append_sheet(wb,w,'OK sem validação'); XLSX.writeFile(wb,`Tarefas ok sem validacao ${opStamp()}.xlsx`);
+};
 function tkStatus(t){ return t.val===1?'Validada':(t.hoje?'Completa hoje':'Pendente'); }
 const IND_LABEL={MKP:'Marketplace (mix de SKUs)',AGUA:'ÁGUA',CIAMULLER:'CIA MULLER',MDIASBRANCO:'M. DIAS BRANCO',PERNOD:'PERNOD RICARD'};
 function tkIndName(k){ return IND_LABEL[k]||k; }
