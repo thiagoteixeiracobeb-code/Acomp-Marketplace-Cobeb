@@ -377,10 +377,9 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
   <div id="tabTarefas" hidden>
     <section class="card">
       <div class="row" style="align-items:center;gap:10px">
-        <button class="btn small" id="tkUpTasks" title="Export de tarefas do BEES Force (Dez/26, operações, cluster Marketplace)">⬆ Tarefas Bees Force</button>
-        <button class="btn ghost small" id="tkUpPed" title="Relatório de pedidos do dia (o mesmo colado na aba cora)">⬆ Relatório Cora</button>
-        <button class="btn ghost small" id="tkUpMes" title="03.05.09 – vendas do mês por cliente/produto">⬆ Vendas do mês (03.05.09)</button>
-        <button class="btn ghost small" id="tkUpCad" title="Cadastro: RNs, nomes, metas, tarefas×indústria e produtos">⬆ Cadastro / metas</button>
+        <button class="btn small" id="tkUpTasks" title="Export de tarefas do BEES Force (Dez/26, operações, cluster Marketplace). O 03.05.09 (vendas do mês) também pode ser carregado aqui: o painel reconhece sozinho.">⬆ Tarefas Bees Force</button>
+        <button class="btn small" id="tkUpPed" title="Relatório de pedidos do dia (o mesmo colado na aba cora)">⬆ Relatório Cora</button>
+        <button class="btn small" id="tkUpCad" title="Cadastro: RNs, nomes, metas, tarefas×indústria e produtos">⬆ Cadastro / metas</button>
         <input type="file" id="tkFile" accept=".xlsx,.xls,.csv,.txt" multiple hidden>
         <button class="btn small" id="tkListBtn" style="margin-left:auto;background:var(--brand-y);color:#1a1a1a">📋 Planificador tarefas</button>
         <span class="muted small" id="tkInfo" style="flex-basis:100%"></span>
@@ -1637,7 +1636,7 @@ async function tkUpload(file){
   TK.ver++;
   if(!msg.length) alert('Não reconheci o arquivo '+file.name+'. Esperado: export de tarefas do BEES Force, pedidos do dia, 03.05.09 ou cadastro.');
 }
-['tkUpTasks','tkUpPed','tkUpMes','tkUpCad'].forEach(id=>document.getElementById(id).onclick=()=>document.getElementById('tkFile').click());
+['tkUpTasks','tkUpPed','tkUpCad'].forEach(id=>document.getElementById(id).onclick=()=>document.getElementById('tkFile').click());
 document.getElementById('tkFile').onchange=async e=>{ for(const f of e.target.files){ try{await tkUpload(f);}catch(err){alert('Erro em '+f.name+': '+err.message);} } e.target.value=''; render(); };
 document.getElementById('tkAte').onchange=e=>{TK.ate=e.target.value;TK.ateAuto=false;render();};
 document.querySelectorAll('#tkLvl button').forEach(b=>b.onclick=()=>{TK.lvl=b.dataset.l; TK.grp=b.dataset.l==='op'?'op':'gv'; TK.open=new Set(b.dataset.l==='rn'?['ALL']:['TT']); render();});
