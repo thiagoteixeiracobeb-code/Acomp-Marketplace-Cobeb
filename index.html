@@ -222,10 +222,8 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
   </nav>
   <div class="hdrActions">
     <span class="muted small" id="fileInfo">Nenhum arquivo carregado</span>
-    <button class="btn small" id="btnUpload" title="Carregar relatório de faturamento (.xlsx) — pode selecionar vários">⬆ Relatório</button>
+    <button class="btn small" id="btnUpload" title="Carregar o Relatório Self Service (faturamento total: Ambev + Marketplace) — pode selecionar vários">⬆ Relatório Self Service</button>
     <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple hidden>
-    <button class="btn ghost small" id="btnAmb" title="Carregar só a base de compradores Ambev (.xlsx)">⬆ Base Ambev</button>
-    <input type="file" id="fileAmb" accept=".xlsx,.xls,.csv" multiple hidden>
     <button class="btn ghost small" id="btnClear" hidden title="Limpar dados carregados">Limpar</button>
   </div>
 </header>
@@ -682,8 +680,8 @@ async function readFile(file,onlyAmb){
 
 document.getElementById('btnUpload').onclick=()=>document.getElementById('file').click();
 document.getElementById('btnClear').onclick=()=>{ if(!confirm('Tem certeza que quer limpar todos os dados carregados? (Para recuperar, recarregue a página ou carregue os arquivos de novo.)')) return; BUILDER=newBuilder();AMB=newAmb();FT=newFT();MKTP_YM=new Set();FILES=[];DB=null;SALES_SAVED=null;TKSTORE.delRaw('sales');render();};
-document.getElementById('btnAmb').onclick=()=>{ if(!DB){alert('Carregue primeiro o relatório de faturamento.');return;} document.getElementById('fileAmb').click(); };
-document.getElementById('fileAmb').onchange=async e=>{
+if(document.getElementById('btnAmb')) document.getElementById('btnAmb').onclick=()=>{ if(!DB){alert('Carregue primeiro o relatório de faturamento.');return;} document.getElementById('fileAmb').click(); };
+if(document.getElementById('fileAmb')) document.getElementById('fileAmb').onchange=async e=>{
   PV_BATCH=new Set();
   for(const f of e.target.files){ try{ const m=await readFile(f,true); m.name+=' (base Ambev)'; FILES.push(m);}catch(err){FILES.push({name:f.name,error:err.message});} }
   e.target.value=''; render(); salesSave().then(render);
