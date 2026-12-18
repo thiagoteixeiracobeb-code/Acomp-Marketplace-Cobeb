@@ -191,8 +191,8 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 #matOpo{table-layout:fixed;width:100%}
 #opRes thead tr:nth-child(2) th:not(:first-child),#opRes tbody td:not(:first-child){text-align:center;padding-left:6px;padding-right:6px}
 #matOpo thead tr:nth-child(2) th:not(:first-child),#matOpo tbody td:not(:first-child){text-align:center;padding-left:6px;padding-right:6px}
-#opRes .grpHead th:first-child,#opRes thead tr:nth-child(2) th:first-child,#opRes tbody td:first-child{width:28%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#matOpo .grpHead th:first-child,#matOpo thead tr:nth-child(2) th:first-child,#matOpo tbody td:first-child{width:28%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#opRes .grpHead th:first-child,#opRes thead tr:nth-child(2) th:first-child,#opRes tbody td:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#matOpo .grpHead th:first-child,#matOpo thead tr:nth-child(2) th:first-child,#matOpo tbody td:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #opRes thead tr:nth-child(2) th{white-space:normal;line-height:1.2;vertical-align:middle}
 #matOpo thead tr:nth-child(2) th{white-space:normal;line-height:1.2;vertical-align:middle}
 @media (prefers-color-scheme: dark){#opRes td.pd{background:#2e2610}#opRes tr.lv0 td.pd{background:#3a3014}#opRes .grpHead .gAc{background:#1d2a3d;color:#9cc2f0}}
@@ -206,6 +206,10 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 #opRes tr.lv0 td.ac,#matOpo tr.lv0 td.ac{background:#e8eef7}
 #opRes .ac1,#matOpo .ac1{border-left:3px solid var(--brand)}
 #opRes td.acT,#matOpo td.acT{background:#eaf1fb}
+#opRes .grpHead .gTt,#matOpo .grpHead .gTt{background:#eceef1;color:#3d4350;border-radius:8px 8px 0 0}
+#opRes thead tr:nth-child(2) th.tt,#matOpo thead tr:nth-child(2) th.tt{background:#3d4350;color:#fff}
+#opRes td.tt,#matOpo td.tt{background:#f4f5f7;color:var(--text)}
+#opRes tr.lv0 td.tt,#matOpo tr.lv0 td.tt{background:#e6e8ec}
 #opRes tr.opClick:hover td,#matOpo tr.opClick:hover td{background:#eef4fc}
 #opRes tr.lv3 td,#matOpo tr.lv3 td{color:var(--text-2)}
 @media (prefers-color-scheme: dark){#opRes td.ac,#matOpo td.ac,#opRes td.acT,#matOpo td.acT{background:#18233a}#opRes tr.lv0 td.ac,#matOpo tr.lv0 td.ac{background:#1d2a3d}}
@@ -2088,7 +2092,7 @@ function matOpoRender(){
   const orows=opAll(dias).filter(x=>['op','gv','rn'].every(d=>!MAT.f[d]||!MAT.f[d].size||MAT.f[d].has(String(x.F[d]))));
   document.getElementById('matOpoTitle').textContent=`🎯 Oportunidades da rota · ${lbl}`;
   document.getElementById('matOpoSub').textContent=`Tarefas pendentes nos PDVs com visita em ${lbl} (dia de visita do planificador abaixo) que estão perto de concluir: falta 1 ou 2 SKUs, ou faturamento com 70% ou mais vendido · Dific. baixa = dessas, quantas são de dificuldade Baixo`;
-  const mo=document.getElementById('matOpo'); mo.innerHTML=opTableHTML(orows,MAT.lvl,false);
+  const mo=document.getElementById('matOpo'); mo.innerHTML=opTableHTML(orows,MAT.lvl,false,opBaseF(opBase(dias),MAT.f));
   mo.querySelectorAll('tr.opClick').forEach(r=>r.onclick=()=>{MAT.f[r.dataset.d]=new Set([r.dataset.v]);render();});
   // ranking das maiores oportunidades (GV e RN)
   const L=TK_LAST; if(!L) return;
@@ -2259,19 +2263,21 @@ so.onchange=()=>{fillGv();fillRn();render();}; sg.onchange=()=>{fillRn();render(
 };
 /* ---------- Oportunidades da rota (aba dentro de Tarefas) ---------- */
 /* Tabela de oportunidades (mesmo visual do acompanhamento) — usada na aba Oportunidades e na Matinal */
-function opTableHTML(rows,lvl,withPed){
+function opTableHTML(rows,lvl,withPed,base){
   const n0=v=>Math.round(v||0).toLocaleString('pt-BR');
-  const agg=keyFn=>{ const M=new Map(); rows.forEach(x=>{ const k=keyFn(x); let o=M.get(k); if(!o){o={pdv:new Set(),n:0,f1:0,f2:0,fat:0,ped:0,baixa:0,ops:new Set()};M.set(k,o);} o.pdv.add(x.F.pdv); o.n++; o[x.k]++; if(x.ped) o.ped++; if(x.F.dif==='Baixo') o.baixa++; o.ops.add(x.F.op); }); return M; };
+  const mk=()=>({pdv:new Set(),n:0,f1:0,f2:0,fat:0,ped:0,baixa:0,tot:0,ops:new Set()});
+  const agg=keyFn=>{ const M=new Map(); rows.forEach(x=>{ const k=keyFn(x); let o=M.get(k); if(!o){o=mk();M.set(k,o);} o.pdv.add(x.F.pdv); o.n++; o[x.k]++; if(x.ped) o.ped++; if(x.F.dif==='Baixo') o.baixa++; o.ops.add(x.F.op); });
+    (base||[]).forEach(x=>{ const k=keyFn(x); let o=M.get(k); if(!o){o=mk();M.set(k,o);} o.tot++; o.ops.add(x.F.op); }); return M; };
   const T=agg(()=>'T').get('T');
   const pcol=p=>p>=0.5?'#b42318':(p>=0.25?'#a15c00':'#0b6b1c');
   const cells=(o,b)=>{ const w=v=>b?`<b>${n0(v)}</b>`:n0(v), p=o.n?o.ped/o.n:0;
-    return `<td>${w(o.pdv.size)}</td><td class="ac ac1">${w(o.f1)}</td><td class="ac">${w(o.f2)}</td><td class="ac">${w(o.fat)}</td><td class="ac acT">${`<b>${n0(o.n)}</b>`}</td><td class="ac">${w(o.baixa)}</td>`+
+    return `<td>${w(o.pdv.size)}</td><td class="tt">${`<b>${n0(o.tot)}</b>`}</td><td class="ac ac1">${w(o.f1)}</td><td class="ac">${w(o.f2)}</td><td class="ac">${w(o.fat)}</td><td class="ac acT">${`<b>${n0(o.n)}</b>`}</td><td class="ac">${w(o.baixa)}</td>`+
       (withPed?`<td class="pd pd1" style="color:${pcol(p)}"><b>${n0(o.ped)}</b></td><td class="pd" style="color:${pcol(p)};font-weight:700">${Math.round(p*100)}%</td>`:''); };
   const first=lvl==='op'?'Operação':(lvl==='gv'?'GV':'Operação / GV / RN');
-  const nc=withPed?9:7, wName=withPed?28:34, wNum=withPed?9:11;
+  const nc=withPed?10:8, wName=withPed?26:30, wNum=withPed?8:10;
   let h=`<colgroup><col style="width:${wName}%">`+`<col style="width:${wNum}%">`.repeat(nc-1)+`</colgroup>
-    <thead><tr class="grpHead"><th></th><th></th><th colspan="5" class="gAc">Perto de concluir na rota</th>${withPed?'<th colspan="2" class="gPd">☀ Deixou passar hoje</th>':''}</tr>
-    <tr><th>${first}</th><th>PDVs</th><th class="ac1">Falta 1 SKU</th><th>Falta 2 SKUs</th><th>Fat. ≥ 70%</th><th>Total</th><th>Dific. baixa</th>${withPed?'<th class="pd pd1">Tarefas</th><th class="pd">% do total</th>':''}</tr></thead><tbody>`;
+    <thead><tr class="grpHead"><th></th><th></th><th class="gTt">100% da rota</th><th colspan="5" class="gAc">Perto de concluir na rota</th>${withPed?'<th colspan="2" class="gPd">☀ Deixou passar hoje</th>':''}</tr>
+    <tr><th>${first}</th><th>PDVs</th><th class="tt">Todas as tarefas</th><th class="ac1">Falta 1 SKU</th><th>Falta 2 SKUs</th><th>Fat. ≥ 70%</th><th>Total</th><th>Dific. baixa</th>${withPed?'<th class="pd pd1">Tarefas</th><th class="pd">% do total</th>':''}</tr></thead><tbody>`;
   if(!T) return h+`<tr><td colspan="${nc}" class="muted">Nenhuma oportunidade com esses filtros.</td></tr></tbody>`;
   const tr=(cls,d,v,name,o,b)=>`<tr class="${cls} opClick" data-d="${d}" data-v="${esc(v)}" style="cursor:pointer"><td>${name}</td>${cells(o,b)}</tr>`;
   h+=`<tr class="lv0"><td><b>Cobeb Total</b></td>${cells(T,true)}</tr>`;
@@ -2312,6 +2318,14 @@ function opAll(diaArg){
   }
   return out;
 }
+// todas as tarefas (100%) dos PDVs com visita no(s) dia(s): base para a coluna "Todas as tarefas"
+function opBase(diaArg){
+  if(!TK.tasks) return [];
+  const dia=diaArg||OP.dia||opHojeCod(), okDia=dia==='*'?()=>true:(dia instanceof Set?d=>dia.has(d):d=>d===dia), out=[];
+  for(const t of TK.tasks.rows){ if(!okDia(pdvDia(t))) continue; out.push({t,F:tkRowFields(t)}); }
+  return out;
+}
+const opBaseF=(list,f)=>list.filter(x=>['op','gv','rn'].every(d=>!f[d]||!f[d].size||f[d].has(String(x.F[d]))||f[d].has(x.F[d])));
 function opRows(){
   const all=opAll();
   return all.filter(x=>OP.crit[x.k]&&(OP.ped==='all'||(OP.ped==='sim')===x.ped)&&['op','gv','rn'].every(d=>!OP.f[d]||!OP.f[d].size||OP.f[d].has(x.F[d])));
@@ -2358,7 +2372,7 @@ function renderOpo(){
     <div class="kpi"><div class="l">Falta 2 SKUs</div><div class="v">${opN(c('f2'))}</div></div>
     <div class="kpi"><div class="l">Faturamento ≥ 70%</div><div class="v">${opN(c('fat'))}</div></div>`;
   document.querySelectorAll('#opLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===OP.lvl));
-  const h=opTableHTML(rows,OP.lvl,true);
+  const h=opTableHTML(rows,OP.lvl,true,opBaseF(opBase(),OP.f));
   const tr=document.getElementById('opRes'); tr.innerHTML=h;
   tr.querySelectorAll('tr.opClick').forEach(r=>r.onclick=()=>{OP.f[r.dataset.d]=new Set([r.dataset.v]);render();});
   const L=[...rows].sort(opSort);
@@ -2372,9 +2386,10 @@ const opStamp=()=>{ const d=new Date(); return String(d.getDate()).padStart(2,'0
 document.getElementById('opXls').onclick=()=>{
   const rows=[...opRows()].sort(opSort); if(!rows.length){alert('Nenhuma oportunidade com esses filtros.');return;}
   const det=rows.map(x=>({'Operação':x.F.op,'GV':+x.F.gv,'Nome GV':gvName(x.F.gv)||'','RN':+x.F.rn,'Nome RN':rnName(x.F.rn)||'','Dia visita':x.F.dia,'PDV':+x.t.pdv,'Nome PDV':pdvName(x.t),'Indústria':x.F.ind,'Cluster':x.F.cl,'Tipo':x.t.fat?'Faturamento':'SKU','Meta':x.t.qtd,'Real (mês + hoje)':x.t.real,'Falta':Math.round(x.gap*100)/100,'Situação':x.sit,'Pedido hoje':x.ped?'Sim – deixou passar':'Não','Dificuldade':x.F.dif,'Tarefa':x.t.txt}));
-  const res=[]; opSummary(rows).forEach(g=>g.rns.forEach(r=>res.push({'GV':+g.gv,'Nome GV':gvName(g.gv)||'','RN':+r.rn,'Nome RN':rnName(r.rn)||'','Operação':r.op,'PDVs':r.pdv.size,'Tarefas':r.n,'Falta 1 SKU':r.f1,'Falta 2 SKUs':r.f2,'Faturamento ≥70%':r.fat,'Deixou passar hoje':r.ped||0})));
+  const totRn=new Map(); opBaseF(opBase(),OP.f).forEach(x=>totRn.set(String(x.F.rn),(totRn.get(String(x.F.rn))||0)+1));
+  const res=[]; opSummary(rows).forEach(g=>g.rns.forEach(r=>res.push({'GV':+g.gv,'Nome GV':gvName(g.gv)||'','RN':+r.rn,'Nome RN':rnName(r.rn)||'','Operação':r.op,'PDVs':r.pdv.size,'Todas as tarefas (rota)':totRn.get(String(r.rn))||0,'Tarefas':r.n,'Falta 1 SKU':r.f1,'Falta 2 SKUs':r.f2,'Faturamento ≥70%':r.fat,'Deixou passar hoje':r.ped||0})));
   const wb=XLSX.utils.book_new();
-  const w1=XLSX.utils.json_to_sheet(res); w1['!cols']=[6,20,6,24,10,8,8,11,12,15].map(w=>({wch:w})); XLSX.utils.book_append_sheet(wb,w1,'Resumo por RN');
+  const w1=XLSX.utils.json_to_sheet(res); w1['!cols']=[6,20,6,24,10,8,12,8,11,12,15].map(w=>({wch:w})); XLSX.utils.book_append_sheet(wb,w1,'Resumo por RN');
   const w2=XLSX.utils.json_to_sheet(det); w2['!cols']=[10,6,18,6,22,8,8,30,22,14,11,8,14,8,28,10,90].map(w=>({wch:w})); w2['!autofilter']={ref:w2['!ref']}; XLSX.utils.book_append_sheet(wb,w2,'Oportunidades');
   XLSX.writeFile(wb,`Oportunidades rota ${OP.dia||opHojeCod()} ${opStamp()}.xlsx`);
 };
