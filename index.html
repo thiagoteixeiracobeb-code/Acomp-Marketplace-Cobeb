@@ -61,8 +61,9 @@ main{padding:20px 24px;max-width:1400px;margin:0 auto}
 #chips:empty{display:none}
 @media (max-width:1600px){nav button:disabled{display:none}}
 header{flex-wrap:nowrap} @media (max-width:1100px){header{flex-wrap:wrap}}
+.upSep{width:1px;align-self:stretch;background:var(--border);margin:0 4px}
 .hdrActions{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.hdrActions #fileInfo{cursor:help;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fileInfo{cursor:help;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #warnings .banner{margin:0 0 12px}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-2);min-width:130px}
 select,input[type=search]{font:inherit;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);max-width:220px}
@@ -220,12 +221,6 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <button disabled>GV / RN <small>em breve</small></button>
     <button disabled>Cidades e regiões <small>em breve</small></button>
   </nav>
-  <div class="hdrActions">
-    <span class="muted small" id="fileInfo">Nenhum arquivo carregado</span>
-    <button class="btn small" id="btnUpload" title="Carregar o Relatório Self Service (faturamento total: Ambev + Marketplace) — pode selecionar vários">⬆ Relatório Self Service</button>
-    <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple hidden>
-    <button class="btn ghost small" id="btnClear" hidden title="Limpar dados carregados">Limpar</button>
-  </div>
 </header>
 
 <main>
@@ -348,6 +343,11 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
           <button class="btn" id="btnMetas">Carregar metas (.xlsx)</button>
           <input type="file" id="fileMetas" accept=".xlsx,.xls" hidden>
           <span class="muted small" id="metasInfo">Nenhuma planilha de metas carregada.</span>
+          <span class="upSep"></span>
+          <button class="btn" id="btnUpload" title="Carregar o Relatório Self Service (faturamento total: Ambev + Marketplace) — pode selecionar vários. Atualiza a Visão Geral e as Metas.">⬆ Relatório Self Service</button>
+          <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple hidden>
+          <span class="muted small" id="fileInfo">Nenhum arquivo carregado</span>
+          <button class="btn ghost small" id="btnClear" hidden title="Limpar dados carregados">Limpar</button>
         </div>
         <div class="row" style="margin-top:14px">
           <label class="f">Mês das metas<select id="mMes"></select></label>
@@ -492,7 +492,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
   </div>
 
   <div class="card empty" id="emptyState">
-    Carregue o relatório de faturamento do Marketplace (export com as colunas Operação, Código GV, Ano, Mês, Faturamento Market Place (GMV), Marca, Nome Fornec. Mktplace…) para ver o Real vs Ano Anterior.
+    Carregue o <b>Relatório Self Service</b> na aba <b>Metas</b> (botão ⬆ Relatório Self Service, ao lado de Carregar metas) para ver o Real vs Ano Anterior.
   </div>
 </main>
 
@@ -867,7 +867,9 @@ function render(){
   renderWarnings();
   document.getElementById('tabTarefas').hidden = state.tab!=='tarefas';
   if(state.tab==='tarefas'){ document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; renderTarefas(); renderOpo(); return; }
-  if(!has) return;
+  if(!has){ // sem dados: a aba Metas continua acessível para carregar o Relatório Self Service
+    const m=state.tab==='metas'; document.getElementById('app').hidden=!m; document.getElementById('emptyState').hidden=m;
+    ['tabReal','tabAnal','filterCard'].forEach(id=>document.getElementById(id).hidden=true); document.getElementById('tabMetas').hidden=!m; return; }
   buildFilters();
   document.getElementById('tabReal').hidden = state.tab!=='real';
   document.getElementById('tabAnal').hidden = state.tab!=='anal';
