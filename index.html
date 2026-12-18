@@ -225,6 +225,8 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 #esTable td.esR{background:#ffc7ce;color:#9c0006}
 #esTable td.esY{background:#ffeb9c;color:#9c6500}
 #esTable td.esG{background:#c6efce;color:#006100}
+#esTable th.esGy{background:#e3e6eb;color:#2b2f36}
+#esTable td.esGy{background:#eef0f3;font-weight:600}
 #esTable td.esPx{color:var(--brand);font-weight:700}
 #esTable .esIn{width:100%;max-width:52px;font:inherit;text-align:center;padding:2px 4px;border:1px solid var(--border);border-radius:6px;background:#fffbea;color:var(--text)}
 #esTable tbody tr:hover td:not(.esR):not(.esY):not(.esG):not(.esZ){background:#f3f7fc}
@@ -2740,8 +2742,8 @@ function esRender(){
     const rows=L.map(([cat,c,d])=>{ const p=ES.p0111[c]||{}, f=p.f||0, E=esCustoMedio(c), F=esVenda(c), G=F!=null&&E?F/E-1:null;
       return {cat,c,d:d||p.d,f,E,F,G,vf:E*(1+P.func/100),tm:E*(1+P.med/100),tn:E*(1+P.min/100),aj:G==null?'–':(G>=P.lim/100?'Não':'Sim'),su:E*(1+P.sug/100)}; });
     K.innerHTML=[['Itens',esFmt(rows.length),''],['Precisam de ajuste de TTV',esFmt(rows.filter(r=>r.aj==='Sim').length),`MKUP abaixo de ${P.lim}%`]].map(x=>`<div class="kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
-    h=`<thead><tr><th>Código</th><th class="esD">Descrição</th><th>Qtde em cx</th><th>Custo R$</th><th>Venda R$</th><th>TTV cx R$</th><th>MKUP</th><th>Venda func.</th><th>Venda func. cx</th><th>TTV médio</th><th>TTV cx</th><th>TTV mín.</th><th>TTV cx</th><th>Ajuste de TTV</th><th>Sugestão</th><th>TTV cx</th></tr></thead><tbody>`;
-    h+=esGroup(rows,16,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td><td>${esFmt(r.f)}</td><td>${r.E?esF2(r.E):'–'}</td><td>${r.F!=null?esF2(r.F):'–'}</td><td>${r.F!=null?esF2(r.F*r.f):'–'}</td><td>${esP(r.G)}</td><td>${esF2(r.vf)}</td><td>${esF2(r.vf*r.f)}</td><td>${esF2(r.tm)}</td><td>${esF2(r.tm*r.f)}</td><td>${esF2(r.tn)}</td><td>${esF2(r.tn*r.f)}</td><td class="esAj ${r.aj==='Sim'?'esR':(r.aj==='Não'?'esG':'')}" ${r.aj==='–'?'title="Sem custo ou sem preço na política"':''}>${r.aj}</td><td>${esF2(r.su)}</td><td>${esF2(r.su*r.f)}</td></tr>`)+'</tbody>';
+    h=`<thead><tr><th>Código</th><th class="esD">Descrição</th><th>Qtde em cx</th><th>Custo R$</th><th>Venda R$</th><th>TTV cx R$</th><th>MKUP</th><th>Venda func.</th><th>Venda func. cx</th><th class="esGy">TTV médio</th><th>TTV cx</th><th class="esGy">TTV mín.</th><th>TTV cx</th><th>Ajuste de TTV</th><th>Sugestão</th><th>TTV cx</th></tr></thead><tbody>`;
+    h+=esGroup(rows,16,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td><td>${esFmt(r.f)}</td><td>${r.E?esF2(r.E):'–'}</td><td>${r.F!=null?esF2(r.F):'–'}</td><td>${r.F!=null?esF2(r.F*r.f):'–'}</td><td>${esP(r.G)}</td><td>${esF2(r.vf)}</td><td>${esF2(r.vf*r.f)}</td><td class="esGy">${esF2(r.tm)}</td><td>${esF2(r.tm*r.f)}</td><td class="esGy">${esF2(r.tn)}</td><td>${esF2(r.tn*r.f)}</td><td class="esAj ${r.aj==='Sim'?'esR':(r.aj==='Não'?'esG':'')}" ${r.aj==='–'?'title="Sem custo ou sem preço na política"':''}>${r.aj}</td><td>${esF2(r.su)}</td><td>${esF2(r.su*r.f)}</td></tr>`)+'</tbody>';
     foot='Custo = custo médio ponderado · Venda = TTV mín. da política ÷ fator · TTV cx = valor × qtde em cx · Ajuste de TTV = "Sim" quando o MKUP fica abaixo do limite.'; T.className='esNeg';
   }
   T.innerHTML=esColg(h)+h; document.getElementById('esFoot').textContent=foot;
