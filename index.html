@@ -347,7 +347,6 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
           <button class="btn" id="btnUpload" title="Carregar o Relatório Self Service (faturamento total: Ambev + Marketplace) — pode selecionar vários. Atualiza a Visão Geral e as Metas.">⬆ Relatório Self Service</button>
           <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple hidden>
           <span class="muted small" id="fileInfo" hidden>Nenhum arquivo carregado</span>
-          <button class="btn ghost small" id="btnClear" hidden title="Limpar dados carregados">Limpar</button>
         </div>
         <div class="row" style="margin-top:14px">
           <label class="f">Mês das metas<select id="mMes"></select></label>
@@ -676,7 +675,6 @@ async function readFile(file,onlyAmb){
 }
 
 document.getElementById('btnUpload').onclick=()=>document.getElementById('file').click();
-document.getElementById('btnClear').onclick=()=>{ if(!confirm('Tem certeza que quer limpar todos os dados carregados? (Para recuperar, recarregue a página ou carregue os arquivos de novo.)')) return; BUILDER=newBuilder();AMB=newAmb();FT=newFT();MKTP_YM=new Set();FILES=[];DB=null;SALES_SAVED=null;TKSTORE.delRaw('sales');render();};
 if(document.getElementById('btnAmb')) document.getElementById('btnAmb').onclick=()=>{ if(!DB){alert('Carregue primeiro o relatório de faturamento.');return;} document.getElementById('fileAmb').click(); };
 if(document.getElementById('fileAmb')) document.getElementById('fileAmb').onchange=async e=>{
   PV_BATCH=new Set();
@@ -855,7 +853,6 @@ function render(){
   const has=!!DB;
   document.getElementById('app').hidden=!has;
   document.getElementById('emptyState').hidden=has;
-  document.getElementById('btnClear').hidden=!FILES.length;
   const ok=FILES.filter(f=>!f.error);
   const fi=document.getElementById('fileInfo'); fi.hidden=true; fi.title=FILES.filter(f=>!f.error).map(f=>f.name).join('\n');
   fi.textContent = !FILES.length ? (has?'Dados de exemplo carregados':'Nenhum arquivo carregado')
