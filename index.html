@@ -2299,6 +2299,7 @@ document.querySelectorAll('#tkSub button').forEach(b=>b.onclick=()=>{OP.sub=b.da
 document.querySelectorAll('#opLvl button').forEach(b=>b.onclick=()=>{OP.lvl=b.dataset.l;render();});
 document.querySelectorAll('#opPed button').forEach(b=>b.onclick=()=>{OP.ped=b.dataset.p;render();});
 document.querySelectorAll('#opCrit input').forEach(i=>i.onchange=()=>{OP.crit[i.dataset.c]=i.checked;render();});
+const opDiaLbl=d=>d==='*'?'todos os dias':d;
 const opHojeCod=()=>{ const c=DIA_ORD[(new Date().getDay()+6)%7]; return c==='DOM'?'SEG':c; };
 function opAll(diaArg){
   if(!TK.tasks) return [];
@@ -2350,7 +2351,7 @@ function renderOpo(){
   const all=opAll().filter(x=>OP.crit[x.k]);
   // filtros
   const box=document.getElementById('opFilters'); box.innerHTML='';
-  const ds=document.createElement('label'); ds.className='f'; ds.innerHTML='Dia de visita<select style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)">'+DIA_ORD.filter(d=>d!=='DOM').map(d=>`<option ${d===dia?'selected':''}>${d}</option>`).join('')+'</select>';
+  const ds=document.createElement('label'); ds.className='f'; ds.innerHTML='Dia de visita<select style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)">'+'<option value="*" '+(dia==='*'?'selected':'')+'>Todos os dias</option>'+DIA_ORD.filter(d=>d!=='DOM').map(d=>`<option ${d===dia?'selected':''}>${d}</option>`).join('')+'</select>';
   ds.querySelector('select').onchange=e=>{OP.dia=e.target.value;render();}; box.appendChild(ds);
   [['op','Operação'],['gv','GV'],['rn','RN']].forEach(([d,l])=>{
     const pass=x=>['op','gv','rn'].every(o=>o===d||!OP.f[o]||!OP.f[o].size||OP.f[o].has(x.F[o]));
@@ -2365,7 +2366,7 @@ function renderOpo(){
   const nP=new Set(rows.map(x=>x.F.pdv)).size, c=k=>rows.filter(x=>x.k===k).length;
   const nPed=rows.filter(x=>x.ped).length, pPed=new Set(rows.filter(x=>x.ped).map(x=>x.F.pdv)).size;
   document.getElementById('opSub').textContent=`Rota de ${dia} · tarefas pendentes dos PDVs com visita no dia que estão perto de concluir · atualiza sozinho a cada upload de tarefas, pedidos do dia e vendas do mês · já tira as validadas e as que os pedidos de hoje completam`;
-  document.getElementById('opKpis').innerHTML=`<div class="kpi"><div class="l">Tarefas</div><div class="v">${opN(rows.length)}</div><div class="s">oportunidades na rota de ${dia}</div></div>
+  document.getElementById('opKpis').innerHTML=`<div class="kpi"><div class="l">Tarefas</div><div class="v">${opN(rows.length)}</div><div class="s">oportunidades na rota de ${opDiaLbl(dia)}</div></div>
     <div class="kpi"><div class="l">PDVs</div><div class="v">${opN(nP)}</div><div class="s">com pelo menos 1 oportunidade</div></div>
     <div class="kpi"><div class="l">Deixadas passar hoje</div><div class="v down">${opN(nPed)}</div><div class="s">em ${opN(pPed)} PDVs que já pediram hoje e a tarefa seguiu aberta</div></div>
     <div class="kpi"><div class="l">Falta 1 SKU</div><div class="v">${opN(c('f1'))}</div></div>
@@ -2391,12 +2392,12 @@ document.getElementById('opXls').onclick=()=>{
   const wb=XLSX.utils.book_new();
   const w1=XLSX.utils.json_to_sheet(res); w1['!cols']=[6,20,6,24,10,8,12,8,11,12,15].map(w=>({wch:w})); XLSX.utils.book_append_sheet(wb,w1,'Resumo por RN');
   const w2=XLSX.utils.json_to_sheet(det); w2['!cols']=[10,6,18,6,22,8,8,30,22,14,11,8,14,8,28,10,90].map(w=>({wch:w})); w2['!autofilter']={ref:w2['!ref']}; XLSX.utils.book_append_sheet(wb,w2,'Oportunidades');
-  XLSX.writeFile(wb,`Oportunidades rota ${OP.dia||opHojeCod()} ${opStamp()}.xlsx`);
+  XLSX.writeFile(wb,`Oportunidades rota ${(OP.dia||opHojeCod())==='*'?'todos os dias':(OP.dia||opHojeCod())} ${opStamp()}.xlsx`);
 };
 document.getElementById('opXls2').onclick=()=>document.getElementById('opXls').click();
 document.getElementById('opCopy').onclick=async()=>{
   const rows=opRows(), S=opSummary(rows), dia=OP.dia||opHojeCod();
-  let txt=`*Oportunidades da rota – ${dia} ${opStamp().replace('-','/')}*\n${opN(rows.length)} tarefas em ${opN(new Set(rows.map(x=>x.F.pdv)).size)} PDVs (falta 1 SKU, falta 2 SKUs ou faturamento ≥70%)\n`;
+  let txt=`*Oportunidades da rota – ${opDiaLbl(dia)} ${opStamp().replace('-','/')}*\n${opN(rows.length)} tarefas em ${opN(new Set(rows.map(x=>x.F.pdv)).size)} PDVs (falta 1 SKU, falta 2 SKUs ou faturamento ≥70%)\n`;
   S.forEach(g=>{ txt+=`\n*${opGvLbl(g.gv)}* – ${opN(g.n)} tarefas / ${opN(g.pdv.size)} PDVs\n`; g.rns.forEach(r=>{ txt+=`• ${opRnLbl(r.rn)}: ${opN(r.n)} (falta 1: ${r.f1} · falta 2: ${r.f2} · fat ≥70%: ${r.fat} · deixou passar hoje: ${r.ped||0})\n`; }); });
   try{ await navigator.clipboard.writeText(txt); const b=document.getElementById('opCopy'), o=b.textContent; b.textContent='✓ Copiado'; setTimeout(()=>b.textContent=o,1800); }
   catch(e){ prompt('Copie o resumo:',txt); }
@@ -2415,7 +2416,7 @@ document.getElementById('opPdf').onclick=async()=>{
       if(!first) doc.addPage(); first=false;
       const gv=list[0].F.gv, nP=new Set(list.map(x=>x.F.pdv)).size;
       const head=()=>{ if(logo) try{ doc.addImage(logo.src,'PNG',10,7,32,8); }catch(e){}
-        doc.setFont('helvetica','bold'); doc.setFontSize(14); doc.setTextColor(11,78,156); doc.text(`Oportunidades da rota – ${dia} ${opStamp().replace('-','/')}`,46,12);
+        doc.setFont('helvetica','bold'); doc.setFontSize(14); doc.setTextColor(11,78,156); doc.text(`Oportunidades da rota – ${opDiaLbl(dia)} ${opStamp().replace('-','/')}`,46,12);
         doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(40); doc.text(`${opRnLbl(rn)}  ·  ${opGvLbl(gv)}  ·  ${list[0].F.op}`,46,17.5);
         doc.setFontSize(8.5); doc.setTextColor(90); doc.text(`${list.length} tarefas em ${nP} PDVs · falta 1 SKU: ${list.filter(x=>x.k==='f1').length} · falta 2 SKUs: ${list.filter(x=>x.k==='f2').length} · faturamento 70%+: ${list.filter(x=>x.k==='fat').length}`,46,21.5);
         doc.setDrawColor(240,186,34); doc.setLineWidth(0.8); doc.line(10,24,W-10,24); };
@@ -2429,7 +2430,7 @@ document.getElementById('opPdf').onclick=async()=>{
         didDrawPage:()=>{ head(); doc.setFontSize(7.5); doc.setTextColor(140); doc.text(`Página ${doc.internal.getNumberOfPages()}`,W-10,Hh-6,{align:'right'}); doc.text('COBEB Distribuidora · Gestão Marketplace',10,Hh-6); } });
     }
     const one=byRn.size===1?' RN '+[...byRn.keys()][0]:'';
-    doc.save(`Oportunidades rota ${dia}${one} ${opStamp()}.pdf`);
+    doc.save(`Oportunidades rota ${opDiaLbl(dia)}${one} ${opStamp()}.pdf`);
   }catch(e){ alert('Não foi possível gerar o PDF: '+e.message); }
   finally{ btn.disabled=false; btn.textContent=old; }
 };
