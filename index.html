@@ -1639,7 +1639,7 @@ async function tkUpload(file){
 }
 ['tkUpTasks','tkUpPed','tkUpMes','tkUpCad'].forEach(id=>document.getElementById(id).onclick=()=>document.getElementById('tkFile').click());
 document.getElementById('tkFile').onchange=async e=>{ for(const f of e.target.files){ try{await tkUpload(f);}catch(err){alert('Erro em '+f.name+': '+err.message);} } e.target.value=''; render(); };
-document.getElementById('tkAte').onchange=e=>{TK.ate=e.target.value;render();};
+document.getElementById('tkAte').onchange=e=>{TK.ate=e.target.value;TK.ateAuto=false;render();};
 document.querySelectorAll('#tkLvl button').forEach(b=>b.onclick=()=>{TK.lvl=b.dataset.l; TK.grp=b.dataset.l==='op'?'op':'gv'; TK.open=new Set(b.dataset.l==='rn'?['ALL']:['TT']); render();});
 
 const IND_ALIAS={PERNODRICARD:'PERNOD',CIAMULLERBEBIDAS:'CIAMULLER',REDBULL:'REDBULL'};
@@ -1786,11 +1786,12 @@ function renderTarefas(){
   const ma=TK.tasks.ym&&TK.tasks.ym.match(/([A-Za-zç]{3})\/?(\d{2,4})/);
   if(ma){ const mi=MESES.findIndex(x=>normS(x)===normS(ma[1])); if(mi>=0){m=mi+1; y=+ma[2]<100?2000+ +ma[2]:+ma[2];} }
   const last=new Date(y,m,0).getDate();
-  if(!TK.ate){ const now=new Date(); let d; if(now.getFullYear()===y&&now.getMonth()+1===m){const t=new Date(now);t.setDate(t.getDate()-1);d=t.getMonth()+1===m?t.getDate():1;} else d=last;
-    TK.ate=`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
+  // dados até: padrão = hoje (resultado conta pela data de entrega, então hoje já é dia acumulado); atualiza sozinho a cada dia
+  { const now=new Date(), isCurM=now.getFullYear()===y&&now.getMonth()+1===m, hojeISO=`${y}-${String(m).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+    if(!TK.ate||(TK.ateAuto!==false&&isCurM&&TK.ate!==hojeISO)){ TK.ate=isCurM?hojeISO:`${y}-${String(m).padStart(2,'0')}-${String(last).padStart(2,'0')}`; } }
   const ate=document.getElementById('tkAte'); ate.value=TK.ate;
   const ateDia=Math.min(last,Math.max(1,+TK.ate.slice(8,10))), DU=tkDU(y,m,ateDia);
-  document.getElementById('tkDU').textContent=`${MESES[m-1]}/${y} · dias úteis: ${DU.pas} passados de ${DU.tot} · faltam ${DU.rest}`;
+  document.getElementById('tkDU').innerHTML=`Dias úteis: <b>${DU.tot}</b><br>Dias acumulados: <b>${DU.pas}</b>`;
   const progNew=DU.tot?DU.pas/DU.tot:0.5; if(progNew!==TK.prog||TK.pvVer!==PV.ver){ TK.prog=progNew; tkDifficulty(); }
   // agregação por RN
   const agg=new Map(); // setor -> {tt,val,hoje,op,gv}
