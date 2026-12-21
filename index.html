@@ -773,6 +773,7 @@ document.getElementById('file').onchange=async e=>{
     try{FILES.push(await readFile(f));}
     catch(err){FILES.push({name:f.name,error:err.message});}
     // o mesmo Self Service (com código do produto e volume em cx) alimenta também a aba Estoque
+    try{ if(TK.tasks){ const n=await tkMesFromFile(f); if(n) console.log('tarefas: vendas do mês do Self Service',n); } }catch(err){ console.warn('tarefas',err); }
     try{ if(ES){ const g=await esUpload(f,'PM'); if(g.length){ await esSave(); ES_MSG='<b class="up">✔ Self Service: '+[...new Set(g)].join(', ')+'</b>'; } } }catch(err){ console.warn('estoque',err); }
   }
   e.target.value='';
@@ -1621,6 +1622,31 @@ function tkParseMes(rows){
     out.push({fil:String(parseInt(r[ix.fil])),cli:String(parseInt(r[ix.cli])),prod:String(parseInt(r[ix.prod])),val:numBR(r[ix.val])}); }
   return out;
 }
+// Vendas do mês a partir do Relatório Self Service (com Código Abreviado Produto): substitui o 03.05.09
+// mesmo formato do 03.05.09 -> {fil (UNB da operação), cli (Código PDV), prod (código do produto), val (R$ Marketplace)}
+function tkParseMesSS(rows){
+  const h=hdrFind(rows,['Operação','4. Código PDV','Código Abreviado Produto']); if(h<0) return null;
+  const H=rows[h], c=n=>cIdx(H,n);
+  const ix={op:c(['Operação']),cli:c(['4. Código PDV']),prod:c(['Código Abreviado Produto']),val:c(['Faturamento Market Place (GMV)']),forn:c(['Nome Fornec. Mktplace']),ano:c(['Ano']),mes:c(['Mês','Mes'])};
+  if(ix.val<0) return null;
+  const unb=new Map(); if(TK.tasks) TK.tasks.rows.forEach(t=>{ if(!unb.has(normS(String(t.op)))) unb.set(normS(String(t.op)),String(t.unb)); });
+  const ymT=tkSsMonth()||(()=>{const d=new Date();return d.getFullYear()*100+d.getMonth()+1;})();
+  const out=[]; let semUnb=0; const P=TK.cad&&TK.cad.prod&&TK.cad.prod.size?TK.cad.prod:null;
+  for(let i=h+1;i<rows.length;i++){ const r=rows[i]; if(!r||r[ix.cli]==null||r[ix.prod]==null) continue;
+    if(ix.ano>=0&&ix.mes>=0&&(+r[ix.ano])*100+(+r[ix.mes])!==ymT) continue;             // só o mês das tarefas
+    const fil=unb.get(normS(String(r[ix.op]??''))); if(!fil){semUnb++; continue;}
+    const cli=parseInt(r[ix.cli]), prod=parseInt(r[ix.prod]); if(isNaN(cli)||isNaN(prod)) continue;
+    if(P&&!P.has(String(prod))) continue;            // só produtos do cadastro de tarefas (o tipo MKP/RB do cadastro decide o resto)
+    out.push({fil,cli:String(cli),prod:String(prod),val:numBR(r[ix.val])}); }
+  return out;
+}
+// chamado pelo import do Self Service (aba Faturamento) e pelo botão Tarefas Bees Force
+async function tkMesFromFile(file,wb){
+  wb=wb||(/\.(csv|txt)$/i.test(file.name)?await readCsvWb(file):XLSX.read(await file.arrayBuffer(),{type:'array'}));
+  for(const sn of wb.SheetNames){ const m=tkParseMesSS(XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null}));
+    if(m&&m.length){ TK.mes=m; TK.names.mes=file.name+' (Self Service)'; const at=Date.now(); const ok=await TKSTORE.set('mes',{data:m,name:TK.names.mes,at}); if(ok) TK_SAVED.mes=at; else {STORE_FAIL=true; storeWarn();} TK.ver++; return m.length; } }
+  return 0;
+}
 function tkParseCad(wb){
   const sh=n=>{const k=wb.SheetNames.find(x=>normS(x)===normS(n)); return k?XLSX.utils.sheet_to_json(wb.Sheets[k],{header:1,raw:true,defval:null}):null;};
   const R=sh('RN'); if(!R) return null;
@@ -1715,9 +1741,10 @@ async function tkUpload(file){
     let t=tkParseTasks(rows); if(t&&t.rows.length){TK.tasks=t; TK.names.tasks=file.name; save('tasks'); msg.push('tarefas'); continue;}
     let p=tkParsePed(rows); if(p&&p.length){TK.ped=p; TK.names.ped=file.name; save('ped'); msg.push('pedidos do dia'); continue;}
     let m=tkParseMes(rows); if(m&&m.length){TK.mes=m; TK.names.mes=file.name; save('mes'); msg.push('vendas do mês'); continue;}
+    m=tkParseMesSS(rows); if(m&&m.length){TK.mes=m; TK.names.mes=file.name+' (Self Service)'; save('mes'); msg.push('vendas do mês (Self Service)'); continue;}
   }
   TK.ver++;
-  if(!msg.length) alert('Não reconheci o arquivo '+file.name+'. Esperado: export de tarefas do BEES Force, pedidos do dia, 03.05.09 ou cadastro.');
+  if(!msg.length) alert('Não reconheci o arquivo '+file.name+'. Esperado: export de tarefas do BEES Force, pedidos do dia (Cora), Self Service com código do produto, 03.05.09 ou cadastro.');
 }
 ['tkUpTasks','tkUpPed','tkUpCad'].forEach(id=>document.getElementById(id).onclick=()=>document.getElementById('tkFile').click());
 document.getElementById('tkFile').onchange=async e=>{ for(const f of e.target.files){ try{await tkUpload(f);}catch(err){alert('Erro em '+f.name+': '+err.message);} } e.target.value=''; render(); };
@@ -1861,7 +1888,7 @@ function renderTarefas(){
   if(Object.keys(TK_SAVED).length){ tki.insertAdjacentHTML('beforeend',' · <a href="#" id="tkForget">usar os dados que vêm no arquivo</a>'); document.getElementById('tkForget').onclick=async e=>{ e.preventDefault(); if(!confirm('Esquecer os arquivos de Tarefas salvos neste navegador e voltar para os dados que vêm no arquivo?')) return; await TKSTORE.clear(); location.reload(); }; }
   const warn=[]; if(TK.tasks&&!TK.cad) warn.push('Sem cadastro: as metas, nomes e indústrias das tarefas não aparecem. Carregue o arquivo de cadastro.');
   if(TK.tasks&&!TK.ped) warn.push('Sem pedidos do dia: a coluna "Hoje" fica zerada.');
-  if(TK.ped&&!TK.mes) warn.push('Sem vendas do mês (03.05.09): o "Hoje" considera como já atingidas só as tarefas validadas no BEES.');
+  if(TK.ped&&!TK.mes) warn.push('Sem vendas do mês (Self Service com código do produto): o "Hoje" considera como já atingidas só as tarefas validadas no BEES.');
   document.getElementById('tkWarn').innerHTML=warn.map(w=>`<div class="banner" style="margin-top:10px">${esc(w)}</div>`).join('');
   if(!TK.tasks){ ['tkKpis','tkTable','tkInd','tkTipo'].forEach(i=>document.getElementById(i).innerHTML=''); if(tkChDia){tkChDia.destroy();tkChDia=null;} return; }
   tkCompute();
