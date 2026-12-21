@@ -2723,7 +2723,8 @@ const esYmLbl=ym=>MESES[(ym%100)-1]+'/'+String(ym).slice(2,4);
 // preço médio praticado = R$ vendido ÷ (caixas × fator), do mês mais recente com venda (mês atual se já tiver, senão o último fechado)
 // período das vendas usado na margem: padrão = 3 últimos meses fechados; o filtro permite ver mês a mês
 function esPmAll(){ return Object.keys(ES.pmo||{}).map(Number).sort((a,b)=>b-a); }
-function esPmYms(){ const all=esPmAll(); if(ESV.per&&ESV.per!=='3m'&&all.includes(+ESV.per)) return [+ESV.per];
+function esPmYms(){ const all=esPmAll(); if(ESV.per==='ano'){ const y=Math.floor(esDias().ym/100), l=all.filter(x=>Math.floor(x/100)===y); if(l.length) return l.sort((a,b)=>a-b); }
+  if(ESV.per&&ESV.per!=='3m'&&ESV.per!=='ano'&&all.includes(+ESV.per)) return [+ESV.per];
   const cur=esDias().ym, cl=all.filter(x=>x<cur).slice(0,3); return (cl.length?cl:all.slice(0,1)).sort((a,b)=>a-b); }
 function esPmYm(){ const l=esPmYms(); return l.length? l[l.length-1] : null; }
 function esPerLbl(){ const l=esPmYms(); if(!l.length) return '–'; return l.length===1? esYmLbl(l[0]) : esYmLbl(l[0])+' a '+esYmLbl(l[l.length-1]); }
@@ -2829,7 +2830,11 @@ function esRender(){
   document.getElementById('esFlt').style.display=isF?'':'none'; document.getElementById('esNegPar').style.display='none'; document.getElementById('esCora').style.display=v==='ET'?'':'none';
   { const pb=document.getElementById('esPerBox'), all=esPmAll(), cur=esDias().ym, cl=all.filter(x=>x<cur).slice(0,3).sort((a,b)=>a-b);
     pb.style.display=ESV.mode==='pricing'&&all.length?'flex':'none';
-    document.getElementById('esPer').innerHTML=`<option value="3m" ${!ESV.per||ESV.per==='3m'?'selected':''}>3 últimos meses fechados${cl.length?' ('+esYmLbl(cl[0])+' a '+esYmLbl(cl[cl.length-1])+')':''}</option>`+all.map(y=>`<option value="${y}" ${String(ESV.per)===String(y)?'selected':''}>${esYmLbl(y)}${y>=cur?' (mês atual)':''}</option>`).join(''); }
+    document.getElementById('esPer').innerHTML=`<option value="3m" ${!ESV.per||ESV.per==='3m'?'selected':''}>3 últimos meses fechados${cl.length?' ('+esYmLbl(cl[0])+' a '+esYmLbl(cl[cl.length-1])+')':''}</option>`+(()=>{ const yy=Math.floor(cur/100), have=all.filter(x=>Math.floor(x/100)===yy);
+      let o=`<option value="ano" ${ESV.per==='ano'?'selected':''}>Ano ${yy} inteiro${have.length?' ('+have.length+' '+(have.length>1?'meses':'mês')+' com dados)':''}</option><optgroup label="Mês a mês ${yy}">`;
+      for(let m=1;m<=12;m++){ const y=yy*100+m, ok=all.includes(y); o+=`<option value="${y}" ${String(ESV.per)===String(y)?'selected':''} ${ok?'':'disabled'}>${esYmLbl(y)}${y===cur?' (mês atual)':''}${ok?'':' · sem venda por produto'}</option>`; }
+      o+='</optgroup>'; const old=all.filter(x=>Math.floor(x/100)<yy); if(old.length) o+=`<optgroup label="Anos anteriores">`+old.map(y=>`<option value="${y}" ${String(ESV.per)===String(y)?'selected':''}>${esYmLbl(y)}</option>`).join('')+'</optgroup>';
+      return o; })(); }
   if(isF) document.getElementById('esUpOp').value=v;
   document.getElementById('esDU').innerHTML=`Dias úteis: <b>${D.DU.tot}</b> · Dias acumulados: <b>${D.DA}</b>`;
   // status das fontes
