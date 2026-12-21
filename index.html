@@ -2677,7 +2677,11 @@ function esBlank(){ return {at:0,lists:{PM:[],LP:[],AB:[],NEG:[]},listET:[],grad
 async function esSave(){ ES.at=Date.now(); const ok=await TKSTORE.setRaw('estoque',ES); if(!ok){STORE_FAIL=true; storeWarn();} }
 async function esLoad(){
   const v=await TKSTORE.getRaw('estoque');
-  if(v&&v.lists&&!(EMB_ESTOQUE&&v.at<EMB_ESTOQUE.at)){ ES=Object.assign(esBlank(),v); return; }
+  if(v&&v.lists&&!(EMB_ESTOQUE&&v.at<EMB_ESTOQUE.at)){ ES=Object.assign(esBlank(),v);
+    // o que foi gravado antes de uma versão nova do painel não tem os campos novos: completa com o que vem no arquivo (sem apagar o que você importou)
+    if(EMB_ESTOQUE){ ['hist','pm'].forEach(k=>{ const e=EMB_ESTOQUE[k]; if(!e) return; ES[k]=ES[k]||{}; Object.keys(e).forEach(ym=>{ if(!ES[k][ym]) ES[k][ym]=JSON.parse(JSON.stringify(e[ym])); }); });
+      ['p0111','pol'].forEach(k=>{ if(!ES[k]||!Object.keys(ES[k]).length) ES[k]=JSON.parse(JSON.stringify(EMB_ESTOQUE[k]||{})); }); }
+    return; }
   ES=EMB_ESTOQUE?Object.assign(esBlank(),JSON.parse(JSON.stringify(EMB_ESTOQUE))):esBlank();
   if(v&&v.conf) ES.conf=v.conf;      // mantém dias ideais / valor hub digitados
 }
