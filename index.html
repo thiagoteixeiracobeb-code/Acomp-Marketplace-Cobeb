@@ -450,6 +450,8 @@ D-1 e M-1 são automáticos.">ⓘ</span>
         <input id="esSearch" placeholder="Buscar código ou descrição…" style="font:inherit;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);min-width:240px">
         <select id="esCat" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></select>
         <div id="esCora" class="esCora"><div class="esCoraT">Importar Estoque Cora</div><div class="row" style="gap:6px"><button class="btn small" data-op="PM">PM</button><button class="btn small" data-op="LP">LP</button><button class="btn small" data-op="AB">AB</button></div></div>
+        <label id="esPerBox" class="muted small" style="display:none;align-items:center;gap:6px">Vendas de
+          <select id="esPer" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></select></label>
         <div class="seg" id="esFlt"><button data-f="" class="on">Todos</button><button data-f="crit">🔴 Menos de 1 dia</button><button data-f="zero">Zerados</button><button data-f="puxar">A puxar</button></div>
         <div id="esNegPar" class="row" style="gap:8px;align-items:center" hidden></div>
         <button class="btn small" id="esXls" style="margin-left:auto">⬇ Excel</button>
@@ -2673,7 +2675,7 @@ const EMB_ESTOQUE = /*__ESTOQUE__*/null;
 const ES_OPS=['PM','LP','AB'], ES_OPN={PM:'Pará de Minas',LP:'Lagoa da Prata',AB:'Abaeté'};
 let ES=null, ES_MSG='';            // estado completo · última mensagem de importação
 const ES_SUB={estoque:['PM','LP','AB','ET'],pricing:['NEG','ACO','CM']}, ES_LASTV={estoque:'PM',pricing:'NEG'};
-const ESV={mode:'estoque',v:'PM',q:'',cat:'',f:'',neg:{func:5,med:12,min:8,sug:15,lim:15}};
+const ESV={mode:'estoque',per:'3m',v:'PM',q:'',cat:'',f:'',neg:{func:5,med:12,min:8,sug:15,lim:15}};
 function esBlank(){ return {at:0,lists:{PM:[],LP:[],AB:[],NEG:[]},listET:[],grade:{PM:{},LP:{},AB:{}},custo:{PM:{},LP:{},AB:{}},p0111:{},pol:{},
   vend:null,d1:null,m1:null,hist:{},pm:{},pmo:{},conf:{S:{PM:{},LP:{},AB:{}},V:{PM:{},LP:{},AB:{}}},names:{}}; }
 async function esSave(){ ES.at=Date.now(); const ok=await TKSTORE.setRaw('estoque',ES); if(!ok){STORE_FAIL=true; storeWarn();} }
@@ -2708,7 +2710,7 @@ function esCustoOp(o,c){ const own=ES.custo[o][c]||0, os=ES_OPS.filter(x=>x!==o)
 const esCustoFix=(o,c)=>{ const own=ES.custo[o][c]||0; return Math.abs(esCustoOp(o,c)-own)>1e-9; };
 // custo médio de compra do produto: custo de cada operação (02.05.02) ponderado pelo que cada operação VENDEU no mês de referência
 // (o estoque não entra; produto sem venda usa a média simples dos custos das operações)
-function esVendRef(o,c){ const ym=esPmYm(), X=ym&&ES.pmo&&ES.pmo[ym], x=X&&X[o]&&X[o][c]; return x&&x[1]>0? x[1] : 0; }
+function esVendRef(o,c){ let q=0; esPmYms().forEach(ym=>{ const x=ES.pmo&&ES.pmo[ym]&&ES.pmo[ym][o]&&ES.pmo[ym][o][c]; if(x&&x[1]>0) q+=x[1]; }); return q; }
 function esCustoMedio(c){ let q=0,s=0,s0=0,n0=0; ES_OPS.forEach(o=>{ const cu=esCustoOp(o,c); if(!(cu>0)) return; const v=esVendRef(o,c); q+=v; s+=v*cu; n0++; s0+=cu; });
   if(q) return s/q; return n0? s0/n0 : 0; }
 function esVenda(c){ const p=ES.pol[c], f=ES.p0111[c]&&ES.p0111[c].f; return p!=null&&f? p/f : null; }
@@ -2719,10 +2721,15 @@ let _esMI=null;
 function esMedia(op,c){ const I=_esMI; if(!I) return null; let q=0; I.ms.forEach(ym=>{ const H=ES.hist[ym]; q+=(H&&H[op]&&H[op][c])||0; }); return q/I.du; }
 const esYmLbl=ym=>MESES[(ym%100)-1]+'/'+String(ym).slice(2,4);
 // preço médio praticado = R$ vendido ÷ (caixas × fator), do mês mais recente com venda (mês atual se já tiver, senão o último fechado)
-function esPmYm(){ const k=Object.keys(ES.pmo||{}).map(Number).sort((a,b)=>b-a); return k[0]||null; }
+// período das vendas usado na margem: padrão = 3 últimos meses fechados; o filtro permite ver mês a mês
+function esPmAll(){ return Object.keys(ES.pmo||{}).map(Number).sort((a,b)=>b-a); }
+function esPmYms(){ const all=esPmAll(); if(ESV.per&&ESV.per!=='3m'&&all.includes(+ESV.per)) return [+ESV.per];
+  const cur=esDias().ym, cl=all.filter(x=>x<cur).slice(0,3); return (cl.length?cl:all.slice(0,1)).sort((a,b)=>a-b); }
+function esPmYm(){ const l=esPmYms(); return l.length? l[l.length-1] : null; }
+function esPerLbl(){ const l=esPmYms(); if(!l.length) return '–'; return l.length===1? esYmLbl(l[0]) : esYmLbl(l[0])+' a '+esYmLbl(l[l.length-1]); }
 // MKUP real: preço de venda = faturamento ÷ unidades vendidas; custo = custo médio da operação. Consolidado: soma das 3 operações, custo ponderado pela quantidade vendida
-function esReal(c,ym){ const X=ES.pmo&&ES.pmo[ym], f=ES.p0111[c]&&ES.p0111[c].f; const o={}; let V=0,Q=0,CQ=0;
-  ES_OPS.forEach(op=>{ const x=X&&X[op]&&X[op][c]; if(!x||!(x[1]>0)||!f){ o[op]=null; return; } const pr=x[0]/(x[1]*f), cu=esCustoOp(op,c);
+function esReal(c,ym){ const yms=esPmYms(), f=ES.p0111[c]&&ES.p0111[c].f; const o={}; let V=0,Q=0,CQ=0;
+  ES_OPS.forEach(op=>{ let x=null; yms.forEach(y=>{ const z=ES.pmo&&ES.pmo[y]&&ES.pmo[y][op]&&ES.pmo[y][op][c]; if(z){ x=x||[0,0]; x[0]+=z[0]; x[1]+=z[1]; } }); if(!x||!(x[1]>0)||!f){ o[op]=null; return; } const pr=x[0]/(x[1]*f), cu=esCustoOp(op,c);
     o[op]={pr,cu,mk:cu>0?pr/cu-1:null,q:x[1]}; V+=x[0]; Q+=x[1]; if(cu>0) CQ+=cu*x[1]; });
   const pr=Q>0&&f? V/(Q*f) : null, cu=Q>0? CQ/Q : 0; o.T={pr,cu,mk:pr!=null&&cu>0?pr/cu-1:null}; return o; }
 function esVendOp(op,c){ const V=ES.vend; return V&&V.ops[op]? (V.ops[op][c]||0) : 0; }
@@ -2820,6 +2827,9 @@ function esRender(){
   const D=esDias(), v=ESV.v, isF=ES_OPS.includes(v);
   document.querySelectorAll('#esSub button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   document.getElementById('esFlt').style.display=isF?'':'none'; document.getElementById('esNegPar').style.display='none'; document.getElementById('esCora').style.display=v==='ET'?'':'none';
+  { const pb=document.getElementById('esPerBox'), all=esPmAll(), cur=esDias().ym, cl=all.filter(x=>x<cur).slice(0,3).sort((a,b)=>a-b);
+    pb.style.display=ESV.mode==='pricing'&&all.length?'flex':'none';
+    document.getElementById('esPer').innerHTML=`<option value="3m" ${!ESV.per||ESV.per==='3m'?'selected':''}>3 últimos meses fechados${cl.length?' ('+esYmLbl(cl[0])+' a '+esYmLbl(cl[cl.length-1])+')':''}</option>`+all.map(y=>`<option value="${y}" ${String(ESV.per)===String(y)?'selected':''}>${esYmLbl(y)}${y>=cur?' (mês atual)':''}</option>`).join(''); }
   if(isF) document.getElementById('esUpOp').value=v;
   document.getElementById('esDU').innerHTML=`Dias úteis: <b>${D.DU.tot}</b> · Dias acumulados: <b>${D.DA}</b>`;
   // status das fontes
@@ -2859,7 +2869,7 @@ function esRender(){
     K.innerHTML=[['Itens',esFmt(rows.length),''],['Sem custo em nenhuma operação',esFmt(rows.filter(r=>!r.cu.some(x=>x)).length),'']].map(x=>`<div class="kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
     h=`<thead><tr><th>Código</th><th class="esD">Descrição</th><th>PM vendido cx</th><th>PM custo R$</th><th>LP vendido cx</th><th>LP custo R$</th><th>AB vendido cx</th><th>AB custo R$</th><th>Total vendido cx</th><th>Custo médio R$</th></tr></thead><tbody>`;
     h+=esGroup(rows,10,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td>${r.q.map((x,i)=>`<td>${esFmt(x)}</td><td ${esCustoFix(ES_OPS[i],r.c)?`title="Sem custo válido no 02.05.02 desta operação (${esFmt(ES.custo[ES_OPS[i]][r.c]||0,4)}): usada a média das demais" style="color:#b26a00"`:''}>${r.cu[i]?esF2(r.cu[i])+(esCustoFix(ES_OPS[i],r.c)?' ⚠':''):'–'}</td>`).join('')}<td>${esFmt(r.tq)}</td><td><b>${r.cm?esF2(r.cm):'–'}</b></td></tr>`)+'</tbody>';
-    foot=`Custo médio de compra = soma(caixas vendidas × custo de cada operação) ÷ caixas vendidas, no Self Service de ${esPmYm()?esYmLbl(esPmYm()):'–'} · o estoque não entra · custo do 02.05.02 de cada operação; sem custo válido na operação, usa a média das demais · produto sem venda: média simples dos custos.`; T.className='esCM';
+    foot=`Custo médio de compra = soma(caixas vendidas × custo de cada operação) ÷ caixas vendidas, no Self Service de ${esPerLbl()} · o estoque não entra · custo do 02.05.02 de cada operação; sem custo válido na operação, usa a média das demais · produto sem venda: média simples dos custos.`; T.className='esCM';
   } else {
     // percentuais por produto (padrão 5 / 12 / 8 / 15 e MKUP mínimo 15%), editáveis nas últimas colunas e salvos neste navegador
     ES.conf.neg=ES.conf.neg||{};
@@ -2871,11 +2881,11 @@ function esRender(){
     const base=r=>`<td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td><td>${esFmt(r.f)}</td><td>${r.E?esF2(r.E):'–'}</td><td>${r.F!=null?esF2(r.F):'–'}</td>`;
     if(!isA){
       // ===== Preços e MKUP: preço da política x preço praticado =====
-      K.innerHTML=[['Itens',esFmt(rows.length),''],['MKUP real abaixo do mínimo',esFmt(rows.filter(r=>r.Gr!=null&&r.Gr<r.P.lim/100).length),pmYm?`preço praticado em ${esYmLbl(pmYm)} (Self Service)`:'importe o Self Service com código do produto'],
+      K.innerHTML=[['Itens',esFmt(rows.length),''],['MKUP real abaixo do mínimo',esFmt(rows.filter(r=>r.Gr!=null&&r.Gr<r.P.lim/100).length),pmYm?`preço praticado em ${esPerLbl()} (Self Service)`:'importe o Self Service com código do produto'],
         ['Vendendo abaixo da política',esFmt(rows.filter(r=>r.Pr!=null&&r.F!=null&&r.Pr<r.F-0.005).length),'preço praticado menor que o TTV mín.'],['MKUP da política abaixo do mínimo',esFmt(rows.filter(r=>r.aj==='Sim').length),'precisam de ajuste de TTV']].map(kp).join('');
-      h=`<thead><tr class="esGrp"><th colspan="7"></th><th colspan="5" class="esRlH">Real ${pmYm?esYmLbl(pmYm):''} · consolidado e por operação</th></tr><tr><th>Código</th><th class="esD">Descrição</th><th>Qtde em cx</th><th>Custo R$</th><th>Venda R$</th><th>TTV cx R$</th><th>MKUP</th><th class="esRl">Preço praticado R$</th><th class="esRl">MKUP real</th><th class="esRl">MKUP PM</th><th class="esRl">MKUP LP</th><th class="esRl">MKUP AB</th></tr></thead><tbody>`;
+      h=`<thead><tr class="esGrp"><th colspan="7"></th><th colspan="5" class="esRlH">Real ${esPerLbl()} · consolidado e por operação</th></tr><tr><th>Código</th><th class="esD">Descrição</th><th>Qtde em cx</th><th>Custo R$</th><th>Venda R$</th><th>TTV cx R$</th><th>MKUP</th><th class="esRl">Preço praticado R$</th><th class="esRl">MKUP real</th><th class="esRl">MKUP PM</th><th class="esRl">MKUP LP</th><th class="esRl">MKUP AB</th></tr></thead><tbody>`;
       h+=esGroup(rows,12,r=>`<tr>${base(r)}<td>${r.F!=null?esF2(r.F*r.f):'–'}</td><td class="${r.aj==='Sim'?'down':''}">${esP(r.G)}</td><td class="esRl">${r.Pr!=null?esF2(r.Pr):'–'}</td><td class="esRl esMk ${r.Gr==null?'':(r.Gr<r.P.lim/100?'down':'up')}" title="${r.RL.T.pr!=null?'Preço '+esF2(r.RL.T.pr)+' ÷ custo '+esF2(r.RL.T.cu)+' (ponderado pela qtde vendida)':''}">${esP(r.Gr)}</td>${ES_OPS.map(op=>{ const x=r.RL[op]; return `<td class="esRl ${x&&x.mk!=null?(x.mk<r.P.lim/100?'down':'up'):''}" title="${x?`${op}: preço praticado ${esF2(x.pr)} ÷ custo ${esF2(x.cu)} · ${esFmt(x.q)} cx`+(r.F!=null&&x.cu>0?` · pela política (${esF2(r.F)}) com este custo o MKUP seria ${esP(r.F/x.cu-1)} · praticado ${esP(x.pr/r.F-1)} vs política`:'')+(esCustoFix(op,r.c)?` · custo da operação no 02.05.02 = ${esFmt(ES.custo[op][r.c]||0,4)} (sem custo válido): usada a média das demais`:''):op+': sem venda'}">${x?esP(x.mk)+(esCustoFix(op,r.c)?' ⚠':''):'–'}</td>`; }).join('')}</tr>`)+'</tbody>';
-      foot=`Custo = custo médio de compra ponderado pela quantidade vendida · Venda = TTV mín. da política ÷ fator · MKUP = venda ÷ custo − 1 (vermelho abaixo do MKUP mín. do produto) · Preço praticado = R$ vendido ÷ (caixas × fator) no Self Service de ${pmYm?esYmLbl(pmYm):'–'} · MKUP real = preço praticado ÷ custo − 1, consolidado e por operação (custo de compra de cada operação) · passe o mouse para ver preço e custo · o MKUP mínimo de cada produto se ajusta na aba Ações.`;
+      foot=`Custo = custo médio de compra ponderado pela quantidade vendida · Venda = TTV mín. da política ÷ fator · MKUP = venda ÷ custo − 1 (vermelho abaixo do MKUP mín. do produto) · Preço praticado = R$ vendido ÷ (caixas × fator) no Self Service de ${esPerLbl()} · MKUP real = preço praticado ÷ custo − 1, consolidado e por operação (custo de compra de cada operação) · passe o mouse para ver preço e custo · o MKUP mínimo de cada produto se ajusta na aba Ações.`;
     } else {
       // ===== Ações: simulação de preço a partir do custo =====
       K.innerHTML=[['Itens',esFmt(rows.length),''],['Precisam de ajuste de TTV',esFmt(rows.filter(r=>r.aj==='Sim').length),'MKUP da política abaixo do mínimo do produto'],['Com % personalizado',esFmt(rows.filter(r=>ES.conf.neg[r.c]&&Object.keys(ES.conf.neg[r.c]).length).length),'padrão: func. 5% · médio 12% · mín. 8% · sugestão 15% · MKUP mín. 15%']].map(kp).join('');
@@ -2891,6 +2901,7 @@ document.querySelectorAll('#esSub button').forEach(b=>b.onclick=()=>{ESV.v=b.dat
 document.querySelectorAll('#esFlt button').forEach(b=>b.onclick=()=>{ESV.f=b.dataset.f; document.querySelectorAll('#esFlt button').forEach(x=>x.classList.toggle('on',x===b)); esRender();});
 document.getElementById('esSearch').oninput=e=>{ESV.q=e.target.value; esRender();};
 document.getElementById('esCat').onchange=e=>{ESV.cat=e.target.value; esRender();};
+document.getElementById('esPer').onchange=e=>{ESV.per=e.target.value; esRender();};
 document.getElementById('esNegPar').addEventListener('change',e=>{ const k=e.target.dataset.k; if(k){ ESV.neg[k]=esN(e.target.value); esRender(); } });
 document.getElementById('esTable').addEventListener('change',e=>{ const t=e.target; if(!t.classList.contains('esIn')) return; const op=ESV.v, k=t.dataset.k, c=t.dataset.c, val=t.value.trim();
   if(t.classList.contains('esNg')){ const o=ES.conf.neg[c]||(ES.conf.neg[c]={}); if(val===''||esN(val)===ESV.neg[k]) delete o[k]; else o[k]=esN(val); if(!Object.keys(o).length) delete ES.conf.neg[c]; esSave(); esRender(); return; }
