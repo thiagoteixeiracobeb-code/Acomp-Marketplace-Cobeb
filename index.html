@@ -2792,7 +2792,7 @@ async function esUpload(file,opSel){
           const yms=Object.keys(byYm).map(Number).sort(), today=esDias().ym; ES.hist=ES.hist||{}; ES.pm=ES.pm||{};
           ES.pmo=ES.pmo||{}; Object.keys(PMx).forEach(ym=>{ ES.pmo[ym]=PMx[ym]; });
           yms.filter(x=>x<today).forEach(x=>{ ES.hist[x]={PM:byYm[x].PM,LP:byYm[x].LP,AB:byYm[x].AB}; });     // meses fechados
-          if(yms.length) got.push('meses fechados: '+yms.filter(x=>x<today).map(esYmLbl).join(', ')||'–');
+          { const fe=yms.filter(x=>x<today); if(fe.length) got.push('meses fechados: '+fe.map(esYmLbl).join(', ')); if(yms.includes(today)) got.push('venda por produto de '+esYmLbl(today)); }
           const cur=yms.includes(today)?today:null;
           if(cur){ V={ym:cur,ops:{PM:byYm[cur].PM,LP:byYm[cur].LP,AB:byYm[cur].AB},name:file.name,day:maxD?maxD.getUTCDate():null};
             const prev=yms.filter(x=>x<cur).pop(); if(prev) ES.m1={ym:prev,ops:{PM:byYm[prev].PM,LP:byYm[prev].LP,AB:byYm[prev].AB},auto:'relatório'};
