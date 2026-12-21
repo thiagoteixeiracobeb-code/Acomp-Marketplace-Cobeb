@@ -467,6 +467,8 @@ D-1 e M-1 são automáticos.">ⓘ</span>
       <div class="row" style="margin-top:12px">
         <label class="f">Dados até (dia)<input type="date" id="tkAte" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></label>
         <span class="muted small" id="tkDU" style="padding-bottom:8px"></span>
+        <label class="f" style="margin-left:auto">Contar como validada
+          <div class="seg" id="tkValSrc"><button data-v="bees">Só BEES</button><button data-v="ss">BEES + Self Service</button></div></label>
       </div>
       <div id="tkWarn"></div>
     </section>
@@ -1699,6 +1701,9 @@ async function salesLoad(){
   DB.dict=b.dict; BUILDER=b; FROM_EMB=true; SALES_SAVED=v.at; initPeriod();
 }
 const TK_SAVED={};
+// validada = BEES, ou BEES + tarefas que a venda do mês (Self Service) já completou
+let TK_VALSS=(()=>{ try{ return localStorage.getItem('tkValSS')!=='0'; }catch(e){ return true; } })();
+document.addEventListener('click',e=>{ const b=e.target.closest('#tkValSrc button'); if(!b) return; TK_VALSS=b.dataset.v==='ss'; try{localStorage.setItem('tkValSS',TK_VALSS?'1':'0');}catch(e){} TK.ver++; render(); });
 let STORE_FAIL=false;
 let TK_LAST=null;   // navegador não deixou gravar
 function storeWarn(){ if(document.getElementById('storeWarn')) return; const d=document.createElement('div'); d.id='storeWarn'; d.className='banner'; d.style.margin='8px 16px';
@@ -1850,6 +1855,7 @@ function tkCompute(){
   const rows=TK.tasks?TK.tasks.rows:[];
   const indWithProd=new Set(); if(TK.cad) TK.cad.prod.forEach(p=>indWithProd.add(indKey(p.ind)));
   for(const t of rows){
+    if(t.valBees===undefined) t.valBees=t.val; t.val=t.valBees; t.mesOk=false; t.valBy=null;
     const cfg=TK.cad&&TK.cad.cfg.get(t.txt);
     const Q=tkParseText(t.txt);
     if(!Q.ind&&cfg) Q.ind=indKey(cfg.ind);
@@ -1861,10 +1867,13 @@ function tkCompute(){
     const k=t.unb+'|'+t.pdv, a=tkPick(mesM.get(k),cfgInd,Q.tipo), b=tkPick(hasPed?hojeM.get(k):null,cfgInd,Q.tipo);
     let f,tot; if(a.sum!=null){ f=a.sum; tot=a.sum+b.sum; } else { f=a.set.size; tot=unionSize(a.set,b.set); }
     if(hasMes||hasPed){ t.real=t.fat?Math.round(tot*100)/100:tot; t.gap=Math.max(0,t.qtd-tot); }
+    if(hasMes&&f>=t.qtd) t.mesOk=true;
     if(!hasPed) continue;
     const okMes = hasMes ? f>=t.qtd : t.val===1;
     if(!okMes && tot>=t.qtd) t.hoje=1;
   }
+  TK.valSSn=0;
+  if(TK_VALSS&&hasMes) for(const t of rows){ if(t.valBees!==1&&t.mesOk){ t.val=1; t.valBy='ss'; t.hoje=0; TK.valSSn++; } }
   // Dificuldade: conversão histórica do mesmo modelo de tarefa (validadas ÷ criadas); <30 tarefas usa a conversão da indústria
   const byTxt=new Map(), byInd=new Map();
   for(const t of rows){ for(const [m,k] of [[byTxt,t.txt],[byInd,t.ind]]){ let x=m.get(k); if(!x){x={n:0,v:0};m.set(k,x);} x.n++; x.v+=t.val; } }
@@ -1909,7 +1918,7 @@ function renderTarefas(){
   // oportunidades do dia: tarefas pendentes, dificuldade Baixo, de PDVs com visita hoje
   const hojeCod=DIA_ORD[(new Date().getDay()+6)%7];
   const isOpo=t=>t.val!==1&&!t.hoje&&t.dif==='Baixo'&&t.difBy!=='atingida'&&pdvDia(t)===hojeCod;
-  for(const t of TK.tasks.rows){ let a=agg.get(t.setor); if(!a){a={tt:0,val:0,hoje:0,opo:0,nv:0,ops:new Map(),gv:t.gv};agg.set(t.setor,a);} a.tt++; a.val+=t.val; if(t.ssOk&&t.val!==1) a.nv++; a.hoje+=t.hoje; if(isOpo(t)) a.opo++; a.ops.set(t.op,(a.ops.get(t.op)||0)+1); }
+  for(const t of TK.tasks.rows){ let a=agg.get(t.setor); if(!a){a={tt:0,val:0,hoje:0,opo:0,nv:0,ops:new Map(),gv:t.gv};agg.set(t.setor,a);} a.tt++; a.val+=t.val; if((TK.mes?t.mesOk:t.ssOk)&&t.valBees!==1) a.nv++; a.hoje+=t.hoje; if(isOpo(t)) a.opo++; a.ops.set(t.op,(a.ops.get(t.op)||0)+1); }
   const rns=new Set([...agg.keys(), ...(TK.cad?[...TK.cad.rn.keys()]:[])]);
   let tree={};
   for(const rn of rns){ const a=agg.get(rn)||{tt:0,val:0,hoje:0,opo:0,nv:0,ops:new Map(),gv:null}, c=TK.cad&&TK.cad.rn.get(rn);
@@ -1943,9 +1952,10 @@ function renderTarefas(){
   }
   const ritmo=DU.tot?DU.pas/DU.tot:null, tend=DU.pas?TT.val/DU.pas*DU.tot:null, tendP=tend!=null&&TT.meta?tend/TT.meta:null;
   const f0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), f1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+  document.querySelectorAll('#tkValSrc button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='ss')===TK_VALSS));
   document.getElementById('tkKpis').innerHTML=`
     <div class="kpi"><div class="l">Meta validadas ${MESES[m-1]}</div><div class="v">${f0(TT.meta)}</div><div class="s">${f0(TT.tt)} tarefas criadas</div></div>
-    <div class="kpi"><div class="l">Validadas</div><div class="v">${f0(TT.val)}</div><div class="s"><span class="${TT.pct>=1?'up':'down'}">${pc(TT.pct)} da meta</span> · ritmo ideal ${pc(ritmo)}</div></div>
+    <div class="kpi"><div class="l">Validadas${TK_VALSS&&TK.mes?' (BEES + Self Service)':''}</div><div class="v">${f0(TT.val)}</div><div class="s"><span class="${TT.pct>=1?'up':'down'}">${pc(TT.pct)} da meta</span> · ritmo ideal ${pc(ritmo)}${TK_VALSS&&TK.mes&&!tkFOn?`<br>${f0(TT.val-TK.valSSn)} no BEES + ${f0(TK.valSSn)} pelo Self Service`:''}</div></div>
     <div class="kpi"><div class="l">Hoje (parcial)</div><div class="v">${f0(TT.hoje)}</div><div class="s">tarefas completadas pelos pedidos do dia</div></div>
     <div class="kpi"><div class="l">M.N por dia</div><div class="v">${f1(TT.mn)}</div><div class="s">${DU.rest} dias úteis restantes</div></div>
     <div class="kpi"><div class="l">GAP hoje</div><div class="v ${TT.gap>=0?'up':'down'}">${TT.gap==null?'—':(TT.gap>0?'+':'')+f1(TT.gap)}</div><div class="s">hoje − M.N</div></div>
@@ -1958,7 +1968,7 @@ function renderTarefas(){
   rows.filter(vis).forEach(r=>{ const k=kids(r.id);
     h+=`<tr class="lv${r.lv} ${k?'tog':''}" data-id="${esc(r.id)}"><td>${k?`<span class="caret">${isOpen(r.id)?'▾':'▸'}</span>`:'<span class="caret"></span>'}${esc(r.name)}</td>
       <td>${r.meta?f0(r.meta):'—'}</td><td>${f0(r.tt)}</td><td>${f0(r.val)}</td>
-      <td class="${r.pct==null?'':(r.pct>=1?'up':'down')}">${pc(r.pct)}</td><td class="${r.nv?'down':''}">${TK.ssOn?(r.nv?'<b>'+f0(r.nv)+'</b>':'0'):'—'}</td><td class="pd pd1">${f1(r.mn)}</td><td class="pd">${f0(r.opo)}</td><td class="pd"><b>${f0(r.hoje)}</b></td>
+      <td class="${r.pct==null?'':(r.pct>=1?'up':'down')}">${pc(r.pct)}</td><td class="${r.nv?'down':''}">${(TK.ssOn||TK.mes)?(r.nv?'<b>'+f0(r.nv)+'</b>':'0'):'—'}</td><td class="pd pd1">${f1(r.mn)}</td><td class="pd">${f0(r.opo)}</td><td class="pd"><b>${f0(r.hoje)}</b></td>
       ${(()=>{const a=r.mn?r.hoje/r.mn:null; return `<td class="pd ${a==null?'':(a>=1?'up':'down')}">${a==null?'—':pc(a)}</td>`;})()}
       <td class="pd ${r.gap==null?'':(r.gap>=0?'up':'down')}"><b>${r.gap==null?'—':(r.gap>0?'▲ +':'▼ ')+f1(Math.abs(r.gap))}</b></td></tr>`; });
   document.querySelectorAll('#tkLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===TK.lvl));
@@ -2050,8 +2060,8 @@ document.getElementById('tkPassXls').onclick=()=>{
 };
 document.getElementById('tkNvXls').onclick=()=>{
   if(!TK.tasks){alert('Carregue as tarefas do Bees Force.');return;} tkCompute();
-  if(!TK.ssOn){alert('Carregue o Relatório Self Service (aba Faturamento) do mês das tarefas.');return;}
-  const L=TK.tasks.rows.filter(t=>t.ssOk&&t.val!==1&&tkFPass(tkRowFields(t))).map(t=>{ const F=tkRowFields(t); return {'Operação':F.op,'GV':+F.gv,'Nome GV':gvName(F.gv)||'','RN':+F.rn,'Nome RN':rnName(F.rn)||'','Dia visita':F.dia,'PDV':+t.pdv,'Nome PDV':pdvName(t),'Indústria':F.ind,'Tipo':t.fat?'Faturamento (R$)':'SKUs distintos','Meta da tarefa':t.qtd,'Real Self Service':t.ss,'Validada no BEES':'Não','Status no BEES':tkStatus(t),'Tarefa':t.txt}; })
+  if(!TK.ssOn&&!TK.mes){alert('Carregue o Relatório Self Service (aba Faturamento) do mês das tarefas.');return;}
+  const L=TK.tasks.rows.filter(t=>(TK.mes?t.mesOk:t.ssOk)&&t.valBees!==1&&tkFPass(tkRowFields(t))).map(t=>{ const F=tkRowFields(t); return {'Operação':F.op,'GV':+F.gv,'Nome GV':gvName(F.gv)||'','RN':+F.rn,'Nome RN':rnName(F.rn)||'','Dia visita':F.dia,'PDV':+t.pdv,'Nome PDV':pdvName(t),'Indústria':F.ind,'Tipo':t.fat?'Faturamento (R$)':'SKUs distintos','Meta da tarefa':t.qtd,'Real (venda do mês)':TK.mes?t.real:t.ss,'Validada no BEES':'Não','Status no BEES':tkStatus(t),'Tarefa':t.txt}; })
     .sort((a,b)=>(a['GV']-b['GV'])||(a['RN']-b['RN'])||(a['PDV']-b['PDV']));
   if(!L.length){alert('Nenhuma tarefa ok sem validação.');return;}
   const wb=XLSX.utils.book_new(), w=XLSX.utils.json_to_sheet(L); w['!cols']=[10,6,20,6,22,8,8,30,22,16,10,12,12,14,90].map(x=>({wch:x})); w['!autofilter']={ref:w['!ref']};
