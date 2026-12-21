@@ -2926,6 +2926,35 @@ document.getElementById('esNegPar').addEventListener('change',e=>{ const k=e.tar
 document.getElementById('esTable').addEventListener('change',e=>{ const t=e.target; if(!t.classList.contains('esIn')) return; const op=ESV.v, k=t.dataset.k, c=t.dataset.c, val=t.value.trim();
   if(t.classList.contains('esNg')){ const o=ES.conf.neg[c]||(ES.conf.neg[c]={}); if(val===''||esN(val)===ESV.neg[k]) delete o[k]; else o[k]=esN(val); if(!Object.keys(o).length) delete ES.conf.neg[c]; esSave(); esRender(); return; }
   if(val==='') delete ES.conf[k][op][c]; else ES.conf[k][op][c]=esN(val); esSave(); esRender(); });
+// Excel com a mesma formatação do painel (cores, negrito, faixas de título e categorias), via ExcelJS
+async function esXlsStyled(nm){
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js');
+  const T=document.getElementById('esTable'), wb=new ExcelJS.Workbook(), ws=wb.addWorksheet(nm.slice(0,31));
+  const argb=c=>{ const m=String(c).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/); if(!m) return null; if(m[4]!==undefined&&+m[4]<0.05) return null;
+    return 'FF'+[m[1],m[2],m[3]].map(x=>(+x).toString(16).padStart(2,'0')).join('').toUpperCase(); };
+  const toNum=t=>{ const s=t.replace(/⚠/g,'').replace(/^R\$\s*/,'').trim(); if(!s||s==='–') return null;
+    if(/^-?[\d.]+(,\d+)?%$/.test(s)) return {v:numBR(s.slice(0,-1))/100,f:'0.0%'};
+    if(/^-?[\d.]+,\d+$/.test(s)) return {v:numBR(s),f:'#,##0.00'}; if(/^-?\d{1,3}(\.\d{3})*$/.test(s)) return {v:numBR(s),f:'#,##0'}; return null; };
+  const occ={}; let r=0, nCols=0;
+  T.querySelectorAll('tr').forEach(tr=>{ r++; let c=0; const trBg=argb(getComputedStyle(tr).backgroundColor);
+    [...tr.children].forEach(td=>{ c++; while(occ[r+','+c]) c++;
+      const span=+td.getAttribute('colspan')||1, cs=getComputedStyle(td), inp=td.querySelector('input');
+      let txt=inp?inp.value:td.innerText.replace(/\s+/g,' ').trim();
+      const cell=ws.getCell(r,c), n=(c===1&&!td.colSpan>1)?null:toNum(txt);
+      if(n&&c>1){ cell.value=n.v; cell.numFmt=n.f; } else cell.value=txt;
+      const bg=argb(cs.backgroundColor)||(td.tagName==='TD'?trBg:null);
+      if(bg) cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:bg}};
+      cell.font={name:'Arial',size:td.tagName==='TH'?9:10,bold:(+cs.fontWeight||400)>=600,color:{argb:argb(cs.color)||'FF000000'}};
+      cell.alignment={vertical:'middle',horizontal:(c<=2&&!(span>1&&td.tagName==='TH'))?'left':'center',wrapText:td.tagName==='TH'};
+      if(td.title) cell.note=td.title;
+      if(span>1){ ws.mergeCells(r,c,r,c+span-1); for(let k=1;k<span;k++) occ[r+','+(c+k)]=1; c+=span-1; }
+      nCols=Math.max(nCols,c); }); 
+    if(tr.parentElement.tagName==='THEAD') ws.getRow(r).height=tr.classList.contains('esGrp')?20:32; });
+  for(let i=1;i<=nCols;i++) ws.getColumn(i).width=i===2?46:(i===1?9:12);
+  const hr=T.querySelectorAll('thead tr').length; ws.views=[{state:'frozen',ySplit:hr,xSplit:2}];
+  const buf=await wb.xlsx.writeBuffer(), a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  a.download=`${nm} ${opStamp()}.xlsx`; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},1000);
+}
 document.getElementById('esXls').onclick=()=>{
   const T=document.getElementById('esTable'), aoa=[];
   T.querySelectorAll('tr').forEach(tr=>{ const cells=[...tr.children].map(td=>{ const i=td.querySelector('input'); const s=i?i.value:td.textContent.trim(); const n=s.replace(/^R\$\s*/,'').replace(/%$/,''); return /^-?[\d.]+(,\d+)?$/.test(n)&&s!==''? (s.endsWith('%')?numBR(n)/100:numBR(n)) : s; }); aoa.push(cells); });
@@ -2933,6 +2962,7 @@ document.getElementById('esXls').onclick=()=>{
   const nm={PM:'Farol PM',LP:'Farol LP',AB:'Farol Abaete',ET:'Estoque total',CM:'Custo medio',NEG:'Precos e MKUP',ACO:'Acoes'}[ESV.v];
   XLSX.utils.book_append_sheet(wb,ws,nm); XLSX.writeFile(wb,`${nm} ${opStamp()}.xlsx`);
 };
+{ const old=document.getElementById('esXls').onclick; document.getElementById('esXls').onclick=async()=>{ const nm={PM:'Farol PM',LP:'Farol LP',AB:'Farol Abaete',ET:'Estoque total',CM:'Custo medio',NEG:'Precos e MKUP',ACO:'Acoes'}[ESV.v]; try{ await esXlsStyled(nm); }catch(e){ console.warn('Excel formatado indisponível, exportando simples',e); old(); } }; }
 
 document.querySelectorAll('nav button[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;document.querySelectorAll('nav button[data-tab]').forEach(x=>x.classList.toggle('active',x===b));render();});
 (async()=>{
