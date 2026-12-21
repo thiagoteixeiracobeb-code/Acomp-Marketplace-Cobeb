@@ -1895,7 +1895,7 @@ function renderTarefas(){
   tki.hidden=info.length>0;   // nomes dos arquivos ficam ocultos; só aparece a dica quando nada foi carregado
   if(Object.keys(TK_SAVED).length){ tki.insertAdjacentHTML('beforeend',' · <a href="#" id="tkForget">usar os dados que vêm no arquivo</a>'); document.getElementById('tkForget').onclick=async e=>{ e.preventDefault(); if(!confirm('Esquecer os arquivos de Tarefas salvos neste navegador e voltar para os dados que vêm no arquivo?')) return; await TKSTORE.clear(); location.reload(); }; }
   const warn=[]; if(TK.tasks&&!TK.cad) warn.push('Sem cadastro: as metas, nomes e indústrias das tarefas não aparecem. Carregue o arquivo de cadastro.');
-  if(TK.tasks&&!TK.ped) warn.push('Sem pedidos do dia: a coluna "Hoje" fica zerada.');
+  if(TK.tasks&&!TK.ped) warn.push('Relatório Cora de hoje ainda não importado: a coluna "Hoje" fica zerada até você importar os pedidos do dia.');
   if(TK.ped&&!TK.mes) warn.push('Sem vendas do mês (Self Service com código do produto): o "Hoje" considera como já atingidas só as tarefas validadas no BEES.');
   document.getElementById('tkWarn').innerHTML=warn.map(w=>`<div class="banner" style="margin-top:10px">${esc(w)}</div>`).join('');
   if(!TK.tasks){ ['tkKpis','tkTable','tkInd','tkTipo'].forEach(i=>document.getElementById(i).innerHTML=''); if(tkChDia){tkChDia.destroy();tkChDia=null;} return; }
@@ -2859,7 +2859,7 @@ document.getElementById('esXls').onclick=()=>{
 
 document.querySelectorAll('nav button[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;document.querySelectorAll('nav button[data-tab]').forEach(x=>x.classList.toggle('active',x===b));render();});
 (async()=>{
-  if(EMBEDDED){ document.getElementById('fileInfo').textContent='Carregando dados…'; DB=await fromEmbedded(EMBEDDED); FROM_EMB=true; if(EMB_METAS) METAS=EMB_METAS; if(EMB_TAREFAS){ TK.cad=cadFromEmb(EMB_TAREFAS.cad); TK.tasks={rows:EMB_TAREFAS.tasks.map(r=>({unb:r[0],pdv:r[1],op:r[2],gv:r[3],setor:r[4],cl:r[5],txt:EMB_TAREFAS.txt[r[6]],val:r[7],comp:r[8],dia:r[9]})),ym:EMB_TAREFAS.ym}; TK.ped=EMB_TAREFAS.ped.map(r=>({key:r[0],prod:r[1],val:r[2]})); TK.mes=EMB_TAREFAS.mes.map(r=>({fil:r[0],cli:r[1],prod:r[2],val:r[3]})); TK.names=EMB_TAREFAS.names; TK.ver++; } FILES=EMBEDDED.files||[]; initPeriod(); }
+  if(EMBEDDED){ document.getElementById('fileInfo').textContent='Carregando dados…'; DB=await fromEmbedded(EMBEDDED); FROM_EMB=true; if(EMB_METAS) METAS=EMB_METAS; if(EMB_TAREFAS){ TK.cad=cadFromEmb(EMB_TAREFAS.cad); TK.tasks={rows:EMB_TAREFAS.tasks.map(r=>({unb:r[0],pdv:r[1],op:r[2],gv:r[3],setor:r[4],cl:r[5],txt:EMB_TAREFAS.txt[r[6]],val:r[7],comp:r[8],dia:r[9]})),ym:EMB_TAREFAS.ym}; if(EMBEDDED.dataAt&&new Date(EMBEDDED.dataAt).toDateString()===new Date().toDateString()) TK.ped=EMB_TAREFAS.ped.map(r=>({key:r[0],prod:r[1],val:r[2]}));   /* pedidos do dia só valem no próprio dia */ TK.mes=EMB_TAREFAS.mes.map(r=>({fil:r[0],cli:r[1],prod:r[2],val:r[3]})); TK.names=EMB_TAREFAS.names; TK.ver++; } FILES=EMBEDDED.files||[]; initPeriod(); }
   await salesLoad();
   { const v=await TKSTORE.getRaw('metas'); if(v&&v.metas&&!(EMBEDDED&&EMBEDDED.dataAt&&v.at<EMBEDDED.dataAt)) METAS=v.metas; }
   await tkLoadSaved();
