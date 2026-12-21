@@ -2698,7 +2698,9 @@ const esP=v=>v==null||!isFinite(v)?'–':(v*100).toLocaleString('pt-BR',{maximum
 function esDias(){ const now=new Date(), y=now.getFullYear(), m=now.getMonth()+1; const DU=diasUteis(y,m,now.getDate()); return {y,m,ym:y*100+m,DA:Math.max(1,DU.pas),DU}; }
 
 // ---------- cálculo ----------
-function esCustoMedio(c){ let q=0,s=0; ES_OPS.forEach(o=>{ const g=Math.max(0,ES.grade[o][c]||0); q+=g; s+=g*(ES.custo[o][c]||0); }); return q? s/q : 0; }
+// custo médio ponderado pelo estoque; operação sem custo no 02.05.02 (custo 0) fica fora da média para não puxar o custo para baixo
+function esCustoMedio(c){ let q=0,s=0,q0=0,s0=0,n0=0; ES_OPS.forEach(o=>{ const g=Math.max(0,ES.grade[o][c]||0), cu=ES.custo[o][c]||0; if(cu>0){ q+=g; s+=g*cu; n0++; s0+=cu; } });
+  if(q) return s/q; return n0? s0/n0 : 0; }
 function esVenda(c){ const p=ES.pol[c], f=ES.p0111[c]&&ES.p0111[c].f; return p!=null&&f? p/f : null; }
 // média por dia = venda dos 3 últimos meses fechados ÷ dias úteis desses meses (janela anda sozinha quando um mês fecha)
 function esMediaMeses(){ const cur=esDias().ym; return Object.keys(ES.hist||{}).map(Number).filter(x=>x<cur).sort((a,b)=>b-a).slice(0,3).sort((a,b)=>a-b); }
@@ -2836,11 +2838,11 @@ function esRender(){
     h+=esGroup(rows,11,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td>${r.q.map(x=>`<td class="${x<=0?'esZ':''}">${esFmt(x)}</td>`).join('')}<td>${esFmt(r.pal)}</td><td>${esFmt(r.las)}</td><td>${esFmt(r.k,2)}</td><td><b>${esFmt(r.tt)}</b></td><td>${esFmt(r.sa)}</td><td>${esFmt(r.m1)}</td></tr>`)+'</tbody>';
     foot='Estoque = saldo disponível da grade de cada operação · Pallet TT e Lastro do 0111 · Saídas = venda do mês das 3 operações.'; T.className='esET';
   } else if(v==='CM'){
-    const rows=L.map(([cat,c,d])=>{ const q=ES_OPS.map(o=>ES.grade[o][c]||0), cu=ES_OPS.map(o=>ES.custo[o][c]||0), tq=q[0]+q[1]+q[2]; return {cat,c,d:d||(ES.p0111[c]||{}).d,q,cu,tq,cm:tq?(q[0]*cu[0]+q[1]*cu[1]+q[2]*cu[2])/tq:0}; });
+    const rows=L.map(([cat,c,d])=>{ const q=ES_OPS.map(o=>ES.grade[o][c]||0), cu=ES_OPS.map(o=>ES.custo[o][c]||0), tq=q[0]+q[1]+q[2]; return {cat,c,d:d||(ES.p0111[c]||{}).d,q,cu,tq,cm:esCustoMedio(c)}; });
     K.innerHTML=[['Itens',esFmt(rows.length),''],['Sem custo em nenhuma operação',esFmt(rows.filter(r=>!r.cu.some(x=>x)).length),'']].map(x=>`<div class="kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
     h=`<thead><tr><th>Código</th><th class="esD">Descrição</th><th>PM qtd</th><th>PM custo R$</th><th>LP qtd</th><th>LP custo R$</th><th>AB qtd</th><th>AB custo R$</th><th>Total qtd</th><th>Custo médio R$</th></tr></thead><tbody>`;
     h+=esGroup(rows,10,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td>${r.q.map((x,i)=>`<td>${esFmt(x)}</td><td>${r.cu[i]?esF2(r.cu[i]):'–'}</td>`).join('')}<td>${esFmt(r.tq)}</td><td><b>${r.cm?esF2(r.cm):'–'}</b></td></tr>`)+'</tbody>';
-    foot='Custo médio = soma(quantidade × custo de cada operação) ÷ quantidade total · custo do 02.05.02 de cada operação.'; T.className='esCM';
+    foot='Custo médio = soma(quantidade × custo de cada operação) ÷ quantidade total · custo do 02.05.02 de cada operação · operação com custo zerado fica fora da média (se nenhuma tiver estoque, usa a média simples dos custos).'; T.className='esCM';
   } else {
     // percentuais por produto (padrão 5 / 12 / 8 / 15 e MKUP mínimo 15%), editáveis nas últimas colunas e salvos neste navegador
     ES.conf.neg=ES.conf.neg||{};
