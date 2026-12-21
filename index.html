@@ -2678,6 +2678,7 @@ document.getElementById('search').oninput=e=>{state.search=e.target.value;render
    - Venda do mês por produto: Self Service com código e quantidade, ou 03.05.09 (Filial 1=PM, 2=LP, outras=AB)
    D-1 e M-1 automáticos: ao importar a venda de um novo dia, a anterior vira D-1; ao virar o mês, o mês fechado vira M-1. */
 const EMB_ESTOQUE = /*__ESTOQUE__*/null;
+const BUILD_AT = /*__BUILD__*/0;   // quando este arquivo do painel foi gerado (para saber qual versão está aberta)
 const ES_OPS=['PM','LP','AB'], ES_OPN={PM:'Pará de Minas',LP:'Lagoa da Prata',AB:'Abaeté'};
 let ES=null, ES_MSG='';            // estado completo · última mensagem de importação
 const ES_SUB={estoque:['PM','LP','AB','ET'],pricing:['NEG','ACO','CM']}, ES_LASTV={estoque:'PM',pricing:'NEG'};
@@ -2847,7 +2848,7 @@ function esRender(){
   const nm=k=>ES.names[k]?`title="${ES.names[k]}"`:'';
   const vend=ES.vend?`Venda ${MESES[(ES.vend.ym%100)-1]}/${String(ES.vend.ym).slice(2,4)}${ES.vend.day?' até '+String(ES.vend.day).padStart(2,'0')+'/'+String(ES.vend.ym%100).padStart(2,'0'):''} · importada ${ES.vend.date?ES.vend.date.split('-').reverse().slice(0,2).join('/'):''}`:'<span class="down">sem venda do mês</span>';
   const MI=_esMI, med=MI?`Média: ${MI.ms.map(esYmLbl).join(', ')} (${MI.du} dias úteis)${MI.ms.length<3?' · faltam meses para 3':''}`:'Média: mês atual'; const d1=ES.d1?`D-1: até ${ES.d1.date.split('-').reverse().slice(0,2).join('/')}`:'D-1: –', m1=esM1()?`M-1: ${esYmLbl(esM1().ym)}`:'M-1: –';
-  document.getElementById('esStatus').innerHTML=(ES_MSG?`<div class="small" style="margin-bottom:4px">${ES_MSG}</div>`:'')+`<span class="muted small">${vend} · <b>${med}</b> · ${d1} · ${m1} · Grade: ${ES_OPS.map(o=>`<span ${nm('grade'+o)}>${o} ${Object.keys(ES.grade[o]).length?'✔':'–'}</span>`).join(' ')} · Custo: ${ES_OPS.map(o=>`${o} ${Object.keys(ES.custo[o]).length?'✔':'–'}`).join(' ')} · Política ${Object.keys(ES.pol).length?'✔':'–'} · 0111 ${Object.keys(ES.p0111).length?'✔':'–'}</span>`;
+  document.getElementById('esStatus').innerHTML=(ES_MSG?`<div class="small" style="margin-bottom:4px">${ES_MSG}</div>`:'')+`<span class="muted small">${vend} · <b>${med}</b> · ${d1} · ${m1} · Grade: ${ES_OPS.map(o=>`<span ${nm('grade'+o)}>${o} ${Object.keys(ES.grade[o]).length?'✔':'–'}</span>`).join(' ')} · Custo: ${ES_OPS.map(o=>`${o} ${Object.keys(ES.custo[o]).length?'✔':'–'}`).join(' ')} · Política ${Object.keys(ES.pol).length?'✔':'–'} · 0111 ${Object.keys(ES.p0111).length?'✔':'–'}${BUILD_AT?' · versão do painel: '+new Date(BUILD_AT).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''}</span>`;
   // categorias
   const list=esListFor(v), cats=[...new Set(list.map(x=>x[0]))], cs=document.getElementById('esCat');
   if(!cats.includes(ESV.cat)) ESV.cat='';
