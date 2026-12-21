@@ -228,6 +228,10 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 #esTable th.esGy{background:#e3e6eb;color:#2b2f36}
 #esTable td.esGy{background:#eef0f3;font-weight:600}
 #esTable td.esGc{font-weight:400}
+#esTable th.esRl{background:#1f6f5c}
+#esTable tr.esGrp th.esRlH{background:#cdeee4;color:#0e4d3e;font-size:11px;letter-spacing:.06em;border-radius:8px 8px 0 0}
+#esTable td.esRl{background:#f0faf6}
+#esTable td.esMk{font-weight:800}
 .esCora{display:flex;flex-direction:column;align-items:center;gap:3px}
 .esCoraT{font-size:11px;font-weight:700;color:var(--brand);letter-spacing:.03em}
 .esCora .btn{min-width:48px}
@@ -2669,7 +2673,7 @@ const ES_OPS=['PM','LP','AB'], ES_OPN={PM:'Pará de Minas',LP:'Lagoa da Prata',A
 let ES=null, ES_MSG='';            // estado completo · última mensagem de importação
 const ESV={v:'PM',q:'',cat:'',f:'',neg:{func:5,med:12,min:8,sug:15,lim:15}};
 function esBlank(){ return {at:0,lists:{PM:[],LP:[],AB:[],NEG:[]},listET:[],grade:{PM:{},LP:{},AB:{}},custo:{PM:{},LP:{},AB:{}},p0111:{},pol:{},
-  vend:null,d1:null,m1:null,hist:{},conf:{S:{PM:{},LP:{},AB:{}},V:{PM:{},LP:{},AB:{}}},names:{}}; }
+  vend:null,d1:null,m1:null,hist:{},pm:{},conf:{S:{PM:{},LP:{},AB:{}},V:{PM:{},LP:{},AB:{}}},names:{}}; }
 async function esSave(){ ES.at=Date.now(); const ok=await TKSTORE.setRaw('estoque',ES); if(!ok){STORE_FAIL=true; storeWarn();} }
 async function esLoad(){
   const v=await TKSTORE.getRaw('estoque');
@@ -2698,6 +2702,9 @@ function esMediaInfo(){ const ms=esMediaMeses(); if(!ms.length) return null; con
 let _esMI=null;
 function esMedia(op,c){ const I=_esMI; if(!I) return null; let q=0; I.ms.forEach(ym=>{ const H=ES.hist[ym]; q+=(H&&H[op]&&H[op][c])||0; }); return q/I.du; }
 const esYmLbl=ym=>MESES[(ym%100)-1]+'/'+String(ym).slice(2,4);
+// preço médio praticado = R$ vendido ÷ (caixas × fator), do mês mais recente com venda (mês atual se já tiver, senão o último fechado)
+function esPmYm(){ const k=Object.keys(ES.pm||{}).map(Number).sort((a,b)=>b-a); return k[0]||null; }
+function esPreco(c,ym){ const X=ES.pm&&ES.pm[ym], x=X&&X[c], f=ES.p0111[c]&&ES.p0111[c].f; return x&&x[1]>0&&f? x[0]/(x[1]*f) : null; }
 function esVendOp(op,c){ const V=ES.vend; return V&&V.ops[op]? (V.ops[op][c]||0) : 0; }
 function esRow(op,c,desc){
   const D=esDias(), p=ES.p0111[c]||{}, H=ES.grade[op][c]||0, I=p.pal||null, J=p.las||null;
@@ -2738,7 +2745,7 @@ async function esUpload(file,opSel){
       V={ym:esDias().ym,ops,name:file.name,day:null}; }
     else { const h0=esHdr(rows,['Operação','Volume (cx) Real'])||esHdr(rows,['Operação','Quantidade']);
       if(h0){ const hh=h0.h, a=esCol(hh,'Código Abreviado Produto','Codigo Abreviado Produto','Código Produto','Codigo Produto','Cód. Produto','Cod. Produto','Cód Produto','Código do Produto','Cod.Produto','Código SKU','Codigo SKU','Código'), q=esCol(hh,'Volume (cx) Real','Quantidade (cx)','Quantidade','Qtd','Qtde','Volume (cx)'), o=esCol(hh,'Operação'),
-          dt=esCol(hh,'Data','Data Entrega','Data de Entrega','Dia'), an=esCol(hh,'Ano'), me=esCol(hh,'Mês','Mes');
+          dt=esCol(hh,'Data','Data Entrega','Data de Entrega','Dia'), an=esCol(hh,'Ano'), me=esCol(hh,'Mês','Mes'), gm=esCol(hh,'Faturamento Market Place (GMV)','Faturamento','Valor'); const PMx={};
         if(a>=0){ const byYm={}; let maxD=null;
           const toD=v=>{ if(v==null||v==='') return null; if(typeof v==='number') return new Date(Math.round((v-25569)*864e5)); const m=String(v).match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if(m) return new Date(+m[3]<100?2000+ +m[3]:+m[3],+m[2]-1,+m[1]); const d=new Date(v); return isNaN(d)?null:d; };
           rows.slice(h0.i+1).forEach(r=>{ const c=esK(r[a]), op=ES_OPMAP(r[o]); if(!c||!op) return; let ym, day=null;
@@ -2746,8 +2753,10 @@ async function esUpload(file,opSel){
             else if(an>=0&&me>=0) ym=esN(r[an])*100+esN(r[me]); else ym=esDias().ym;
             if(!(ym>190001)) return;   // linhas de total/rodapé sem ano e mês
             const B=byYm[ym]||(byYm[ym]={PM:{},LP:{},AB:{},days:{PM:{},LP:{},AB:{}}}); B[op][c]=(B[op][c]||0)+esN(r[q]);
+            if(gm>=0){ const X=PMx[ym]||(PMx[ym]={}), x=X[c]||(X[c]=[0,0]); x[0]+=esN(r[gm]); x[1]+=esN(r[q]); }
             if(day){ const k=c+'|'+day; B.days[op][k]=(B.days[op][k]||0)+esN(r[q]); } });
-          const yms=Object.keys(byYm).map(Number).sort(), today=esDias().ym; ES.hist=ES.hist||{};
+          const yms=Object.keys(byYm).map(Number).sort(), today=esDias().ym; ES.hist=ES.hist||{}; ES.pm=ES.pm||{};
+          Object.keys(PMx).forEach(ym=>{ ES.pm[ym]=PMx[ym]; });
           yms.filter(x=>x<today).forEach(x=>{ ES.hist[x]={PM:byYm[x].PM,LP:byYm[x].LP,AB:byYm[x].AB}; });     // meses fechados
           if(yms.length) got.push('meses fechados: '+yms.filter(x=>x<today).map(esYmLbl).join(', ')||'–');
           const cur=yms.includes(today)?today:null;
@@ -2831,13 +2840,14 @@ function esRender(){
   } else {
     // percentuais por produto (padrão 5 / 12 / 8 / 15 e MKUP mínimo 15%), editáveis nas últimas colunas e salvos neste navegador
     ES.conf.neg=ES.conf.neg||{};
-    const rows=L.map(([cat,c,d])=>{ const P=Object.assign({},ESV.neg,ES.conf.neg[c]||{}), p=ES.p0111[c]||{}, f=p.f||0, E=esCustoMedio(c), F=esVenda(c), G=F!=null&&E?F/E-1:null;
-      return {cat,c,d:d||p.d,f,E,F,G,P,vf:E*(1+P.func/100),tm:E*(1+P.med/100),tn:E*(1+P.min/100),aj:G==null?'–':(G>=P.lim/100?'Não':'Sim'),su:E*(1+P.sug/100)}; });
-    K.innerHTML=[['Itens',esFmt(rows.length),''],['Precisam de ajuste de TTV',esFmt(rows.filter(r=>r.aj==='Sim').length),'MKUP abaixo do mínimo de cada produto'],['Com % personalizado',esFmt(rows.filter(r=>ES.conf.neg[r.c]&&Object.keys(ES.conf.neg[r.c]).length).length),'padrão: func. 5% · médio 12% · mín. 8% · sugestão 15% · MKUP mín. 15%']].map(x=>`<div class="kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
-    h=`<thead><tr class="esGrp"><th colspan="9"></th><th colspan="4" class="esGyH">TTV Ações</th><th colspan="3"></th><th colspan="5" class="esPcH">% por produto</th></tr><tr><th>Código</th><th class="esD">Descrição</th><th>Qtde em cx</th><th>Custo R$</th><th>Venda R$</th><th>TTV cx R$</th><th>MKUP</th><th>Venda func.</th><th>Venda func. cx</th><th class="esGy">TTV médio</th><th class="esGy">TTV cx</th><th class="esGy">TTV mín.</th><th class="esGy">TTV cx</th><th>Ajuste de TTV</th><th>Sugestão</th><th>TTV cx</th><th class="esPc">Venda func. %</th><th class="esPc">TTV médio %</th><th class="esPc">TTV mín. %</th><th class="esPc">Sug. %</th><th class="esPc">MKUP mín. %</th></tr></thead><tbody>`;
+    const pmYm=esPmYm();
+    const rows=L.map(([cat,c,d])=>{ const P=Object.assign({},ESV.neg,ES.conf.neg[c]||{}), p=ES.p0111[c]||{}, f=p.f||0, E=esCustoMedio(c), F=esVenda(c), G=F!=null&&E?F/E-1:null, Pr=esPreco(c,pmYm), Gr=Pr!=null&&E?Pr/E-1:null;
+      return {cat,c,d:d||p.d,f,E,F,G,Pr,Gr,P,vf:E*(1+P.func/100),tm:E*(1+P.med/100),tn:E*(1+P.min/100),aj:G==null?'–':(G>=P.lim/100?'Não':'Sim'),su:E*(1+P.sug/100)}; });
+    K.innerHTML=[['Itens',esFmt(rows.length),''],['Precisam de ajuste de TTV',esFmt(rows.filter(r=>r.aj==='Sim').length),'MKUP abaixo do mínimo de cada produto'],['MKUP real abaixo do mínimo',esFmt(rows.filter(r=>r.Gr!=null&&r.Gr<r.P.lim/100).length),pmYm?`preço praticado em ${esYmLbl(pmYm)} (Self Service)`:'importe o Self Service com código do produto'],['Com % personalizado',esFmt(rows.filter(r=>ES.conf.neg[r.c]&&Object.keys(ES.conf.neg[r.c]).length).length),'padrão: func. 5% · médio 12% · mín. 8% · sugestão 15% · MKUP mín. 15%']].map(x=>`<div class="kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
+    h=`<thead><tr class="esGrp"><th colspan="7"></th><th colspan="2" class="esRlH">Real ${pmYm?esYmLbl(pmYm):''}</th><th colspan="2"></th><th colspan="4" class="esGyH">TTV Ações</th><th colspan="3"></th><th colspan="5" class="esPcH">% por produto</th></tr><tr><th>Código</th><th class="esD">Descrição</th><th>Qtde em cx</th><th>Custo R$</th><th>Venda R$</th><th>TTV cx R$</th><th>MKUP</th><th class="esRl">Preço praticado R$</th><th class="esRl">MKUP real</th><th>Venda func.</th><th>Venda func. cx</th><th class="esGy">TTV médio</th><th class="esGy">TTV cx</th><th class="esGy">TTV mín.</th><th class="esGy">TTV cx</th><th>Ajuste de TTV</th><th>Sugest.</th><th>TTV cx</th><th class="esPc">Venda func. %</th><th class="esPc">TTV médio %</th><th class="esPc">TTV mín. %</th><th class="esPc">Sug. %</th><th class="esPc">MKUP mín. %</th></tr></thead><tbody>`;
     const pin=(r,k)=>`<td class="esPc"><input class="esIn esNg${ES.conf.neg[r.c]&&ES.conf.neg[r.c][k]!=null?' esMod':''}" data-k="${k}" data-c="${r.c}" value="${r.P[k]}" inputmode="decimal"></td>`;
-    h+=esGroup(rows,21,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td><td>${esFmt(r.f)}</td><td>${r.E?esF2(r.E):'–'}</td><td>${r.F!=null?esF2(r.F):'–'}</td><td>${r.F!=null?esF2(r.F*r.f):'–'}</td><td>${esP(r.G)}</td><td>${esF2(r.vf)}</td><td>${esF2(r.vf*r.f)}</td><td class="esGy">${esF2(r.tm)}</td><td class="esGy esGc">${esF2(r.tm*r.f)}</td><td class="esGy">${esF2(r.tn)}</td><td class="esGy esGc">${esF2(r.tn*r.f)}</td><td class="esAj ${r.aj==='Sim'?'esR':(r.aj==='Não'?'esG':'')}" ${r.aj==='–'?'title="Sem custo ou sem preço na política"':''}>${r.aj}</td><td>${esF2(r.su)}</td><td>${esF2(r.su*r.f)}</td>${['func','med','min','sug','lim'].map(k=>pin(r,k)).join('')}</tr>`)+'</tbody>';
-    foot='Custo = custo médio ponderado · Venda = TTV mín. da política ÷ fator · TTV cx = valor × qtde em cx · Ajuste de TTV = "Sim" quando o MKUP fica abaixo do MKUP mínimo do produto · Os % das últimas colunas valem só para aquele produto (em amarelo forte quando diferente do padrão; apague para voltar ao padrão).'; T.className='esNeg';
+    h+=esGroup(rows,23,r=>`<tr><td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td><td>${esFmt(r.f)}</td><td>${r.E?esF2(r.E):'–'}</td><td>${r.F!=null?esF2(r.F):'–'}</td><td>${r.F!=null?esF2(r.F*r.f):'–'}</td><td>${esP(r.G)}</td><td class="esRl">${r.Pr!=null?esF2(r.Pr):'–'}</td><td class="esRl esMk ${r.Gr==null?'':(r.Gr<r.P.lim/100?'down':'up')}">${esP(r.Gr)}</td><td>${esF2(r.vf)}</td><td>${esF2(r.vf*r.f)}</td><td class="esGy">${esF2(r.tm)}</td><td class="esGy esGc">${esF2(r.tm*r.f)}</td><td class="esGy">${esF2(r.tn)}</td><td class="esGy esGc">${esF2(r.tn*r.f)}</td><td class="esAj ${r.aj==='Sim'?'esR':(r.aj==='Não'?'esG':'')}" ${r.aj==='–'?'title="Sem custo ou sem preço na política"':''}>${r.aj}</td><td>${esF2(r.su)}</td><td>${esF2(r.su*r.f)}</td>${['func','med','min','sug','lim'].map(k=>pin(r,k)).join('')}</tr>`)+'</tbody>';
+    foot=`Preço praticado = R$ vendido ÷ (caixas × fator) no Self Service de ${pmYm?esYmLbl(pmYm):'–'} (todas as operações) · MKUP real = preço praticado ÷ custo médio − 1 (vermelho abaixo do MKUP mín. do produto) · `+'Custo = custo médio ponderado · Venda = TTV mín. da política ÷ fator · TTV cx = valor × qtde em cx · Ajuste de TTV = "Sim" quando o MKUP fica abaixo do MKUP mínimo do produto · Os % das últimas colunas valem só para aquele produto (em amarelo forte quando diferente do padrão; apague para voltar ao padrão).'; T.className='esNeg';
   }
   T.innerHTML=esColg(h)+h; document.getElementById('esFoot').textContent=foot;
 }
