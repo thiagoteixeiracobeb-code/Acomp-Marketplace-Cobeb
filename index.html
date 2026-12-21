@@ -264,6 +264,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <button data-tab="metas">Faturamento</button>
     <button data-tab="tarefas">Tarefas</button>
     <button data-tab="estoque">Estoque</button>
+    <button data-tab="pricing">Pricing</button>
     <button disabled>GV / RN <small>em breve</small></button>
     <button disabled>Cidades e regiões <small>em breve</small></button>
   </nav>
@@ -441,7 +442,7 @@ D-1 e M-1 são automáticos.">ⓘ</span>
     </section>
     <div class="seg" id="esSub" style="margin:0 0 12px;flex-wrap:wrap">
       <button data-v="PM" class="on">🚦 Farol PM</button><button data-v="LP">🚦 Farol LP</button><button data-v="AB">🚦 Farol Abaeté</button>
-      <button data-v="ET">📦 Estoque total</button><button data-v="CM">💲 Custo médio</button><button data-v="NEG">🏷 Preços e MKUP</button><button data-v="ACO">🎯 Ações</button>
+      <button data-v="ET">📦 Estoque total</button><button data-v="NEG">🏷 Preços e MKUP</button><button data-v="ACO">🎯 Ações</button><button data-v="CM">💲 Custo médio</button>
     </div>
     <div class="kpis" id="esKpis"></div>
     <section class="card">
@@ -950,8 +951,8 @@ function render(){
   if(SALES_SAVED&&FILES.length){ fi.textContent+=` · salvo ${new Date(SALES_SAVED).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`; fi.title+='\n\nOs relatórios carregados ficam salvos neste navegador e valem nas próximas versões do painel.'; }
   renderWarnings();
   document.getElementById('tabTarefas').hidden = state.tab!=='tarefas';
-  document.getElementById('tabEstoque').hidden = state.tab!=='estoque';
-  if(state.tab==='estoque'){ document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; esRender(); return; }
+  document.getElementById('tabEstoque').hidden = !(state.tab==='estoque'||state.tab==='pricing');
+  if(state.tab==='estoque'||state.tab==='pricing'){ ESV.mode=state.tab; document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; esRender(); return; }
   if(state.tab==='tarefas'){ document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; renderTarefas(); renderOpo(); return; }
   if(!has){ // sem dados: a aba Metas continua acessível para carregar o Relatório Self Service
     const m=state.tab==='metas'; document.getElementById('app').hidden=!m; document.getElementById('emptyState').hidden=m;
@@ -2671,7 +2672,8 @@ document.getElementById('search').oninput=e=>{state.search=e.target.value;render
 const EMB_ESTOQUE = /*__ESTOQUE__*/null;
 const ES_OPS=['PM','LP','AB'], ES_OPN={PM:'Pará de Minas',LP:'Lagoa da Prata',AB:'Abaeté'};
 let ES=null, ES_MSG='';            // estado completo · última mensagem de importação
-const ESV={v:'PM',q:'',cat:'',f:'',neg:{func:5,med:12,min:8,sug:15,lim:15}};
+const ES_SUB={estoque:['PM','LP','AB','ET'],pricing:['NEG','ACO','CM']}, ES_LASTV={estoque:'PM',pricing:'NEG'};
+const ESV={mode:'estoque',v:'PM',q:'',cat:'',f:'',neg:{func:5,med:12,min:8,sug:15,lim:15}};
 function esBlank(){ return {at:0,lists:{PM:[],LP:[],AB:[],NEG:[]},listET:[],grade:{PM:{},LP:{},AB:{}},custo:{PM:{},LP:{},AB:{}},p0111:{},pol:{},
   vend:null,d1:null,m1:null,hist:{},pm:{},pmo:{},conf:{S:{PM:{},LP:{},AB:{}},V:{PM:{},LP:{},AB:{}}},names:{}}; }
 async function esSave(){ ES.at=Date.now(); const ok=await TKSTORE.setRaw('estoque',ES); if(!ok){STORE_FAIL=true; storeWarn();} }
@@ -2812,6 +2814,9 @@ function esFilter(list){ const q=normS(ESV.q); return list.filter(([cat,c,d])=>(
 function esGroup(rows,colN,fn){ let h='',cat=null; rows.forEach(r=>{ if(r.cat!==cat){cat=r.cat; h+=`<tr class="esCatRow"><td colspan="${colN}">${cat||''}</td></tr>`;} h+=fn(r); }); return h; }
 function esRender(){
   if(!ES) return; _esMI=esMediaInfo();
+  // Estoque (faróis e estoque total) e Pricing (preços, ações e custo médio) usam a mesma base, cada aba com as suas visões
+  const okV=ES_SUB[ESV.mode]||ES_SUB.estoque; if(!okV.includes(ESV.v)) ESV.v=ES_LASTV[ESV.mode]||okV[0]; ES_LASTV[ESV.mode]=ESV.v;
+  document.querySelectorAll('#esSub button').forEach(b=>b.style.display=okV.includes(b.dataset.v)?'':'none');
   const D=esDias(), v=ESV.v, isF=ES_OPS.includes(v);
   document.querySelectorAll('#esSub button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   document.getElementById('esFlt').style.display=isF?'':'none'; document.getElementById('esNegPar').style.display='none'; document.getElementById('esCora').style.display=v==='ET'?'':'none';
