@@ -2617,7 +2617,26 @@ document.getElementById('opXls').onclick=()=>{
   const w2=XLSX.utils.json_to_sheet(det); w2['!cols']=[10,6,18,6,22,8,8,30,22,14,11,8,14,8,28,10,90].map(w=>({wch:w})); w2['!autofilter']={ref:w2['!ref']}; XLSX.utils.book_append_sheet(wb,w2,'Oportunidades');
   XLSX.writeFile(wb,`Oportunidades rota ${(OP.dia||opHojeCod())==='*'?'todos os dias':(OP.dia||opHojeCod())} ${opStamp()}.xlsx`);
 };
-document.getElementById('opXls2').onclick=()=>document.getElementById('opXls').click();
+// Excel da lista "Tarefas" das oportunidades: mesma formatação do painel + código do GV
+document.getElementById('opXls2').onclick=async()=>{
+  const rows=[...opRows()].sort(opSort); if(!rows.length){alert('Nenhuma oportunidade com esses filtros.');return;}
+  try{
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js');
+    const wb=new ExcelJS.Workbook(), ws=wb.addWorksheet('Tarefas'), BLUE='FF0B4E9C', BORDER={bottom:{style:'thin',color:{argb:'FFE3E7ED'}}};
+    const H=['GV','RN','PDV','Nome PDV','Indústria','Situação','Real / Meta','Pedido hoje','Dificuldade','Tarefa'];
+    ws.addRow(H); const hr=ws.getRow(1); hr.height=26;
+    hr.eachCell((c,i)=>{ c.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}}; c.font={name:'Arial',size:10,bold:true,color:{argb:'FFFFFFFF'}}; c.alignment={vertical:'middle',horizontal:(i===4||i===10)?'left':'center'}; });
+    rows.forEach(x=>{ const rm=x.t.fat?fmtR(x.t.real)+' / '+fmtR(x.t.qtd):x.t.real+' / '+x.t.qtd;
+      const r=ws.addRow([+x.F.gv||x.F.gv,+x.F.rn||x.F.rn,+x.t.pdv||x.t.pdv,pdvName(x.t),x.F.ind,x.sit,rm,x.ped?'Sim – deixou passar':'Não',x.F.dif,x.t.txt]);
+      r.eachCell({includeEmpty:true},(c,i)=>{ c.font={name:'Arial',size:10,color:{argb:'FF1F2937'}}; c.alignment={vertical:'middle',horizontal:(i===4||i===10)?'left':(i===7?'right':'center'),wrapText:i===10}; c.border=BORDER; });
+      r.getCell(6).font={name:'Arial',size:10,bold:true,color:{argb:'FF1F2937'}};
+      if(x.ped) r.getCell(8).font={name:'Arial',size:10,color:{argb:'FFD32F2F'}}; });
+    [6,6,9,34,20,14,12,20,12,90].forEach((w,i)=>ws.getColumn(i+1).width=w);
+    ws.views=[{state:'frozen',ySplit:1}]; ws.autoFilter={from:{row:1,column:1},to:{row:1,column:H.length}};
+    const buf=await wb.xlsx.writeBuffer(), a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    a.download=`Tarefas oportunidades ${(OP.dia||opHojeCod())==='*'?'todos os dias':(OP.dia||opHojeCod())} ${opStamp()}.xlsx`; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},1000);
+  }catch(e){ console.warn('Excel formatado indisponível, exportando simples',e); document.getElementById('opXls').click(); }
+};
 document.getElementById('opCopy').onclick=async()=>{
   const rows=opRows(), S=opSummary(rows), dia=OP.dia||opHojeCod();
   let txt=`*Oportunidades da rota – ${opDiaLbl(dia)} ${opStamp().replace('-','/')}*\n${opN(rows.length)} tarefas em ${opN(new Set(rows.map(x=>x.F.pdv)).size)} PDVs (falta 1 SKU, falta 2 SKUs ou faturamento ≥70%)\n`;
