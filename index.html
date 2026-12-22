@@ -1650,8 +1650,9 @@ function tkParseMesSS(rows){
     if(ix.ano>=0&&ix.mes>=0&&(+r[ix.ano])*100+(+r[ix.mes])!==ymT) continue;             // só o mês das tarefas
     const fil=unb.get(normS(String(r[ix.op]??''))); if(!fil){semUnb++; continue;}
     const cli=parseInt(r[ix.cli]), prod=parseInt(r[ix.prod]); if(isNaN(cli)||isNaN(prod)) continue;
-    if(P&&!P.has(String(prod))) continue;            // só produtos do cadastro de tarefas (o tipo MKP/RB do cadastro decide o resto)
-    out.push({fil,cli:String(cli),prod:String(prod),val:numBR(r[ix.val])}); }
+    const forn=ix.forn>=0&&r[ix.forn]!=null?String(r[ix.forn]).trim():'';
+    if(P&&!P.has(String(prod))&&!forn) continue;     // fora do cadastro só entra se o Self Service disser que é Marketplace (tem fornecedor)
+    const o={fil,cli:String(cli),prod:String(prod),val:numBR(r[ix.val])}; if(forn) o.forn=forn; out.push(o); }
   return out;
 }
 // chamado pelo import do Self Service (aba Faturamento) e pelo botão Tarefas Bees Force
@@ -1768,7 +1769,7 @@ document.getElementById('tkFile').onchange=async e=>{ for(const f of e.target.fi
 document.getElementById('tkAte').onchange=e=>{TK.ate=e.target.value;TK.ateAuto=false;render();};
 document.querySelectorAll('#tkLvl button').forEach(b=>b.onclick=()=>{TK.lvl=b.dataset.l; TK.grp=b.dataset.l==='op'?'op':'gv'; TK.open=new Set(b.dataset.l==='rn'?['ALL']:['TT']); render();});
 
-const IND_ALIAS={PERNODRICARD:'PERNOD',CIAMULLERBEBIDAS:'CIAMULLER',REDBULL:'REDBULL'};
+const IND_ALIAS={PERNODRICARD:'PERNOD',CIAMULLERBEBIDAS:'CIAMULLER',REDBULL:'REDBULL',UNIAOBOSCATTI:'MIDAS'};
 const indKey=v=>{ const k=upN(v).replace(/[^A-Z0-9]/g,''); return IND_ALIAS[k]||k; };
 // Por PDV: conjuntos de SKUs distintos (por tipo/indústria) e faturamento MKP+RB
 function tkMetrics(rows,isMes){
@@ -1777,7 +1778,11 @@ function tkMetrics(rows,isMes){
   for(const r of rows){
     const key=isMes?keyOf(fil.get(r.fil)||r.fil,r.cli):r.key;
     let x=M.get(key); if(!x){x={fat:0,merc:new Set(),agua:new Set(),mkp:new Set(),ind:new Map(),fatInd:new Map()};M.set(key,x);}
-    const p=prod.get(r.prod); if(!p) continue;
+    // produto fora do cadastro de tarefas, mas que o Self Service traz com fornecedor Marketplace (ex.: Red Bull Tropical 34432): conta como Marketplace
+    let p=prod.get(r.prod);
+    if(r.forn&&(!p||!(p.tipo==='MKP'||p.tipo==='RB'))){ const bad=!p||!p.ind||/^(-|nan)?$/i.test(String(p.ind).trim());
+      p={tipo:/red\s*bull/i.test(r.forn)?'RB':'MKP',ind:bad?r.forn:p.ind,seg:p?p.seg:null}; }
+    if(!p) continue;
     const mk=p.tipo==='MKP'||p.tipo==='RB';
     if(mk){x.fat+=r.val;x.mkp.add(r.prod);}
     if(p.seg==='MERCEARIA') x.merc.add(r.prod);
