@@ -241,6 +241,15 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 #esKpis .kpiBtn{cursor:pointer;transition:box-shadow .15s,border-color .15s;border:2px solid transparent}
 #esKpis .kpiBtn:hover{box-shadow:0 2px 10px rgba(11,78,156,.15)}
 #esKpis .kpiBtn.on{border-color:#0b4e9c;background:#eef4fc}
+.esPerDd{position:relative;display:inline-block}
+.esPerBtn{font:inherit;padding:6px 28px 6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);cursor:pointer;min-width:230px;text-align:left;position:relative}
+.esPerBtn:after{content:'▾';position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--text-2)}
+.esPerPan{position:absolute;z-index:50;top:calc(100% + 4px);left:0;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:10px;min-width:300px;color:var(--text)}
+.esPerPan .q{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.esPerPan .g{font-size:11px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.05em;margin:8px 0 4px}
+.esPerPan .ms{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.esPerPan label.m{display:flex;align-items:center;gap:5px;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:13px;white-space:nowrap}
+.esPerPan label.m:hover{background:#eef4fc} .esPerPan label.m.off{opacity:.4;cursor:default}
 #esPie{display:flex;gap:28px;align-items:center;margin:4px 0 16px;flex-wrap:wrap}
 #esPie[hidden]{display:none}
 .esPieT{font-size:12px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;text-align:center}
@@ -487,7 +496,7 @@ D-1 e M-1 são automáticos.">ⓘ</span>
         <select id="esCat" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></select>
         <div id="esCora" class="esCora"><div class="esCoraT">Importar Estoque Cora</div><div class="row" style="gap:6px"><button class="btn small" data-op="PM">PM</button><button class="btn small" data-op="LP">LP</button><button class="btn small" data-op="AB">AB</button></div></div>
         <label id="esPerBox" class="muted small" style="display:none;align-items:center;gap:6px">Vendas de
-          <select id="esPer" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></select></label>
+          <span class="esPerDd"><button type="button" id="esPerBtn" class="esPerBtn"></button><div id="esPerPan" class="esPerPan" hidden></div></span></label>
         <div class="seg" id="esFlt"><button data-f="" class="on">Todos</button><button data-f="crit">🔴 Menos de 1 dia</button><button data-f="zero">Zerados</button><button data-f="puxar">A puxar</button></div>
         <div id="esNegPar" class="row" style="gap:8px;align-items:center" hidden></div>
         <button class="btn small" id="esXls" style="margin-left:auto">⬇ Excel</button>
@@ -2886,10 +2895,13 @@ const esYmLbl=ym=>MESES[(ym%100)-1]+'/'+String(ym).slice(2,4);
 // período das vendas usado na margem: padrão = 3 últimos meses fechados; o filtro permite ver mês a mês
 function esPmAll(){ return Object.keys(ES.pmo||{}).map(Number).sort((a,b)=>b-a); }
 function esPmYms(){ const all=esPmAll(); if(ESV.per==='ano'){ const y=Math.floor(esDias().ym/100), l=all.filter(x=>Math.floor(x/100)===y); if(l.length) return l.sort((a,b)=>a-b); }
-  if(ESV.per&&ESV.per!=='3m'&&ESV.per!=='ano'&&all.includes(+ESV.per)) return [+ESV.per];
+  if(Array.isArray(ESV.per)){ const l=ESV.per.map(Number).filter(x=>all.includes(x)).sort((a,b)=>a-b); if(l.length) return l; }
+  if(ESV.per&&!Array.isArray(ESV.per)&&ESV.per!=='3m'&&ESV.per!=='ano'&&all.includes(+ESV.per)) return [+ESV.per];
   const cur=esDias().ym, cl=all.filter(x=>x<cur).slice(0,3); return (cl.length?cl:all.slice(0,1)).sort((a,b)=>a-b); }
 function esPmYm(){ const l=esPmYms(); return l.length? l[l.length-1] : null; }
-function esPerLbl(){ const l=esPmYms(); if(!l.length) return '–'; return l.length===1? esYmLbl(l[0]) : esYmLbl(l[0])+' a '+esYmLbl(l[l.length-1]); }
+function esPerLbl(){ const l=esPmYms(); if(!l.length) return '–'; if(l.length===1) return esYmLbl(l[0]);
+  const seq=l.every((y,i)=>!i||((Math.floor(y/100)*12+y%100)-(Math.floor(l[i-1]/100)*12+l[i-1]%100))===1);
+  return seq? esYmLbl(l[0])+' a '+esYmLbl(l[l.length-1]) : (l.length<=4? l.map(esYmLbl).join(', ') : l.length+' meses ('+esYmLbl(l[0])+' a '+esYmLbl(l[l.length-1])+')'); }
 // MKUP real: preço de venda = faturamento ÷ unidades vendidas; custo = custo médio da operação. Consolidado: soma das 3 operações, custo ponderado pela quantidade vendida
 function esReal(c,ym){ const yms=esPmYms(), f=ES.p0111[c]&&ES.p0111[c].f; const o={}; let V=0,Q=0,CQ=0;
   ES_OPS.forEach(op=>{ let x=null; yms.forEach(y=>{ const z=ES.pmo&&ES.pmo[y]&&ES.pmo[y][op]&&ES.pmo[y][op][c]; if(z){ x=x||[0,0]; x[0]+=z[0]; x[1]+=z[1]; } }); if(!x||!(x[1]>0)||!(x[0]>0)||!f){ o[op]=null; return; } /* sem faturamento (bonificação/troca) não entra na margem */ const pr=x[0]/(x[1]*f), cu=esCustoOp(op,c);
@@ -2992,11 +3004,12 @@ function esRender(){
   document.getElementById('esFlt').style.display=isF?'':'none'; document.getElementById('esNegPar').style.display='none'; document.getElementById('esCora').style.display=v==='ET'?'':'none';
   { const pb=document.getElementById('esPerBox'), all=esPmAll(), cur=esDias().ym, cl=all.filter(x=>x<cur).slice(0,3).sort((a,b)=>a-b);
     pb.style.display=ESV.mode==='pricing'&&all.length?'flex':'none';
-    document.getElementById('esPer').innerHTML=`<option value="3m" ${!ESV.per||ESV.per==='3m'?'selected':''}>3 últimos meses fechados${cl.length?' ('+esYmLbl(cl[0])+' a '+esYmLbl(cl[cl.length-1])+')':''}</option>`+(()=>{ const yy=Math.floor(cur/100), have=all.filter(x=>Math.floor(x/100)===yy);
-      let o=`<option value="ano" ${ESV.per==='ano'?'selected':''}>Ano ${yy} inteiro${have.length?' ('+have.length+' '+(have.length>1?'meses':'mês')+' com dados)':''}</option><optgroup label="Mês a mês ${yy}">`;
-      for(let m=1;m<=12;m++){ const y=yy*100+m, ok=all.includes(y); o+=`<option value="${y}" ${String(ESV.per)===String(y)?'selected':''} ${ok?'':'disabled'}>${esYmLbl(y)}${y===cur?' (mês atual)':''}${ok?'':' · sem venda por produto'}</option>`; }
-      o+='</optgroup>'; const old=all.filter(x=>Math.floor(x/100)<yy); if(old.length) o+=`<optgroup label="Anos anteriores">`+old.map(y=>`<option value="${y}" ${String(ESV.per)===String(y)?'selected':''}>${esYmLbl(y)}</option>`).join('')+'</optgroup>';
-      return o; })(); }
+    const yy=Math.floor(cur/100), sel=esPmYms(), isArr=Array.isArray(ESV.per), mode=isArr?'sel':(ESV.per==='ano'?'ano':'3m');
+    document.getElementById('esPerBtn').textContent=(mode==='3m'?'3 últimos meses fechados · ':(mode==='ano'?'Ano '+yy+' inteiro · ':''))+esPerLbl();
+    const yrs=[...new Set(all.map(x=>Math.floor(x/100)))].sort((a,b)=>b-a); if(!yrs.includes(yy)) yrs.unshift(yy);
+    const chk=y=>{ const ok=all.includes(y), on=isArr&&sel.includes(y); return `<label class="m${ok?'':' off'}" title="${ok?'':'sem venda por produto'}"><input type="checkbox" data-pym="${y}" ${on?'checked':''} ${ok?'':'disabled'}>${MESES[y%100-1]}${y===cur?'*':''}</label>`; };
+    document.getElementById('esPerPan').innerHTML=`<div class="q"><button type="button" class="btn small ${mode==='3m'?'':'ghost'}" data-pq="3m">3 últimos fechados</button><button type="button" class="btn small ${mode==='ano'?'':'ghost'}" data-pq="ano">Ano ${yy} inteiro</button><button type="button" class="btn small ghost" data-pq="clr">Limpar</button></div><div class="muted small">Marque um ou mais meses:</div>`+
+      yrs.map(Y=>`<div class="g">${Y}</div><div class="ms">${Array.from({length:12},(_,i)=>chk(Y*100+i+1)).join('')}</div>`).join('')+`<div class="muted small" style="margin-top:6px">* mês atual (parcial)</div>`; }
   if(isF) document.getElementById('esUpOp').value=v;
   document.getElementById('esDU').innerHTML=`Dias úteis: <b>${D.DU.tot}</b> · Dias acumulados: <b>${D.DA}</b>`;
   // status das fontes
@@ -3085,7 +3098,11 @@ document.querySelectorAll('#esSub button').forEach(b=>b.onclick=()=>{ESV.v=b.dat
 document.querySelectorAll('#esFlt button').forEach(b=>b.onclick=()=>{ESV.f=b.dataset.f; document.querySelectorAll('#esFlt button').forEach(x=>x.classList.toggle('on',x===b)); esRender();});
 document.getElementById('esSearch').oninput=e=>{ESV.q=e.target.value; esRender();};
 document.getElementById('esCat').onchange=e=>{ESV.cat=e.target.value; esRender();};
-document.getElementById('esPer').onchange=e=>{ESV.per=e.target.value; esRender();};
+document.getElementById('esPerBtn').onclick=e=>{ e.stopPropagation(); const p=document.getElementById('esPerPan'); p.hidden=!p.hidden; };
+document.addEventListener('click',e=>{ const p=document.getElementById('esPerPan'); if(!p||p.hidden) return; if(!e.target.closest('.esPerDd')) p.hidden=true; });
+document.getElementById('esPerPan').addEventListener('click',e=>{ const q=e.target.closest('[data-pq]'); if(!q) return; e.stopPropagation(); ESV.per=q.dataset.pq==='clr'?'3m':q.dataset.pq; esRender(); document.getElementById('esPerPan').hidden=q.dataset.pq!=='clr'; });
+document.getElementById('esPerPan').addEventListener('change',e=>{ const c=e.target.closest('[data-pym]'); if(!c) return; let l=Array.isArray(ESV.per)?ESV.per.slice():[]; const y=+c.dataset.pym;
+  l=c.checked?[...new Set([...l,y])]:l.filter(x=>x!==y); ESV.per=l.length?l:'3m'; esRender(); document.getElementById('esPerPan').hidden=false; });
 document.getElementById('esNegPar').addEventListener('change',e=>{ const k=e.target.dataset.k; if(k){ ESV.neg[k]=esN(e.target.value); esRender(); } });
 document.getElementById('esTable').addEventListener('change',e=>{ const t=e.target; if(!t.classList.contains('esIn')) return; const op=ESV.v, k=t.dataset.k, c=t.dataset.c, val=t.value.trim();
   if(t.classList.contains('esNg')){ const o=ES.conf.neg[c]||(ES.conf.neg[c]={}); if(val===''||esN(val)===ESV.neg[k]) delete o[k]; else o[k]=esN(val); if(!Object.keys(o).length) delete ES.conf.neg[c]; esSave(); esRender(); return; }
