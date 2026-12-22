@@ -72,7 +72,7 @@ select,input[type=search]{font:inherit;padding:7px 9px;border:1px solid var(--bo
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:16px}
 #tabReuniao .rnSel{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2);font-weight:600}
 #tabReuniao .rnSel select{font:inherit;font-weight:600;font-size:15px;padding:7px 10px;border:2px solid #0b4e9c;border-radius:10px;background:var(--surface);color:var(--text);min-width:240px}
-#tabReuniao .rnGrid{display:grid;grid-template-columns:1fr 1fr;gap:16px} @media(max-width:1000px){#tabReuniao .rnGrid{grid-template-columns:1fr}}
+#tabReuniao .rnGrid{display:grid;grid-template-columns:1fr;gap:16px} @media(max-width:1000px){#tabReuniao .rnGrid{grid-template-columns:1fr}}
 #tabReuniao .kpi .v{font-size:24px} #tabReuniao .kpi.hl{border:2px solid #0b4e9c;background:#f3f7fd}
 .kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 14px}
 .kpi .l{font-size:11.5px;color:var(--text-2)}
@@ -486,7 +486,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <section class="card"><h2 id="rnT2">Faturamento mês a mês</h2><div class="sub" id="rnS2"></div><div class="chartbox" style="height:320px"><canvas id="chRn2"></canvas></div></section>
     <div class="rnGrid">
       <section class="card"><h2 id="rnT3">SKU/PDV mês a mês</h2><div class="sub" id="rnS3"></div><div class="chartbox" style="height:280px"><canvas id="chRn3"></canvas></div></section>
-      <section class="card"><h2 id="rnT4">Cobertura mês a mês</h2><div class="sub" id="rnS4"></div><div class="chartbox" style="height:280px"><canvas id="chRn4"></canvas></div></section>
+      <section class="card"><h2 id="rnT4">Cobertura mês a mês</h2><div class="sub" id="rnS4"></div><div class="chartbox" style="height:320px"><canvas id="chRn4"></canvas></div></section>
     </div>
   </div>
   <div id="tabEstoque" hidden>
@@ -1630,7 +1630,7 @@ function renderReuniao(){
   K.innerHTML=kp('Faturamento Marketplace total',fmtR(totC),vt(var_(totC,totP))+` · ${PREV}: ${fmtR(totP)}`)
     +(RN.ind?kp(`Faturamento ${RN.ind}`,fmtR(iC),vt(var_(iC,iP))+` · ${PREV}: ${fmtR(iP)}`,1)+kp('Participação no Marketplace',fPc(totC?iC/totC:0),vt(totC&&totP?iC/totC-iP/totP:null,1),1):'')
     +kp(`SKU/PDV${RN.ind?' '+RN.ind:''} (média/mês)`,f2(spC),vt(spC!=null&&spP?spC/spP-1:null),!!RN.ind)
-    +kp(`Cobertura${RN.ind?' '+RN.ind:''} (média/mês)`,cvC==null?'—':fPc(cvC),vt(cvC!=null&&cvP!=null?cvC-cvP:null,1),!!RN.ind);
+    +kp(`Cobertura${RN.ind?' '+RN.ind:''} (média/mês)`,(cvC==null?'—':fPc(cvC))+`<span style="font-size:14px;font-weight:600;color:var(--text-2)"> · ${Math.round(avg((y,m)=>pdvI[y][m].size||null,0)||0).toLocaleString('pt-BR')} PDVs</span>`,vt(cvC!=null&&cvP!=null?cvC-cvP:null,1)+` · ${PREV}: ${Math.round(avg((y,m)=>pdvI[y][m].size||null,1)||0).toLocaleString('pt-BR')} PDVs`,!!RN.ind);
   const cReal=css('--real'), cAA=css('--aa'), cTxt=css('--text-2'), cGrid=css('--grid'), cDim='#c9d3e0';
   const abv=v=>{ const a=Math.abs(v); return a>=1e6?(v/1e6).toLocaleString('pt-BR',{maximumFractionDigits:a>=1e7?1:2})+' mi':(a>=1e3?(v/1e3).toLocaleString('pt-BR',{maximumFractionDigits:a>=1e5?0:1})+' mil':v.toLocaleString('pt-BR',{maximumFractionDigits:0})); };
   // 1. Faturamento por indústria
@@ -1651,13 +1651,16 @@ function renderReuniao(){
       mt.data.forEach((el,i)=>{ const v=ds.data[i]; if(v==null) return; let y=el.y-6; c.textBaseline='bottom';
         if(line){ const o=ch.data.datasets[1-di].data[i], oe=ch.getDatasetMeta(1-di).data[i], oy=o!=null&&oe?oe.y:el.y, top=Math.min(el.y,oy), bot=Math.max(el.y,oy);
           const up=o==null||(cur?v>=o:v>o); if(up) y=top-7; else { y=bot+7; c.textBaseline='top'; } }
-        c.fillText(fmt(v),el.x,y); }); }); c.restore(); }});
-  const dual=(id,a,b,fmt,type,lf)=>{ RNCH.push(new Chart(document.getElementById(id),{type:type||'bar',plugins:[lblPl(lf||fmt,type==='line')],data:{labels:labs,datasets:[
+        if(c.textBaseline==='bottom') c.font=(cur?'700 ':'600 ')+'10.5px system-ui,sans-serif';
+        let t=fmt(v,i,cur); if(!Array.isArray(t)) t=[t]; const lh=11.5;
+        if(c.textBaseline==='bottom') t.slice().reverse().forEach((s,k)=>{ c.font=(k===t.length-1?(cur?'700 ':'600 ')+'10.5px':(cur?'600 ':'500 ')+'9.5px')+' system-ui,sans-serif'; c.fillText(s,el.x,y-k*lh); });
+        else t.forEach((s,k)=>{ c.font=(k===0?(cur?'700 ':'600 ')+'10.5px':(cur?'600 ':'500 ')+'9.5px')+' system-ui,sans-serif'; c.fillText(s,el.x,y+k*lh); }); }); }); c.restore(); }});
+  const dual=(id,a,b,fmt,type,lf,tt)=>{ RNCH.push(new Chart(document.getElementById(id),{type:type||'bar',plugins:[lblPl(lf||fmt,type==='line')],data:{labels:labs,datasets:[
       {label:String(PREV),data:b,backgroundColor:cAA,borderColor:cAA,borderRadius:4,maxBarThickness:22,borderWidth:2,pointRadius:4,tension:.25},
       {label:String(CUR),data:a,backgroundColor:cReal,borderColor:cReal,borderRadius:4,maxBarThickness:22,borderWidth:2,pointRadius:4,tension:.25}]},
     options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',align:'end',labels:{boxWidth:12,boxHeight:12,color:cTxt}},
-      tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y==null?'—':fmt(c.parsed.y)}`,footer:it=>{ const x=a[it[0].dataIndex], y=b[it[0].dataIndex]; return x!=null&&y?`Variação: ${fPc(x/y-1)}`:''; }}}},
-      layout:{padding:{top:14}},scales:{x:{grid:{display:false},ticks:{color:cTxt}},y:{beginAtZero:true,grace:'12%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>fmt(v)}}}}})); };
+      tooltip:{callbacks:Object.assign({label:c=>`${c.dataset.label}: ${c.parsed.y==null?'—':fmt(c.parsed.y)}`,footer:it=>{ const x=a[it[0].dataIndex], y=b[it[0].dataIndex]; return x!=null&&y?`Variação: ${fPc(x/y-1)}`:''; }},tt||{})}},
+      layout:{padding:{top:14,left:14,right:14}},scales:{x:{grid:{display:false},ticks:{color:cTxt}},y:{beginAtZero:type!=='line',grace:type==='line'?'25%':'12%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>fmt(v)}}}}})); };
   document.getElementById('rnT2').textContent=`Faturamento mês a mês · ${nm}${opT}`;
   document.getElementById('rnS2').textContent=`${CUR} x ${PREV} · acumulado ${per}: ${fmtR(RN.ind?iC:totC)} vs ${fmtR(RN.ind?iP:totP)} (${(RN.ind?iP:totP)?fPc((RN.ind?iC:totC)/(RN.ind?iP:totP)-1):'—'})`;
   dual('chRn2',mm((y,m)=>mI[y][m]||null,0),mm((y,m)=>mI[y][m]||null,1),v=>fmtR(v),'bar',abv);
@@ -1665,8 +1668,9 @@ function renderReuniao(){
   document.getElementById('rnS3').textContent=`SKUs distintos ÷ PDVs que compraram${RN.ind?' a indústria':''} no mês · média ${f2(spC)} vs ${f2(spP)}`;
   dual('chRn3',mm(sp,0),mm(sp,1),v=>f2(v),'line');
   document.getElementById('rnT4').textContent=`Cobertura mês a mês · ${nm}`;
-  document.getElementById('rnS4').textContent=`PDVs que compraram${RN.ind?' a indústria':' Marketplace'} ÷ PDVs que compraram Ambev no mês · média ${cvC==null?'—':fPc(cvC)} vs ${cvP==null?'—':fPc(cvP)}`;
-  dual('chRn4',mm(cov,0),mm(cov,1),v=>fPc(v),'line',v=>(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%');
+  document.getElementById('rnS4').textContent=`PDVs que compraram${RN.ind?' a indústria':' Marketplace'} ÷ PDVs que compraram Ambev no mês · número embaixo do % = PDVs positivados no mês · média ${cvC==null?'—':fPc(cvC)} vs ${cvP==null?'—':fPc(cvP)}`;
+  dual('chRn4',mm(cov,0),mm(cov,1),v=>fPc(v),'line',(v,i,cur)=>[(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%',pdvI[cur?0:1][i].size.toLocaleString('pt-BR')],
+    {footer:it=>{ const i=it[0].dataIndex; return [0,1].map(y=>{ const b=covB(y,i); return (y?PREV:CUR)+': '+pdvI[y][i].size.toLocaleString('pt-BR')+' PDVs'+(b?' de '+b.toLocaleString('pt-BR')+' que compraram Ambev':''); }).filter((_,y)=>y===1||i<lm); }});
 }
 let chMetas=null;
 function renderMetas(){
