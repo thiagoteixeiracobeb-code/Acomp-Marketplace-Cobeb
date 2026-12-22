@@ -70,6 +70,10 @@ select,input[type=search]{font:inherit;padding:7px 9px;border:1px solid var(--bo
 .secTitle{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--brand);margin:26px 0 10px;padding-left:10px;border-left:4px solid var(--brand-y)}
 #tabReal > .secTitle:first-child{margin-top:4px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:16px}
+#tabReuniao .rnSel{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2);font-weight:600}
+#tabReuniao .rnSel select{font:inherit;font-weight:600;font-size:15px;padding:7px 10px;border:2px solid #0b4e9c;border-radius:10px;background:var(--surface);color:var(--text);min-width:240px}
+#tabReuniao .rnGrid{display:grid;grid-template-columns:1fr 1fr;gap:16px} @media(max-width:1000px){#tabReuniao .rnGrid{grid-template-columns:1fr}}
+#tabReuniao .kpi .v{font-size:24px} #tabReuniao .kpi.hl{border:2px solid #0b4e9c;background:#f3f7fd}
 .kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 14px}
 .kpi .l{font-size:11.5px;color:var(--text-2)}
 .kpi .v{font-size:20px;font-weight:650;margin-top:4px;font-variant-numeric:tabular-nums}
@@ -298,6 +302,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <button data-tab="tarefas">Tarefas</button>
     <button data-tab="estoque">Estoque</button>
     <button data-tab="pricing">Pricing</button>
+    <button data-tab="reuniao">Reunião</button>
     <button disabled>GV / RN <small>em breve</small></button>
     <button disabled>Cidades e regiões <small>em breve</small></button>
   </nav>
@@ -468,6 +473,22 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     </div>
   </div>
 
+  <div id="tabReuniao" hidden>
+    <section class="card rnHead">
+      <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+        <div><h2 style="margin:0">Reunião com fornecedor</h2><div class="sub" id="rnSub" style="margin:2px 0 0"></div></div>
+        <label class="rnSel">Indústria <select id="rnInd"></select></label>
+        <div class="seg" id="rnOp"></div>
+      </div>
+    </section>
+    <div class="kpis" id="rnKpis"></div>
+    <section class="card"><h2 id="rnT1">Faturamento por indústria</h2><div class="sub" id="rnS1"></div><div class="chartbox" id="rnB1" style="height:420px"><canvas id="chRn1"></canvas></div></section>
+    <section class="card"><h2 id="rnT2">Faturamento mês a mês</h2><div class="sub" id="rnS2"></div><div class="chartbox" style="height:320px"><canvas id="chRn2"></canvas></div></section>
+    <div class="rnGrid">
+      <section class="card"><h2 id="rnT3">SKU/PDV mês a mês</h2><div class="sub" id="rnS3"></div><div class="chartbox" style="height:280px"><canvas id="chRn3"></canvas></div></section>
+      <section class="card"><h2 id="rnT4">Cobertura mês a mês</h2><div class="sub" id="rnS4"></div><div class="chartbox" style="height:280px"><canvas id="chRn4"></canvas></div></section>
+    </div>
+  </div>
   <div id="tabEstoque" hidden>
     <section class="card">
       <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap">
@@ -1009,6 +1030,8 @@ function render(){
   document.getElementById('tabTarefas').hidden = state.tab!=='tarefas';
   document.getElementById('tabEstoque').hidden = !(state.tab==='estoque'||state.tab==='pricing');
   if(state.tab==='estoque'||state.tab==='pricing'){ ESV.mode=state.tab; document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; esRender(); return; }
+  document.getElementById('tabReuniao').hidden = state.tab!=='reuniao';
+  if(state.tab==='reuniao'){ document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; renderReuniao(); return; }
   if(state.tab==='tarefas'){ document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; renderTarefas(); renderOpo(); return; }
   if(!has){ // sem dados: a aba Metas continua acessível para carregar o Relatório Self Service
     const m=state.tab==='metas'; document.getElementById('app').hidden=!m; document.getElementById('emptyState').hidden=m;
@@ -1565,6 +1588,77 @@ function renderSkuInd(){
     plugins:[{id:'siLbl',afterDatasetsDraw(ch){ const c=ch.ctx, mr=ch.getDatasetMeta(1); c.save(); c.textBaseline='middle';
       mr.data.forEach((b,i)=>{ const r=rows[i]; c.font='600 11px system-ui,sans-serif'; c.fillStyle=css('--text'); const t=f2(r.r); c.fillText(t,b.x+6,b.y);
         if(r.a){ const d=r.r/r.a-1, w=c.measureText(t).width; c.font='600 10px system-ui,sans-serif'; c.fillStyle=d>=0?css('--up'):css('--down'); c.fillText(`${d>=0?'+':''}${(d*100).toLocaleString('pt-BR',{maximumFractionDigits:1})}%`,b.x+12+w,b.y); } }); c.restore(); }}]});
+}
+/* ---------- Reunião com fornecedor ---------- */
+const RN={ind:'',op:''}; let RNCH=[];
+document.addEventListener('change',e=>{ if(e.target.id==='rnInd'){ RN.ind=e.target.value; renderReuniao(); } });
+document.addEventListener('click',e=>{ const b=e.target.closest('#rnOp button'); if(!b) return; RN.op=b.dataset.o; renderReuniao(); });
+function renderReuniao(){
+  RNCH.forEach(c=>c.destroy()); RNCH=[];
+  const K=document.getElementById('rnKpis');
+  if(!DB||!DB.n){ document.getElementById('rnSub').textContent='Carregue o Relatório Self Service na aba Faturamento.'; K.innerHTML=''; return; }
+  const nF=DB.dict.forn.length, nP=DB.dict.pdv.length, AL=(BUILDER&&BUILDER.skuAlias)||new Map(), lm=LASTM;
+  const ops=new Set(), fat=[new Float64Array(nF),new Float64Array(nF)], mT=[new Float64Array(12),new Float64Array(12)], mI=[new Float64Array(12),new Float64Array(12)];
+  const pdvI=[[],[]], skuI=[[],[]], pdvAll=[[],[]]; for(let y=0;y<2;y++) for(let m=0;m<12;m++){ pdvI[y][m]=new Set(); skuI[y][m]=new Set(); pdvAll[y][m]=new Set(); }
+  const sel=RN.ind===''?-1:DB.dict.forn.indexOf(RN.ind);
+  for(let i=0;i<DB.n;i++){
+    const a=DB.ano[i], yi=a===CUR?0:(a===PREV?1:-1); if(yi<0) continue; const v=DB.gmv[i]; if(!v) continue;
+    const op=DB.dict.op[DB.cols.op[i]]; ops.add(op); if(RN.op&&op!==RN.op) continue;
+    const m=DB.mes[i]-1, f=DB.cols.forn[i], pd=DB.cols.pdv[i];
+    mT[yi][m]+=v; pdvAll[yi][m].add(pd); if(m<lm) fat[yi][f]+=v;
+    if(sel<0||f===sel){ mI[yi][m]+=v; pdvI[yi][m].add(pd); const sk=DB.sku[i]; skuI[yi][m].add(pd*1e6+(AL.has(sk)?AL.get(sk):sk)); }
+  }
+  // base de cobertura: compradores Ambev do mês (se houver), senão compradores Marketplace do mês
+  const amb=[[],[]]; for(let y=0;y<2;y++) for(let m=0;m<12;m++) amb[y][m]=new Set();
+  const opIdx=RN.op?DB.dict.op.indexOf(RN.op):-1;
+  for(let j=0;j<AMB.n;j++){ const a=AMB.ano[j], yi=a===CUR?0:(a===PREV?1:-1); if(yi<0) continue; if(opIdx>=0&&AMB.op[j]!==opIdx) continue; amb[yi][AMB.mes[j]-1].add(AMB.pdv[j]); }
+  const covB=(y,m)=>amb[y][m].size||null, cov=(y,m)=>{ const b=covB(y,m); return b&&pdvI[y][m].size?Math.min(1,pdvI[y][m].size/b):null; };
+  const sp=(y,m)=>pdvI[y][m].size?skuI[y][m].size/pdvI[y][m].size:null;
+  // controles
+  const inds=[...Array(nF).keys()].filter(f=>fat[0][f]>0||fat[1][f]>0).sort((a,b)=>fat[0][b]-fat[0][a]);
+  document.getElementById('rnInd').innerHTML='<option value="">Todas (empresa)</option>'+inds.map(f=>{const n=DB.dict.forn[f]; return `<option value="${n.replace(/"/g,'&quot;')}" ${n===RN.ind?'selected':''}>${n}</option>`;}).join('');
+  document.getElementById('rnOp').innerHTML=[['','Todas'],...[...ops].sort().map(o=>[o,o.replace(/^Cobeb\s*[-–]?\s*/i,'')])].map(([v,t])=>`<button data-o="${v}" class="${RN.op===v?'on':''}">${t}</button>`).join('');
+  const per=`Jan a ${MESES[lm-1]}`, nm=RN.ind||'Marketplace (todas as indústrias)', opT=RN.op?' · '+RN.op.replace(/^Cobeb\s*[-–]?\s*/i,''):'';
+  document.getElementById('rnSub').textContent=`${per} ${CUR} vs ${per} ${PREV}${opT}${PARTIAL?` · ${MESES[lm-1]}/${CUR} parcial`:''}`;
+  // KPIs
+  const sum=a=>a.reduce((s,x)=>s+x,0), totC=sum(mT[0].slice(0,lm)), totP=sum(mT[1].slice(0,lm)), iC=sum(mI[0].slice(0,lm)), iP=sum(mI[1].slice(0,lm));
+  const avg=(fn,y)=>{ const l=[]; for(let m=0;m<lm;m++){ const v=fn(y,m); if(v!=null) l.push(v); } return l.length?l.reduce((s,x)=>s+x,0)/l.length:null; };
+  const spC=avg(sp,0), spP=avg(sp,1), cvC=avg(cov,0), cvP=avg(cov,1);
+  const var_=(c,p)=>p?c/p-1:null, vt=(d,pp)=>d==null?'<span class="muted">sem ano anterior</span>':`<span class="${d>=0?'up':'down'}">${d>=0?'▲':'▼'} ${pp?(d*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+' p.p.':fPc(d)}</span> vs ${PREV}`;
+  const f2=x=>x==null?'—':x.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const kp=(l,v,s,hl)=>`<div class="kpi${hl?' hl':''}"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  K.innerHTML=kp('Faturamento Marketplace total',fmtR(totC),vt(var_(totC,totP))+` · ${PREV}: ${fmtR(totP)}`)
+    +(RN.ind?kp(`Faturamento ${RN.ind}`,fmtR(iC),vt(var_(iC,iP))+` · ${PREV}: ${fmtR(iP)}`,1)+kp('Participação no Marketplace',fPc(totC?iC/totC:0),vt(totC&&totP?iC/totC-iP/totP:null,1),1):'')
+    +kp(`SKU/PDV${RN.ind?' '+RN.ind:''} (média/mês)`,f2(spC),vt(spC!=null&&spP?spC/spP-1:null),!!RN.ind)
+    +kp(`Cobertura${RN.ind?' '+RN.ind:''} (média/mês)`,cvC==null?'—':fPc(cvC),vt(cvC!=null&&cvP!=null?cvC-cvP:null,1),!!RN.ind);
+  const cReal=css('--real'), cAA=css('--aa'), cTxt=css('--text-2'), cGrid=css('--grid'), cDim='#c9d3e0';
+  // 1. Faturamento por indústria
+  const top=inds.filter(f=>fat[0][f]>0);
+  document.getElementById('rnT1').textContent=`Faturamento por indústria · ${per} ${CUR}`;
+  document.getElementById('rnS1').textContent=RN.ind?`${RN.ind} em destaque: ${fmtR(fat[0][sel]||0)} · ${fPc(totC?(fat[0][sel]||0)/totC:0)} do Marketplace · ${top.indexOf(sel)+1}º lugar entre ${top.length} indústrias`:`${top.length} indústrias · escolha uma indústria no topo para destacar`;
+  document.getElementById('rnB1').style.height=Math.max(240,top.length*24+50)+'px';
+  RNCH.push(new Chart(document.getElementById('chRn1'),{type:'bar',data:{labels:top.map(f=>DB.dict.forn[f]),datasets:[{data:top.map(f=>fat[0][f]),backgroundColor:top.map(f=>sel<0||f===sel?cReal:cDim),borderRadius:4,borderSkipped:'start',maxBarThickness:18}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,layout:{padding:{right:130}},animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${fmtR(c.parsed.x)} · ${fPc(c.parsed.x/totC)} do total`}}},
+      scales:{x:{grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>fmtR(v)}},y:{grid:{display:false},ticks:{autoSkip:false,color:c=>top[c.index]===sel?'#0b4e9c':cTxt,font:c=>({size:11,weight:top[c.index]===sel?'700':'400'})}}}},
+    plugins:[{id:'rnL1',afterDatasetsDraw(ch){ const c=ch.ctx; c.save(); c.textBaseline='middle'; ch.getDatasetMeta(0).data.forEach((b,i)=>{ const f=top[i], on=f===sel; c.font=(on?'700 ':'600 ')+'11px system-ui,sans-serif'; c.fillStyle=on?'#0b4e9c':css('--text');
+      c.fillText(`${fmtR(fat[0][f])} · ${fPc(fat[0][f]/totC)}`,b.x+6,b.y); }); c.restore(); }}]}));
+  // gráficos mês a mês (ano atual x anterior)
+  const labs=MESES, mm=(fn,y)=>labs.map((_,m)=>y===0&&m>=lm?null:fn(y,m));
+  const dual=(id,a,b,fmt,type)=>{ RNCH.push(new Chart(document.getElementById(id),{type:type||'bar',data:{labels:labs,datasets:[
+      {label:String(PREV),data:b,backgroundColor:cAA,borderColor:cAA,borderRadius:4,maxBarThickness:22,borderWidth:2,pointRadius:4,tension:.25},
+      {label:String(CUR),data:a,backgroundColor:cReal,borderColor:cReal,borderRadius:4,maxBarThickness:22,borderWidth:2,pointRadius:4,tension:.25}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',align:'end',labels:{boxWidth:12,boxHeight:12,color:cTxt}},
+      tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y==null?'—':fmt(c.parsed.y)}`,footer:it=>{ const x=a[it[0].dataIndex], y=b[it[0].dataIndex]; return x!=null&&y?`Variação: ${fPc(x/y-1)}`:''; }}}},
+      scales:{x:{grid:{display:false},ticks:{color:cTxt}},y:{beginAtZero:true,grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>fmt(v)}}}}})); };
+  document.getElementById('rnT2').textContent=`Faturamento mês a mês · ${nm}${opT}`;
+  document.getElementById('rnS2').textContent=`${CUR} x ${PREV} · acumulado ${per}: ${fmtR(RN.ind?iC:totC)} vs ${fmtR(RN.ind?iP:totP)} (${(RN.ind?iP:totP)?fPc((RN.ind?iC:totC)/(RN.ind?iP:totP)-1):'—'})`;
+  dual('chRn2',mm((y,m)=>mI[y][m]||null,0),mm((y,m)=>mI[y][m]||null,1),v=>fmtR(v));
+  document.getElementById('rnT3').textContent=`SKU/PDV mês a mês · ${nm}`;
+  document.getElementById('rnS3').textContent=`SKUs distintos ÷ PDVs que compraram${RN.ind?' a indústria':''} no mês · média ${f2(spC)} vs ${f2(spP)}`;
+  dual('chRn3',mm(sp,0),mm(sp,1),v=>f2(v),'line');
+  document.getElementById('rnT4').textContent=`Cobertura mês a mês · ${nm}`;
+  document.getElementById('rnS4').textContent=`PDVs que compraram${RN.ind?' a indústria':' Marketplace'} ÷ PDVs que compraram Ambev no mês · média ${cvC==null?'—':fPc(cvC)} vs ${cvP==null?'—':fPc(cvP)}`;
+  dual('chRn4',mm(cov,0),mm(cov,1),v=>fPc(v),'line');
 }
 let chMetas=null;
 function renderMetas(){
