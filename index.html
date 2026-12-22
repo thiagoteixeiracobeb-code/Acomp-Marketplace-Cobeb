@@ -420,6 +420,8 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <div class="sub" id="ppSub"></div>
         <div class="row" style="margin-bottom:10px;gap:10px;align-items:center">
           <div class="seg" id="ppVis"><button data-vis="ind">Por indústria</button><button data-vis="prod" class="on">Por produto</button></div>
+          <label class="muted small" style="display:flex;align-items:center;gap:6px">Período
+            <select id="ppPer" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></select></label>
           <div class="seg" id="ppOp"></div>
           <label class="muted small" id="ppIndBox" style="display:flex;align-items:center;gap:6px">Indústria
             <select id="ppInd" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></select></label>
@@ -624,7 +626,7 @@ const state = {tab:'real', level:'forn', sort:'r', dir:-1, search:'', f:{}, mont
 function newBuilder(){
   const dict={}, index={}, cols={};
   DIMS.forEach(d=>{dict[d]=[];index[d]=new Map();cols[d]=[];});
-  return {dict,index,cols,ano:[],mes:[],gmv:[],sku:[],skuIdx:new Map()};
+  return {dict,index,cols,ano:[],mes:[],gmv:[],sku:[],skuIdx:new Map(),skuAlias:new Map()};
 }
 // SKU = Marca + embalagem (coluna Pallet HL): o relatório não traz código de produto
 const embStr=v=>(v===null||v===undefined||v===''||(typeof v==='number'&&!isFinite(v)))?'':String(v).trim();
@@ -640,7 +642,9 @@ function addRow(b,r){
   DIMS.forEach(d=>b.cols[d].push(code(b,d,r[d])));
   // com código de produto no relatório, o SKU é o código; sem ele, marca + embalagem
   const cod=embStr(r.skucod);
-  b.sku.push(cod?skuCode(b,'P',cod):skuCode(b,b.cols.marca[b.cols.marca.length-1],embStr(r.emb)));
+  const mk=b.cols.marca[b.cols.marca.length-1];
+  if(cod){ const ic=skuCode(b,'P',cod); b.sku.push(ic); if(!b.skuAlias.has(ic)) b.skuAlias.set(ic,skuCode(b,mk,embStr(r.emb))); }   // código -> marca+embalagem, para juntar com meses sem código
+  else b.sku.push(skuCode(b,mk,embStr(r.emb)));
   b.ano.push(r.ano); b.mes.push(r.mes); b.gmv.push(r.gmv);
 }
 function finalize(b){
@@ -1437,42 +1441,53 @@ function stTag(p){
   if(p>=0.9) return '<span class="st at">! perto</span>';
   return '<span class="st bad">▼ abaixo</span>';
 }
-let chPP=null; const PP={op:'',n:15,vis:'prod',ind:''};
+let chPP=null; const PP={op:'',n:15,vis:'prod',ind:'',per:''};
 document.addEventListener('click',e=>{ const b=e.target.closest('#ppOp button,#ppTop button,#ppVis button'); if(!b) return; if(b.dataset.n) PP.n=+b.dataset.n; else if(b.dataset.vis) PP.vis=b.dataset.vis; else PP.op=b.dataset.o; renderPesoProd(); });
-document.addEventListener('change',e=>{ if(e.target.id==='ppInd'){ PP.ind=e.target.value; renderPesoProd(); } });
+document.addEventListener('change',e=>{ if(e.target.id==='ppInd'){ PP.ind=e.target.value; renderPesoProd(); } if(e.target.id==='ppPer'){ PP.per=e.target.value; renderPesoProd(); } });
 // Peso de cada produto no faturamento Marketplace (GMV) do mês escolhido em "Mês das metas"
 function renderPesoProd(){
   const box=document.getElementById('ppBox'); if(!box) return;
   if(chPP){chPP.destroy();chPP=null;}
   if(!DB||!DB.n){ document.getElementById('ppSub').textContent='Carregue o Relatório Self Service.'; return; }
+  const yms=new Set(); for(let i=0;i<DB.n;i++) if(DB.gmv[i]) yms.add(DB.ano[i]*100+DB.mes[i]);
+  const ymL=[...yms].sort((a,b)=>b-a), anos=[...new Set(ymL.map(v=>Math.floor(v/100)))];
   const y=CUR, m=MS.mes||LASTM;
+  let per=PP.per; if(per&&!(per[0]==='Y'?anos.includes(+per.slice(1)):yms.has(+per))) per=PP.per='';
+  const pY=per?(per[0]==='Y'?+per.slice(1):Math.floor(+per/100)):y, pM=per?(per[0]==='Y'?0:+per%100):m;
+  const inPer=i=>DB.ano[i]===pY&&(!pM||DB.mes[i]===pM);
+  const perTxt=pM?`${MESES[pM-1]}/${pY}`:`ano de ${pY}`;
+  document.getElementById('ppPer').innerHTML=`<option value="">Mês das metas (${MESES[m-1]}/${y})</option>`+anos.map(a=>`<option value="Y${a}" ${per==='Y'+a?'selected':''}>Ano ${a} (acumulado)</option>`).join('')+ymL.map(v=>`<option value="${v}" ${per===String(v)?'selected':''}>${MESES[v%100-1]}/${Math.floor(v/100)}</option>`).join('');
   const keyOf=[]; for(const [k,i] of (BUILDER&&BUILDER.skuIdx)||[]) keyOf[i]=k;
   const names=new Map(); const addN=l=>(l||[]).forEach(r=>{ if(r&&r.c!=null&&r.desc&&!names.has(String(r.c))) names.set(String(r.c),r.desc); });
   try{ addN(ES.listET); Object.values(ES.lists||{}).forEach(addN); }catch(e){}
   const ops=new Set(), tot=new Map(), lab=new Map(), inds=new Map(); let all=0;
+  // período com meses sem código de produto: junta tudo por marca + embalagem
+  const AL=(BUILDER&&BUILDER.skuAlias)||new Map(); let mixed=false;
+  if(PP.vis==='prod') for(let i=0;i<DB.n;i++){ if(inPer(i)&&DB.gmv[i]&&!(keyOf[DB.sku[i]]||'').startsWith('P|')){ mixed=true; break; } }
+  const codOf=new Map(); if(mixed) for(const [ic,ie] of AL){ const c=(keyOf[ic]||'').slice(2).replace(/\.0$/,''); if(!codOf.has(ie)) codOf.set(ie,new Set()); codOf.get(ie).add(c); }
   for(let i=0;i<DB.n;i++){
-    if(DB.ano[i]!==y||DB.mes[i]!==m) continue; const v=DB.gmv[i]; if(!v) continue;
+    if(!inPer(i)) continue; const v=DB.gmv[i]; if(!v) continue;
     const op=DB.dict.op[DB.cols.op[i]]; ops.add(op); if(PP.op&&op!==PP.op) continue;
     const ind=DB.dict.forn[DB.cols.forn[i]]; inds.set(ind,(inds.get(ind)||0)+v);
     if(PP.vis==='ind'){ all+=v; tot.set(ind,(tot.get(ind)||0)+v); if(!lab.has(ind)) lab.set(ind,{c:'',n:ind}); continue; }
     if(PP.ind&&ind!==PP.ind) continue;
-    const sk=DB.sku[i]; all+=v; tot.set(sk,(tot.get(sk)||0)+v);
+    let sk=DB.sku[i]; if(mixed&&AL.has(sk)) sk=AL.get(sk); all+=v; tot.set(sk,(tot.get(sk)||0)+v);
     if(!lab.has(sk)){ const k=keyOf[sk]||'', mc=DB.dict.marca[DB.cols.marca[i]];
       if(k.startsWith('P|')){ const c=k.slice(2).replace(/\.0$/,''); lab.set(sk,{c,n:names.get(c)||mc}); }
-      else lab.set(sk,{c:'',n:mc+(k.split('|')[1]?' '+k.split('|')[1]:'')}); }
+      else { const cs=codOf.get(sk); lab.set(sk,{c:cs&&cs.size===1?[...cs][0]:'',n:mc+(k.split('|')[1]?' '+k.split('|')[1]:'')}); } }
   }
   const opL=[...ops].sort();
   document.getElementById('ppOp').innerHTML=[['','Todas'],...opL.map(o=>[o,o.replace(/^Cobeb\s*[-–]?\s*/i,'')])].map(([v,t])=>`<button data-o="${v}" class="${PP.op===v?'on':''}">${t}</button>`).join('');
   document.querySelectorAll('#ppTop button').forEach(b=>b.classList.toggle('on',+b.dataset.n===PP.n));
   document.querySelectorAll('#ppVis button').forEach(b=>b.classList.toggle('on',b.dataset.vis===PP.vis));
-  document.getElementById('ppTitle').textContent=PP.vis==='ind'?'Peso das indústrias no faturamento do mês':'Peso dos produtos no faturamento do mês';
+  document.getElementById('ppTitle').textContent=(PP.vis==='ind'?'Peso das indústrias no faturamento':'Peso dos produtos no faturamento')+(pM?' do mês':' do ano');
   const indL=[...inds.entries()].sort((a,b)=>b[1]-a[1]).map(r=>r[0]); if(PP.ind&&!inds.has(PP.ind)) indL.push(PP.ind);
   document.getElementById('ppIndBox').style.display=PP.vis==='prod'?'flex':'none';
   document.getElementById('ppInd').innerHTML='<option value="">Todas</option>'+indL.map(k=>`<option value="${k.replace(/"/g,'&quot;')}" ${k===PP.ind?'selected':''}>${k}</option>`).join('');
   const rows=[...tot.entries()].sort((a,b)=>b[1]-a[1]), top=rows.slice(0,PP.n);
   const topSum=top.reduce((s,r)=>s+r[1],0);
-  const indF=PP.vis==='prod'&&PP.ind, qual=PP.vis==='ind'?'indústrias':'produtos', deQue=indF?'faturamento da indústria':'faturamento do mês';
-  document.getElementById('ppSub').textContent=all>0?`Faturamento Marketplace (GMV) de ${MESES[m-1]}/${y}${PP.op?' · '+PP.op:''}${indF?' · '+PP.ind:''}: ${fmtR(all)} · ${rows.length} ${rows.length===1?qual.replace(/s$/,'').replace('ústria','ústria'):qual}${top.length<rows.length?` · os ${top.length} maiores somam ${fPc(topSum/all)}`:''} · barra = % de cada ${PP.vis==='ind'?'indústria':'produto'} no ${deQue}`:`Sem faturamento Marketplace em ${MESES[m-1]}/${y}.`;
+  const indF=PP.vis==='prod'&&PP.ind, qual=PP.vis==='ind'?'indústrias':'produtos', deQue=indF?'faturamento da indústria':(pM?'faturamento do mês':'faturamento do ano');
+  document.getElementById('ppSub').textContent=all>0?`Faturamento Marketplace (GMV) de ${perTxt}${PP.op?' · '+PP.op:''}${indF?' · '+PP.ind:''}: ${fmtR(all)} · ${rows.length} ${rows.length===1?qual.replace(/s$/,'').replace('ústria','ústria'):qual}${top.length<rows.length?` · os ${top.length} maiores somam ${fPc(topSum/all)}`:''} · barra = % de cada ${PP.vis==='ind'?'indústria':'produto'} no ${deQue}`:`Sem faturamento Marketplace em ${perTxt}.`;
   box.style.height=Math.max(220,top.length*28+40)+'px';
   if(!top.length) return;
   const cReal=css('--real'), cTxt=css('--text-2'), cGrid=css('--grid'), fp1=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
@@ -1763,7 +1778,7 @@ const TKSTORE={
 let SALES_SAVED=null;
 async function salesSave(){
   if(!DB) return; const at=Date.now();
-  const ok=await TKSTORE.setRaw('sales',{at,db:DB,skuIdx:BUILDER.skuIdx,amb:AMB,ft:FT,ym:MKTP_YM,files:FILES,pv:{rows:PV.rows,months:PV.months}});
+  const ok=await TKSTORE.setRaw('sales',{at,db:DB,skuIdx:BUILDER.skuIdx,skuAlias:BUILDER.skuAlias,amb:AMB,ft:FT,ym:MKTP_YM,files:FILES,pv:{rows:PV.rows,months:PV.months}});
   if(ok) SALES_SAVED=at; else { STORE_FAIL=true; storeWarn(); }
 }
 async function salesLoad(){
@@ -1771,7 +1786,7 @@ async function salesLoad(){
   if(EMBEDDED&&EMBEDDED.dataAt&&v.at<EMBEDDED.dataAt) return;   // dados do arquivo são mais novos
   DB=v.db; AMB=v.amb; FT=v.ft; MKTP_YM=v.ym; FILES=v.files||[];
   if(v.pv&&v.pv.rows){ PV={rows:v.pv.rows,months:v.pv.months,ver:PV.ver+1}; }
-  const b=newBuilder(); DIMS.forEach(d=>DB.dict[d].forEach((k,i)=>{b.index[d].set(k,i);b.dict[d].push(k);})); b.skuIdx=v.skuIdx||new Map();
+  const b=newBuilder(); DIMS.forEach(d=>DB.dict[d].forEach((k,i)=>{b.index[d].set(k,i);b.dict[d].push(k);})); b.skuIdx=v.skuIdx||new Map(); b.skuAlias=v.skuAlias||new Map();
   DB.dict=b.dict; BUILDER=b; FROM_EMB=true; SALES_SAVED=v.at; initPeriod();
 }
 const TK_SAVED={};
