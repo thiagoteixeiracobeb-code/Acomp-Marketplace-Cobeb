@@ -725,7 +725,7 @@ async function fromEmbedded(E){
   const pdv=new Int32Array(await unb64gz(E.bin.pdv)), prof=new Int32Array(await unb64gz(E.bin.prof)),
         marca=new Int32Array(await unb64gz(E.bin.marca)), ym=new Int32Array(await unb64gz(E.bin.ym)),
         gmv=new Float64Array(await unb64gz(E.bin.gmv));
-  const emb=E.bin.emb?new Int32Array(await unb64gz(E.bin.emb)):null, sku=new Int32Array(n);
+  const emb=E.bin.emb?new Int32Array(await unb64gz(E.bin.emb)):null, cod=E.bin.cod?new Int32Array(await unb64gz(E.bin.cod)):null, sku=new Int32Array(n);
   const P=E.prof, M=E.marcaTab;
   const cols={}; DIMS.forEach(d=>cols[d]=new Int32Array(n));
   const ano=new Int16Array(n), mes=new Int8Array(n);
@@ -734,7 +734,8 @@ async function fromEmbedded(E){
     cols.op[i]=p[0];cols.gv[i]=p[1];cols.setor[i]=p[2];cols.cidade[i]=p[3];cols.seg[i]=p[4];
     cols.marca[i]=marca[i];cols.forn[i]=m[0];cols.fam[i]=m[1];cols.pdv[i]=pdv[i];
     ano[i]=Math.floor(ym[i]/100); mes[i]=ym[i]%100;
-    sku[i]=skuCode(b,marca[i],emb?E.dict.emb[emb[i]]:'');
+    const ie=skuCode(b,marca[i],emb?E.dict.emb[emb[i]]:''), cc=cod?E.dict.cod[cod[i]]:'';
+    if(cc){ const ic=skuCode(b,'P',cc); sku[i]=ic; if(!b.skuAlias.has(ic)) b.skuAlias.set(ic,ie); } else sku[i]=ie;   // com código: SKU = código (alias marca+embalagem)
   }
   BUILDER=b;
   if(E.ft){ const F=E.ft; for(let j=0;j<F.ano.length;j++){ FT_DIMS.forEach(d=>FT[d].push(F[d][j])); FT.ano.push(F.ano[j]); FT.mes.push(F.mes[j]); FT.v.push(F.v[j]); FT.n++; } }
