@@ -491,7 +491,7 @@ D-1 e M-1 são automáticos.">ⓘ</span>
     <section class="card">
       <div class="row" style="justify-content:space-between;align-items:flex-start">
         <div><h2>Tarefas validadas por operação, GV e RN</h2>
-        <div class="sub">% = validadas ÷ meta · M.N = (meta − validadas) ÷ dias úteis restantes · Hoje = tarefas que os pedidos do dia completam (parcial) · Oport. = pendentes de dificuldade Baixo nos PDVs com visita hoje · % M.N = hoje ÷ M.N · GAP = hoje − M.N</div></div>
+        <div class="sub">% = validadas ÷ meta · M.N = (meta − validadas) ÷ dias úteis restantes · Hoje = tarefas que os pedidos do dia completam (parcial) · Oport. = tarefas perto de concluir (falta 1 ou 2 SKUs, ou faturamento ≥ 70%) de dificuldade Baixo nos PDVs com visita hoje (mesmo número das Oportunidades da rota) · % M.N = hoje ÷ M.N · GAP = hoje − M.N</div></div>
         <div class="row" id="tkFilters" style="align-items:flex-end;margin-bottom:10px"></div>
         <div class="row" style="align-items:center;gap:8px"><span class="muted small">Ver até:</span><div class="seg" id="tkLvl"><button data-l="op">Operação</button><button data-l="gv">GV</button><button data-l="rn">RN</button></div><button class="btn small" id="tkNvXls" title="Lista das tarefas que, pelo Relatório Self Service, o PDV já comprou o que a tarefa pede, mas o BEES Force não validou">⬇ OK s/ validação (Excel)</button><button class="btn small" id="tkPassXls" title="Tarefas abertas em PDVs que já fizeram pedido hoje: o RN vendeu, mas o pedido não garantiu a tarefa. Com ranking por RN (CONT.SE)">⬇ Vendeu hoje e não garantiu (Excel)</button></div>
       </div>
@@ -1929,7 +1929,9 @@ function renderTarefas(){
   const agg=new Map(); // setor -> {tt,val,hoje,op,gv}
   // oportunidades do dia: tarefas pendentes, dificuldade Baixo, de PDVs com visita hoje
   const hojeCod=DIA_ORD[(new Date().getDay()+6)%7];
-  const isOpo=t=>t.val!==1&&!t.hoje&&t.dif==='Baixo'&&t.difBy!=='atingida'&&pdvDia(t)===hojeCod;
+  // Oport. baixa = mesmo critério das Oportunidades da rota: perto de concluir (falta 1 ou 2 SKUs, ou faturamento ≥ 70%) e dificuldade Baixo
+  const isOpo=t=>{ if(t.val===1||t.hoje||t.semProd||t.qtd==null||t.real==null||t.dif!=='Baixo'||pdvDia(t)!==hojeCod) return false;
+    const gap=t.qtd-t.real; if(gap<=0) return false; return t.fat? t.real/t.qtd>=0.7 : gap<=2; };
   for(const t of TK.tasks.rows){ let a=agg.get(t.setor); if(!a){a={tt:0,val:0,hoje:0,opo:0,nv:0,ops:new Map(),gv:t.gv};agg.set(t.setor,a);} a.tt++; a.val+=t.val; if((TK.mes?t.mesOk:t.ssOk)&&t.valBees!==1) a.nv++; a.hoje+=t.hoje; if(isOpo(t)) a.opo++; a.ops.set(t.op,(a.ops.get(t.op)||0)+1); }
   const rns=new Set([...agg.keys(), ...(TK.cad?[...TK.cad.rn.keys()]:[])]);
   let tree={};
