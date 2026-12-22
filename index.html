@@ -238,6 +238,9 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 #esTable th.esCu{background:#4a5568}
 #esTable tr.esGrp th.esCuH{background:#e2e6ec;color:#2b2f36;font-size:11px;letter-spacing:.06em;border-radius:8px 8px 0 0}
 #esTable td.esCu{background:#f6f7f9}
+#esKpis .kpiBtn{cursor:pointer;transition:box-shadow .15s,border-color .15s;border:2px solid transparent}
+#esKpis .kpiBtn:hover{box-shadow:0 2px 10px rgba(11,78,156,.15)}
+#esKpis .kpiBtn.on{border-color:#0b4e9c;background:#eef4fc}
 #esPie{display:flex;gap:28px;align-items:center;margin:4px 0 16px;flex-wrap:wrap}
 #esPie[hidden]{display:none}
 .esPieT{font-size:12px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;text-align:center}
@@ -3045,8 +3048,11 @@ function esRender(){
     const base=r=>`<td>${r.c}</td><td class="esD" title="${r.d||''}">${r.d||''}</td><td>${esFmt(r.f)}</td><td>${r.E?esF2(r.E):'–'}</td><td>${r.F!=null?esF2(r.F):'–'}</td>`;
     if(!isA){
       // ===== Preços e MKUP: preço da política x preço praticado =====
-      K.innerHTML=[['Itens',esFmt(rows.length),''],['MKUP real abaixo do mínimo',esFmt(rows.filter(r=>r.Gr!=null&&r.Gr<r.P.lim/100).length),pmYm?`preço praticado em ${esPerLbl()} (Self Service)`:'importe o Self Service com código do produto'],
-        ['Vendendo abaixo da política',esFmt(rows.filter(r=>r.Pr!=null&&r.F!=null&&r.Pr<r.F-0.005).length),'preço praticado menor que o TTV mín.'],['MKUP da política abaixo do mínimo',esFmt(rows.filter(r=>r.aj==='Sim').length),'precisam de ajuste de TTV']].map(kp).join('');
+      const NF={'':r=>true,mkr:r=>r.Gr!=null&&r.Gr<r.P.lim/100,pol:r=>r.Pr!=null&&r.F!=null&&r.Pr<r.F-0.005,aj:r=>r.aj==='Sim'}; const nf=NF[ESV.negF||'']?ESV.negF||'':'';
+      const kb=(k,x)=>`<div class="kpi kpiBtn${nf===k?' on':''}" data-negf="${k}" title="${k?'Clique para mostrar só estes itens na tabela':'Clique para mostrar todos'}"><div class="l">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`;
+      K.innerHTML=[['',['Itens',esFmt(rows.length),nf?'clique para ver todos':'todos os itens']],['mkr',['MKUP real abaixo do mínimo',esFmt(rows.filter(NF.mkr).length),pmYm?`preço praticado em ${esPerLbl()} (Self Service)`:'importe o Self Service com código do produto']],
+        ['pol',['Vendendo abaixo da política',esFmt(rows.filter(NF.pol).length),'preço praticado menor que o TTV mín.']],['aj',['MKUP da política abaixo do mínimo',esFmt(rows.filter(NF.aj).length),'precisam de ajuste de TTV']]].map(([k,x])=>kb(k,x)).join('');
+      var rowsT=nf?rows.filter(NF[nf]):rows;
       h=`<thead><tr class="esGrp"><th colspan="7"></th>${ES_OPS.map(op=>`<th colspan="3" class="esCuH esSep">${{PM:'Pará de Minas',LP:'Lagoa da Prata',AB:'Abaeté (custo LP)'}[op]}</th>`).join('')}<th colspan="3" class="esRlH esSep">Consolidado</th></tr><tr><th>Código</th><th class="esD">Descrição</th><th>Qtde em cx</th><th>Custo R$</th><th>Venda R$</th><th>TTV cx R$</th><th>MKUP</th>${ES_OPS.map(()=>'<th class="esCu esSep">Custo médio</th><th class="esCu">Preço prat.</th><th class="esCu">MKUP</th>').join('')}<th class="esRl esSep">Custo médio</th><th class="esRl">Preço prat.</th><th class="esRl">MKUP real</th></tr></thead><tbody>`;
       const cuTd=(op,c)=>{ const cu=esCustoOp(op,c), fx=esCustoFix(op,c); return `<td class="esCu esSep" ${fx?`title="Sem custo válido no 02.05.02 de ${op} (${esFmt(ES.custo[op][c]||0,4)}): usada a média das demais operações" style="color:#b26a00"`:''}>${cu>0?esF2(cu)+(fx?' ⚠':''):'–'}</td>`; };
       // margem acumulada da indústria: soma do R$ vendido ÷ soma do custo das unidades vendidas − 1 (só produtos com custo)
@@ -3062,7 +3068,7 @@ function esRender(){
         const A=[...by.entries()].map(([k,l])=>{ const a=catAgg(l); let cu=0; l.forEach(r=>{ const f=r.f||0; ES_OPS.forEach(o=>{ const x=r.RL[o]; if(x&&x.cu>0&&f) cu+=x.cu*x.q*f; }); }); return {k,mk:a.T,pr:a.pr,cu,prods:l.map(prodAgg).filter(x=>x.pr>0).sort((a,b)=>b.pr-a.pr)}; }).filter(x=>x.pr>0).sort((a,b)=>b.pr-a.pr);
         const tp=A.reduce((s,x)=>s+x.pr,0), tc=A.reduce((s,x)=>s+x.cu,0);
         ES_PIE={rows:A,tot:tc>0?tp/tc-1:null,fat:tp,per:esPerLbl(),drill:ES_PIE&&ES_PIE.drill||''}; if(ES_PIE.drill&&ES_PIE.drill!=='__OUT'&&!A.some(x=>x.k===ES_PIE.drill)) ES_PIE.drill=''; }
-      h+=esGroup(rows,15,r=>`<tr>${base(r)}<td>${r.F!=null?esF2(r.F*r.f):'–'}</td><td class="${r.aj==='Sim'?'down':''}">${esP(r.G)}</td>${ES_OPS.map(op=>{ const x=r.RL[op]; return cuTd(op,r.c)+`<td class="esCu">${x?esF2(x.pr):'–'}</td><td class="esCu ${x&&x.mk!=null?(x.mk<r.P.lim/100?'down':'up'):''}" title="${x?`${op}: preço praticado ${esF2(x.pr)} ÷ custo ${esF2(x.cu)} · ${esFmt(x.q)} cx`+(r.F!=null&&x.cu>0?` · pela política (${esF2(r.F)}) com este custo o MKUP seria ${esP(r.F/x.cu-1)} · praticado ${esP(x.pr/r.F-1)} vs política`:'')+(esCustoFix(op,r.c)?` · custo da operação no 02.05.02 = ${esFmt(ES.custo[op][r.c]||0,4)} (sem custo válido): usada a média das demais`:''):op+': sem venda'}">${x?esP(x.mk)+(esCustoFix(op,r.c)?' ⚠':''):'–'}</td>`; }).join('')}<td class="esRl esSep">${r.RL.T.cu>0?esF2(r.RL.T.cu):(r.E?esF2(r.E):'–')}</td><td class="esRl">${r.Pr!=null?esF2(r.Pr):'–'}</td><td class="esRl esMk ${r.Gr==null?'':(r.Gr<r.P.lim/100?'down':'up')}" title="${r.RL.T.pr!=null?'Preço '+esF2(r.RL.T.pr)+' ÷ custo '+esF2(r.RL.T.cu)+' (ponderado pela qtde vendida)':''}">${esP(r.Gr)}</td></tr>`,catRow)+'</tbody>';
+      h+=esGroup(rowsT,15,r=>`<tr>${base(r)}<td>${r.F!=null?esF2(r.F*r.f):'–'}</td><td class="${r.aj==='Sim'?'down':''}">${esP(r.G)}</td>${ES_OPS.map(op=>{ const x=r.RL[op]; return cuTd(op,r.c)+`<td class="esCu">${x?esF2(x.pr):'–'}</td><td class="esCu ${x&&x.mk!=null?(x.mk<r.P.lim/100?'down':'up'):''}" title="${x?`${op}: preço praticado ${esF2(x.pr)} ÷ custo ${esF2(x.cu)} · ${esFmt(x.q)} cx`+(r.F!=null&&x.cu>0?` · pela política (${esF2(r.F)}) com este custo o MKUP seria ${esP(r.F/x.cu-1)} · praticado ${esP(x.pr/r.F-1)} vs política`:'')+(esCustoFix(op,r.c)?` · custo da operação no 02.05.02 = ${esFmt(ES.custo[op][r.c]||0,4)} (sem custo válido): usada a média das demais`:''):op+': sem venda'}">${x?esP(x.mk)+(esCustoFix(op,r.c)?' ⚠':''):'–'}</td>`; }).join('')}<td class="esRl esSep">${r.RL.T.cu>0?esF2(r.RL.T.cu):(r.E?esF2(r.E):'–')}</td><td class="esRl">${r.Pr!=null?esF2(r.Pr):'–'}</td><td class="esRl esMk ${r.Gr==null?'':(r.Gr<r.P.lim/100?'down':'up')}" title="${r.RL.T.pr!=null?'Preço '+esF2(r.RL.T.pr)+' ÷ custo '+esF2(r.RL.T.cu)+' (ponderado pela qtde vendida)':''}">${esP(r.Gr)}</td></tr>`,catRow)+'</tbody>';
       foot=`Custo = custo médio de compra ponderado pela quantidade vendida · Venda = TTV mín. da política ÷ fator · MKUP = venda ÷ custo − 1 (vermelho abaixo do MKUP mín. do produto) · Preço praticado = R$ vendido ÷ (caixas × fator) no Self Service de ${esPerLbl()} · MKUP real = preço praticado ÷ custo − 1, consolidado e por operação (custo de compra de cada operação) · passe o mouse para ver preço e custo · Custo médio de compra por operação = custo do 02.05.02 de cada operação; Abaeté usa o custo de Lagoa da Prata (⚠ = sem custo válido, usada a média das demais) · o MKUP mínimo de cada produto se ajusta na aba Ações.`;
     } else {
       // ===== Ações: simulação de preço a partir do custo =====
@@ -3086,6 +3092,7 @@ document.getElementById('esTable').addEventListener('change',e=>{ const t=e.targ
   if(val==='') delete ES.conf[k][op][c]; else ES.conf[k][op][c]=esN(val); esSave(); esRender(); });
 // Excel com a mesma formatação do painel (cores, negrito, faixas de título e categorias), via ExcelJS
 let ES_PIE=null, chEsPie=null;
+document.addEventListener('click',e=>{ const k=e.target.closest('[data-negf]'); if(!k) return; const v=k.dataset.negf; ESV.negF=(ESV.negF===v||!v)?'':v; esRender(); });
 document.addEventListener('click',e=>{ const t=e.target.closest('[data-pie]'); if(!t||!ES_PIE) return; ES_PIE.drill=t.dataset.pie; esPieRender(true); });
 // Pizza: fatia = participação no faturamento do período; rótulo = MKUP real. Clique numa indústria abre os produtos dela. Bola = MKUP real total (ou da indústria aberta)
 function esPieRender(on){
