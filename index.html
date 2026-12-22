@@ -242,7 +242,8 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 #esPie[hidden]{display:none}
 .esPieT{font-size:12px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;text-align:center}
 .esPieB{width:230px;height:230px;position:relative}
-.esPieL{display:grid;grid-template-columns:auto 1fr auto auto;gap:5px 12px;align-items:center;font-size:12.5px;min-width:320px}
+.esPieL{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:5px 12px;align-items:center;font-size:12.5px;min-width:300px;max-width:520px;flex:1}
+.esPieL>span:nth-child(4n+2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .esPieL .sw{width:11px;height:11px;border-radius:3px}
 .esPieL .h{font-size:11px;color:var(--text-2);font-weight:600}
 .esPieL .n{text-align:right;color:var(--text-2)} .esPieL .mk{text-align:right;font-weight:700}
@@ -488,9 +489,9 @@ D-1 e M-1 são automáticos.">ⓘ</span>
         <div id="esNegPar" class="row" style="gap:8px;align-items:center" hidden></div>
         <button class="btn small" id="esXls" style="margin-left:auto">⬇ Excel</button>
       </div>
-      <div id="esPie" class="esPie" hidden><div class="esPieC"><div class="esPieT">MKUP real por indústria</div><div class="esPieB"><canvas id="chEsPie"></canvas></div></div>
+      <div id="esPie" class="esPie" hidden><div class="esPieC"><div class="esPieT" id="esPieTt">MKUP real por indústria</div><div class="esPieB"><canvas id="chEsPie"></canvas></div></div>
         <div class="esPieL" id="esPieL"></div>
-        <div class="esPieTot"><div class="esPieT">MKUP real total</div><div class="esBall" id="esBall"></div></div></div>
+        <div class="esPieTot"><div class="esPieT" id="esBallT">MKUP real total</div><div class="esBall" id="esBall"></div></div></div>
       <div class="esWrap"><table id="esTable"></table></div>
       <div class="muted small" id="esFoot" style="margin-top:8px"></div>
     </section>
@@ -3052,9 +3053,10 @@ function esRender(){
       const catRow=(cat,list)=>{ const a=catAgg(list), lim=ESV.neg.lim/100;
         return `<tr class="esCatRow"><td colspan="6">${cat||''}</td><td class="esCatMk" title="MKUP da política no acumulado (preço da política × unidades vendidas ÷ custo)">${esP(a.pol)}</td>${ES_OPS.map(o=>`<td colspan="2" class="esCatCu esSep"></td>${mkC(a[o],lim)}`).join('')}<td colspan="2" class="esCatMk muted small esSep" style="font-weight:600;text-align:right" title="Faturamento do período">${a.pr?'R$ '+(a.pr>=1e6?esFmt(a.pr/1e6,2)+' mi':(a.pr>=1e3?esFmt(a.pr/1e3)+' mil':esFmt(a.pr))):''}</td>${mkC(a.T,lim)}</tr>`; };
       { const by=new Map(); rows.forEach(r=>{ const k=r.cat||'Sem categoria'; if(!by.has(k)) by.set(k,[]); by.get(k).push(r); });
-        const A=[...by.entries()].map(([k,l])=>{ const a=catAgg(l); let cu=0; l.forEach(r=>{ const f=r.f||0; ES_OPS.forEach(o=>{ const x=r.RL[o]; if(x&&x.cu>0&&f) cu+=x.cu*x.q*f; }); }); return {k,mk:a.T,pr:a.pr,cu}; }).filter(x=>x.pr>0).sort((a,b)=>b.pr-a.pr);
+        const prodAgg=r=>{ let pr=0,cu=0; const f=r.f||0; ES_OPS.forEach(o=>{ const x=r.RL[o]; if(x&&x.cu>0&&f){ pr+=x.pr*x.q*f; cu+=x.cu*x.q*f; } }); return {k:r.c+' · '+(r.d||''),pr,cu,mk:cu>0?pr/cu-1:null}; };
+        const A=[...by.entries()].map(([k,l])=>{ const a=catAgg(l); let cu=0; l.forEach(r=>{ const f=r.f||0; ES_OPS.forEach(o=>{ const x=r.RL[o]; if(x&&x.cu>0&&f) cu+=x.cu*x.q*f; }); }); return {k,mk:a.T,pr:a.pr,cu,prods:l.map(prodAgg).filter(x=>x.pr>0).sort((a,b)=>b.pr-a.pr)}; }).filter(x=>x.pr>0).sort((a,b)=>b.pr-a.pr);
         const tp=A.reduce((s,x)=>s+x.pr,0), tc=A.reduce((s,x)=>s+x.cu,0);
-        ES_PIE={rows:A,tot:tc>0?tp/tc-1:null,fat:tp,per:esPerLbl()}; }
+        ES_PIE={rows:A,tot:tc>0?tp/tc-1:null,fat:tp,per:esPerLbl(),drill:ES_PIE&&ES_PIE.drill||''}; if(ES_PIE.drill&&ES_PIE.drill!=='__OUT'&&!A.some(x=>x.k===ES_PIE.drill)) ES_PIE.drill=''; }
       h+=esGroup(rows,15,r=>`<tr>${base(r)}<td>${r.F!=null?esF2(r.F*r.f):'–'}</td><td class="${r.aj==='Sim'?'down':''}">${esP(r.G)}</td>${ES_OPS.map(op=>{ const x=r.RL[op]; return cuTd(op,r.c)+`<td class="esCu">${x?esF2(x.pr):'–'}</td><td class="esCu ${x&&x.mk!=null?(x.mk<r.P.lim/100?'down':'up'):''}" title="${x?`${op}: preço praticado ${esF2(x.pr)} ÷ custo ${esF2(x.cu)} · ${esFmt(x.q)} cx`+(r.F!=null&&x.cu>0?` · pela política (${esF2(r.F)}) com este custo o MKUP seria ${esP(r.F/x.cu-1)} · praticado ${esP(x.pr/r.F-1)} vs política`:'')+(esCustoFix(op,r.c)?` · custo da operação no 02.05.02 = ${esFmt(ES.custo[op][r.c]||0,4)} (sem custo válido): usada a média das demais`:''):op+': sem venda'}">${x?esP(x.mk)+(esCustoFix(op,r.c)?' ⚠':''):'–'}</td>`; }).join('')}<td class="esRl esSep">${r.RL.T.cu>0?esF2(r.RL.T.cu):(r.E?esF2(r.E):'–')}</td><td class="esRl">${r.Pr!=null?esF2(r.Pr):'–'}</td><td class="esRl esMk ${r.Gr==null?'':(r.Gr<r.P.lim/100?'down':'up')}" title="${r.RL.T.pr!=null?'Preço '+esF2(r.RL.T.pr)+' ÷ custo '+esF2(r.RL.T.cu)+' (ponderado pela qtde vendida)':''}">${esP(r.Gr)}</td></tr>`,catRow)+'</tbody>';
       foot=`Custo = custo médio de compra ponderado pela quantidade vendida · Venda = TTV mín. da política ÷ fator · MKUP = venda ÷ custo − 1 (vermelho abaixo do MKUP mín. do produto) · Preço praticado = R$ vendido ÷ (caixas × fator) no Self Service de ${esPerLbl()} · MKUP real = preço praticado ÷ custo − 1, consolidado e por operação (custo de compra de cada operação) · passe o mouse para ver preço e custo · Custo médio de compra por operação = custo do 02.05.02 de cada operação; Abaeté usa o custo de Lagoa da Prata (⚠ = sem custo válido, usada a média das demais) · o MKUP mínimo de cada produto se ajusta na aba Ações.`;
     } else {
@@ -3079,22 +3081,33 @@ document.getElementById('esTable').addEventListener('change',e=>{ const t=e.targ
   if(val==='') delete ES.conf[k][op][c]; else ES.conf[k][op][c]=esN(val); esSave(); esRender(); });
 // Excel com a mesma formatação do painel (cores, negrito, faixas de título e categorias), via ExcelJS
 let ES_PIE=null, chEsPie=null;
-// Pizza: fatia = participação da indústria no faturamento do período; rótulo = MKUP real da indústria. Bola = MKUP real total
+document.addEventListener('click',e=>{ const t=e.target.closest('[data-pie]'); if(!t||!ES_PIE) return; ES_PIE.drill=t.dataset.pie; esPieRender(true); });
+// Pizza: fatia = participação no faturamento do período; rótulo = MKUP real. Clique numa indústria abre os produtos dela. Bola = MKUP real total (ou da indústria aberta)
 function esPieRender(on){
   const box=document.getElementById('esPie'); if(chEsPie){chEsPie.destroy();chEsPie=null;}
   if(!on||!ES_PIE||!ES_PIE.rows.length){ box.hidden=true; return; } box.hidden=false;
-  const P=ES_PIE, lim=ESV.neg.lim/100, top=P.rows.slice(0,7), rest=P.rows.slice(7);
-  if(rest.length){ const pr=rest.reduce((s,x)=>s+x.pr,0), cu=rest.reduce((s,x)=>s+x.cu,0); top.push({k:`Outras (${rest.length})`,pr,cu,mk:cu>0?pr/cu-1:null,o:1}); }
+  const P=ES_PIE, lim=ESV.neg.lim/100, D=P.drill, isOut=D==='__OUT', ind=!isOut&&D?P.rows.find(x=>x.k===D):null;
+  const sumO=l=>{ const pr=l.reduce((s,x)=>s+x.pr,0), cu=l.reduce((s,x)=>s+x.cu,0); return {pr,cu,mk:cu>0?pr/cu-1:null}; };
+  let src=ind?ind.prods:(isOut?P.rows.slice(7):P.rows), tot=ind?{pr:ind.pr,mk:ind.mk}:(isOut?sumO(src):{pr:P.fat,mk:P.tot});
+  const top=src.slice(0,7).map(x=>Object.assign({},x)), rest=src.slice(7);
+  if(rest.length){ const o=sumO(rest); top.push(Object.assign({k:`Outr${ind?'os':'as'} (${rest.length})`,o:1},o)); }
   const COL=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#9aa3ad'];
   const col=top.map((x,i)=>x.o?COL[7]:COL[i]), pc=v=>v==null?'–':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
   const fR=v=>'R$ '+(v>=1e6?(v/1e6).toLocaleString('pt-BR',{maximumFractionDigits:2})+' mi':(v/1e3).toLocaleString('pt-BR',{maximumFractionDigits:0})+' mil');
+  const canDrill=x=>!ind&&(x.o||!isOut&&!x.o||isOut), key=x=>x.o?(isOut||ind?'':'__OUT'):x.k;
+  const onSl=i=>{ const x=top[i]; if(ind) return; const k=key(x); if(!k) return; ES_PIE.drill=k; esPieRender(true); };
+  document.getElementById('esPieTt').innerHTML=ind?`MKUP real · ${D}`:(isOut?'MKUP real · outras indústrias':'MKUP real por indústria');
   chEsPie=new Chart(document.getElementById('chEsPie'),{type:'pie',data:{labels:top.map(x=>x.k),datasets:[{data:top.map(x=>x.pr),backgroundColor:col,borderColor:css('--surface')||'#fff',borderWidth:2}]},
-    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const x=top[c.dataIndex];return [`${x.k}: MKUP real ${pc(x.mk)}`,`Faturamento ${fR(x.pr)} (${pc(x.pr/P.fat)} do total)`];}}}}},
+    options:{responsive:true,maintainAspectRatio:false,onClick:(e,el)=>{ if(el.length) onSl(el[0].index); },onHover:(e,el)=>{ e.native.target.style.cursor=el.length&&!ind&&key(top[el[0].index])?'pointer':'default'; },
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const x=top[c.dataIndex];return [`${x.k}: MKUP real ${pc(x.mk)}`,`Faturamento ${fR(x.pr)} (${pc(x.pr/tot.pr)})`].concat(!ind&&key(x)?['Clique para abrir']:[]);}}}}},
     plugins:[{id:'esPieLbl',afterDatasetsDraw(ch){ const c=ch.ctx, m=ch.getDatasetMeta(0); c.save(); c.font='700 11px system-ui,sans-serif'; c.fillStyle='#fff'; c.textAlign='center'; c.textBaseline='middle';
-      m.data.forEach((a,i)=>{ if(top[i].pr/P.fat<0.06) return; const p=a.tooltipPosition(); c.fillText(pc(top[i].mk),p.x,p.y); }); c.restore(); }}]});
-  document.getElementById('esPieL').innerHTML='<span></span><span class="h">Indústria</span><span class="h n">Fatur.</span><span class="h n">MKUP real</span>'+top.map((x,i)=>`<span class="sw" style="background:${col[i]}"></span><span>${x.k}</span><span class="n">${pc(x.pr/P.fat)}</span><span class="mk ${x.mk==null?'':(x.mk<lim?'down':'up')}">${pc(x.mk)}</span>`).join('');
-  const b=document.getElementById('esBall'); b.style.background=P.tot==null?'#9aa3ad':(P.tot<lim?'linear-gradient(160deg,#e05252,#b3261e)':'linear-gradient(160deg,#1f9d55,#0b6b35)');
-  b.innerHTML=`<b>${pc(P.tot)}</b><span>${fR(P.fat)} faturados · ${P.per}</span><span>mínimo ${pc(lim)}</span>`;
+      m.data.forEach((a,i)=>{ if(top[i].pr/tot.pr<0.07) return; const p=a.tooltipPosition(); c.fillText(pc(top[i].mk),p.x,p.y); }); c.restore(); }}]});
+  const back=(ind||isOut)?`<button class="btn ghost small" data-pie="" style="grid-column:1/-1;justify-self:start;margin-bottom:4px">← Todas as indústrias</button>`:'';
+  document.getElementById('esPieL').innerHTML=back+`<span></span><span class="h">${ind?'Produto':'Indústria'}</span><span class="h n">Fatur.</span><span class="h n">MKUP real</span>`+top.map((x,i)=>{ const k=ind?'':key(x), at=k?` data-pie="${k.replace(/"/g,'&quot;')}" style="cursor:pointer" title="Clique para abrir"`:'';
+    return `<span class="sw" style="background:${col[i]}"></span><span${at}>${k?'<u style="text-decoration-color:#c5ccd6">'+x.k+'</u>':x.k}</span><span class="n">${pc(x.pr/tot.pr)}</span><span class="mk ${x.mk==null?'':(x.mk<lim?'down':'up')}">${pc(x.mk)}</span>`; }).join('');
+  document.getElementById('esBallT').textContent=ind?`MKUP real · ${D}`:(isOut?'MKUP real · outras indústrias':'MKUP real total');
+  const b=document.getElementById('esBall'); b.style.background=tot.mk==null?'#9aa3ad':(tot.mk<lim?'linear-gradient(160deg,#e05252,#b3261e)':'linear-gradient(160deg,#1f9d55,#0b6b35)');
+  b.innerHTML=`<b>${pc(tot.mk)}</b><span>${fR(tot.pr)} faturados · ${P.per}</span><span>mínimo ${pc(lim)}</span>`;
 }
 async function esXlsStyled(nm){
   await loadScript('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js');
