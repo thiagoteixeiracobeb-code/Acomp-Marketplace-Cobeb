@@ -416,6 +416,15 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <div class="tablewrap" style="max-height:none"><table id="tMetas"></table></div>
       </section>
       <section class="card">
+        <h2>Peso dos produtos no faturamento do mês</h2>
+        <div class="sub" id="ppSub"></div>
+        <div class="row" style="margin-bottom:10px;gap:10px;align-items:center">
+          <div class="seg" id="ppOp"></div>
+          <div class="seg" id="ppTop"><button data-n="10">Top 10</button><button data-n="15" class="on">Top 15</button><button data-n="25">Top 25</button></div>
+        </div>
+        <div class="chartbox" id="ppBox" style="height:460px"><canvas id="chPP"></canvas></div>
+      </section>
+      <section class="card">
         <h2>Tendência % da meta por GV</h2>
         <div class="sub">Linha tracejada = 100% da meta</div>
         <div class="chartbox" id="mBox"><canvas id="chMetas"></canvas></div>
@@ -1425,8 +1434,47 @@ function stTag(p){
   if(p>=0.9) return '<span class="st at">! perto</span>';
   return '<span class="st bad">▼ abaixo</span>';
 }
+let chPP=null; const PP={op:'',n:15};
+document.addEventListener('click',e=>{ const b=e.target.closest('#ppOp button,#ppTop button'); if(!b) return; if(b.dataset.n) PP.n=+b.dataset.n; else PP.op=b.dataset.o; renderPesoProd(); });
+// Peso de cada produto no faturamento Marketplace (GMV) do mês escolhido em "Mês das metas"
+function renderPesoProd(){
+  const box=document.getElementById('ppBox'); if(!box) return;
+  if(chPP){chPP.destroy();chPP=null;}
+  if(!DB||!DB.n){ document.getElementById('ppSub').textContent='Carregue o Relatório Self Service.'; return; }
+  const y=CUR, m=MS.mes||LASTM;
+  const keyOf=[]; for(const [k,i] of (BUILDER&&BUILDER.skuIdx)||[]) keyOf[i]=k;
+  const names=new Map(); const addN=l=>(l||[]).forEach(r=>{ if(r&&r.c!=null&&r.desc&&!names.has(String(r.c))) names.set(String(r.c),r.desc); });
+  try{ addN(ES.listET); Object.values(ES.lists||{}).forEach(addN); }catch(e){}
+  const ops=new Set(), tot=new Map(), lab=new Map(); let all=0;
+  for(let i=0;i<DB.n;i++){
+    if(DB.ano[i]!==y||DB.mes[i]!==m) continue; const v=DB.gmv[i]; if(!v) continue;
+    const op=DB.dict.op[DB.cols.op[i]]; ops.add(op); if(PP.op&&op!==PP.op) continue;
+    const sk=DB.sku[i]; all+=v; tot.set(sk,(tot.get(sk)||0)+v);
+    if(!lab.has(sk)){ const k=keyOf[sk]||'', mc=DB.dict.marca[DB.cols.marca[i]];
+      if(k.startsWith('P|')){ const c=k.slice(2).replace(/\.0$/,''); lab.set(sk,{c,n:names.get(c)||mc}); }
+      else lab.set(sk,{c:'',n:mc+(k.split('|')[1]?' '+k.split('|')[1]:'')}); }
+  }
+  const opL=[...ops].sort();
+  document.getElementById('ppOp').innerHTML=[['','Todas'],...opL.map(o=>[o,o.replace(/^Cobeb\s*[-–]?\s*/i,'')])].map(([v,t])=>`<button data-o="${v}" class="${PP.op===v?'on':''}">${t}</button>`).join('');
+  document.querySelectorAll('#ppTop button').forEach(b=>b.classList.toggle('on',+b.dataset.n===PP.n));
+  const rows=[...tot.entries()].sort((a,b)=>b[1]-a[1]), top=rows.slice(0,PP.n);
+  const topSum=top.reduce((s,r)=>s+r[1],0);
+  document.getElementById('ppSub').textContent=all>0?`Faturamento Marketplace (GMV) de ${MESES[m-1]}/${y}${PP.op?' · '+PP.op:''}: ${fmtR(all)} · ${rows.length} produtos · os ${top.length} maiores somam ${fPc(topSum/all)} · barra = % de cada produto no faturamento do mês`:`Sem faturamento Marketplace em ${MESES[m-1]}/${y}.`;
+  box.style.height=Math.max(220,top.length*28+40)+'px';
+  if(!top.length) return;
+  const cReal=css('--real'), cTxt=css('--text-2'), cGrid=css('--grid'), fp1=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
+  const L=top.map(([k])=>{ const o=lab.get(k), t=(o.c?o.c+' · ':'')+o.n; return t.length>42?t.slice(0,41)+'…':t; });
+  chPP=new Chart(document.getElementById('chPP'),{type:'bar',
+    data:{labels:L,datasets:[{label:'Peso no faturamento',data:top.map(([,v])=>v/all*100),backgroundColor:cReal,borderRadius:4,borderSkipped:'start',maxBarThickness:20}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,layout:{padding:{right:110}},
+      plugins:{legend:{display:false},tooltip:{callbacks:{title:c=>{const o=lab.get(top[c[0].dataIndex][0]); return (o.c?o.c+' · ':'')+o.n;},label:c=>[`Peso: ${fp1(c.parsed.x)}%`,`Faturamento: ${fmtR(top[c.dataIndex][1])}`]}}},
+      scales:{x:{beginAtZero:true,grace:'8%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>v+'%'}},y:{grid:{display:false},ticks:{color:cTxt,autoSkip:false,font:{size:11}}}}},
+    plugins:[{id:'ppLbl',afterDatasetsDraw(ch){ const c=ch.ctx, meta=ch.getDatasetMeta(0); c.save(); c.font='600 11px system-ui,sans-serif'; c.fillStyle=css('--text'); c.textBaseline='middle';
+      meta.data.forEach((b,i)=>c.fillText(`${fp1(top[i][1]/all*100)}%  ·  ${fmtR(top[i][1])}`,b.x+6,b.y)); c.restore(); }}]});
+}
 let chMetas=null;
 function renderMetas(){
+  renderPesoProd();
   const info=document.getElementById('metasInfo');
   // mês
   const sel=document.getElementById('mMes');
