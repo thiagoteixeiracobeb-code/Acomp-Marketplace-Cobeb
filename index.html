@@ -1632,6 +1632,7 @@ function renderReuniao(){
     +kp(`SKU/PDV${RN.ind?' '+RN.ind:''} (média/mês)`,f2(spC),vt(spC!=null&&spP?spC/spP-1:null),!!RN.ind)
     +kp(`Cobertura${RN.ind?' '+RN.ind:''} (média/mês)`,cvC==null?'—':fPc(cvC),vt(cvC!=null&&cvP!=null?cvC-cvP:null,1),!!RN.ind);
   const cReal=css('--real'), cAA=css('--aa'), cTxt=css('--text-2'), cGrid=css('--grid'), cDim='#c9d3e0';
+  const abv=v=>{ const a=Math.abs(v); return a>=1e6?(v/1e6).toLocaleString('pt-BR',{maximumFractionDigits:a>=1e7?1:2})+' mi':(a>=1e3?(v/1e3).toLocaleString('pt-BR',{maximumFractionDigits:a>=1e5?0:1})+' mil':v.toLocaleString('pt-BR',{maximumFractionDigits:0})); };
   // 1. Faturamento por indústria
   const top=inds.filter(f=>fat[0][f]>0);
   document.getElementById('rnT1').textContent=`Faturamento por indústria · ${per} ${CUR}`;
@@ -1641,24 +1642,31 @@ function renderReuniao(){
     options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,layout:{padding:{right:130}},animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${fmtR(c.parsed.x)} · ${fPc(c.parsed.x/totC)} do total`}}},
       scales:{x:{grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>fmtR(v)}},y:{grid:{display:false},ticks:{autoSkip:false,color:c=>top[c.index]===sel?'#0b4e9c':cTxt,font:c=>({size:11,weight:top[c.index]===sel?'700':'400'})}}}},
     plugins:[{id:'rnL1',afterDatasetsDraw(ch){ const c=ch.ctx; c.save(); c.textBaseline='middle'; ch.getDatasetMeta(0).data.forEach((b,i)=>{ const f=top[i], on=f===sel; c.font=(on?'700 ':'600 ')+'11px system-ui,sans-serif'; c.fillStyle=on?'#0b4e9c':css('--text');
-      c.fillText(`${fmtR(fat[0][f])} · ${fPc(fat[0][f]/totC)}`,b.x+6,b.y); }); c.restore(); }}]}));
+      c.fillText(`${abv(fat[0][f])} · ${(fat[0][f]/totC*100).toLocaleString('pt-BR',{maximumFractionDigits:1})}%`,b.x+6,b.y); }); c.restore(); }}]}));
   // gráficos mês a mês (ano atual x anterior)
   const labs=MESES, mm=(fn,y)=>labs.map((_,m)=>y===0&&m>=lm?null:fn(y,m));
-  const dual=(id,a,b,fmt,type)=>{ RNCH.push(new Chart(document.getElementById(id),{type:type||'bar',data:{labels:labs,datasets:[
+  const lblPl=(fmt,line)=>({id:'rnVal',afterDatasetsDraw(ch){ const c=ch.ctx; c.save(); c.textAlign='center';
+    ch.data.datasets.forEach((ds,di)=>{ const mt=ch.getDatasetMeta(di); if(mt.hidden) return; const cur=di===1;
+      c.font=(cur?'700 ':'600 ')+'10.5px system-ui,sans-serif'; c.fillStyle=cur?'#0b4e9c':'#7d8896';
+      mt.data.forEach((el,i)=>{ const v=ds.data[i]; if(v==null) return; let y=el.y-6; c.textBaseline='bottom';
+        if(line){ const o=ch.data.datasets[1-di].data[i], oe=ch.getDatasetMeta(1-di).data[i], oy=o!=null&&oe?oe.y:el.y, top=Math.min(el.y,oy), bot=Math.max(el.y,oy);
+          const up=o==null||(cur?v>=o:v>o); if(up) y=top-7; else { y=bot+7; c.textBaseline='top'; } }
+        c.fillText(fmt(v),el.x,y); }); }); c.restore(); }});
+  const dual=(id,a,b,fmt,type,lf)=>{ RNCH.push(new Chart(document.getElementById(id),{type:type||'bar',plugins:[lblPl(lf||fmt,type==='line')],data:{labels:labs,datasets:[
       {label:String(PREV),data:b,backgroundColor:cAA,borderColor:cAA,borderRadius:4,maxBarThickness:22,borderWidth:2,pointRadius:4,tension:.25},
       {label:String(CUR),data:a,backgroundColor:cReal,borderColor:cReal,borderRadius:4,maxBarThickness:22,borderWidth:2,pointRadius:4,tension:.25}]},
     options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',align:'end',labels:{boxWidth:12,boxHeight:12,color:cTxt}},
       tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y==null?'—':fmt(c.parsed.y)}`,footer:it=>{ const x=a[it[0].dataIndex], y=b[it[0].dataIndex]; return x!=null&&y?`Variação: ${fPc(x/y-1)}`:''; }}}},
-      scales:{x:{grid:{display:false},ticks:{color:cTxt}},y:{beginAtZero:true,grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>fmt(v)}}}}})); };
+      layout:{padding:{top:14}},scales:{x:{grid:{display:false},ticks:{color:cTxt}},y:{beginAtZero:true,grace:'12%',grid:{color:cGrid},border:{display:false},ticks:{color:cTxt,callback:v=>fmt(v)}}}}})); };
   document.getElementById('rnT2').textContent=`Faturamento mês a mês · ${nm}${opT}`;
   document.getElementById('rnS2').textContent=`${CUR} x ${PREV} · acumulado ${per}: ${fmtR(RN.ind?iC:totC)} vs ${fmtR(RN.ind?iP:totP)} (${(RN.ind?iP:totP)?fPc((RN.ind?iC:totC)/(RN.ind?iP:totP)-1):'—'})`;
-  dual('chRn2',mm((y,m)=>mI[y][m]||null,0),mm((y,m)=>mI[y][m]||null,1),v=>fmtR(v));
+  dual('chRn2',mm((y,m)=>mI[y][m]||null,0),mm((y,m)=>mI[y][m]||null,1),v=>fmtR(v),'bar',abv);
   document.getElementById('rnT3').textContent=`SKU/PDV mês a mês · ${nm}`;
   document.getElementById('rnS3').textContent=`SKUs distintos ÷ PDVs que compraram${RN.ind?' a indústria':''} no mês · média ${f2(spC)} vs ${f2(spP)}`;
   dual('chRn3',mm(sp,0),mm(sp,1),v=>f2(v),'line');
   document.getElementById('rnT4').textContent=`Cobertura mês a mês · ${nm}`;
   document.getElementById('rnS4').textContent=`PDVs que compraram${RN.ind?' a indústria':' Marketplace'} ÷ PDVs que compraram Ambev no mês · média ${cvC==null?'—':fPc(cvC)} vs ${cvP==null?'—':fPc(cvP)}`;
-  dual('chRn4',mm(cov,0),mm(cov,1),v=>fPc(v),'line');
+  dual('chRn4',mm(cov,0),mm(cov,1),v=>fPc(v),'line',v=>(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%');
 }
 let chMetas=null;
 function renderMetas(){
