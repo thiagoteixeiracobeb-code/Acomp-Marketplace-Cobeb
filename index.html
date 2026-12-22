@@ -416,10 +416,13 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
         <div class="tablewrap" style="max-height:none"><table id="tMetas"></table></div>
       </section>
       <section class="card">
-        <h2>Peso dos produtos no faturamento do mês</h2>
+        <h2 id="ppTitle">Peso dos produtos no faturamento do mês</h2>
         <div class="sub" id="ppSub"></div>
         <div class="row" style="margin-bottom:10px;gap:10px;align-items:center">
+          <div class="seg" id="ppVis"><button data-vis="ind">Por indústria</button><button data-vis="prod" class="on">Por produto</button></div>
           <div class="seg" id="ppOp"></div>
+          <label class="muted small" id="ppIndBox" style="display:flex;align-items:center;gap:6px">Indústria
+            <select id="ppInd" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></select></label>
           <div class="seg" id="ppTop"><button data-n="10">Top 10</button><button data-n="15" class="on">Top 15</button><button data-n="25">Top 25</button></div>
         </div>
         <div class="chartbox" id="ppBox" style="height:460px"><canvas id="chPP"></canvas></div>
@@ -1434,8 +1437,9 @@ function stTag(p){
   if(p>=0.9) return '<span class="st at">! perto</span>';
   return '<span class="st bad">▼ abaixo</span>';
 }
-let chPP=null; const PP={op:'',n:15};
-document.addEventListener('click',e=>{ const b=e.target.closest('#ppOp button,#ppTop button'); if(!b) return; if(b.dataset.n) PP.n=+b.dataset.n; else PP.op=b.dataset.o; renderPesoProd(); });
+let chPP=null; const PP={op:'',n:15,vis:'prod',ind:''};
+document.addEventListener('click',e=>{ const b=e.target.closest('#ppOp button,#ppTop button,#ppVis button'); if(!b) return; if(b.dataset.n) PP.n=+b.dataset.n; else if(b.dataset.vis) PP.vis=b.dataset.vis; else PP.op=b.dataset.o; renderPesoProd(); });
+document.addEventListener('change',e=>{ if(e.target.id==='ppInd'){ PP.ind=e.target.value; renderPesoProd(); } });
 // Peso de cada produto no faturamento Marketplace (GMV) do mês escolhido em "Mês das metas"
 function renderPesoProd(){
   const box=document.getElementById('ppBox'); if(!box) return;
@@ -1445,10 +1449,13 @@ function renderPesoProd(){
   const keyOf=[]; for(const [k,i] of (BUILDER&&BUILDER.skuIdx)||[]) keyOf[i]=k;
   const names=new Map(); const addN=l=>(l||[]).forEach(r=>{ if(r&&r.c!=null&&r.desc&&!names.has(String(r.c))) names.set(String(r.c),r.desc); });
   try{ addN(ES.listET); Object.values(ES.lists||{}).forEach(addN); }catch(e){}
-  const ops=new Set(), tot=new Map(), lab=new Map(); let all=0;
+  const ops=new Set(), tot=new Map(), lab=new Map(), inds=new Map(); let all=0;
   for(let i=0;i<DB.n;i++){
     if(DB.ano[i]!==y||DB.mes[i]!==m) continue; const v=DB.gmv[i]; if(!v) continue;
     const op=DB.dict.op[DB.cols.op[i]]; ops.add(op); if(PP.op&&op!==PP.op) continue;
+    const ind=DB.dict.forn[DB.cols.forn[i]]; inds.set(ind,(inds.get(ind)||0)+v);
+    if(PP.vis==='ind'){ all+=v; tot.set(ind,(tot.get(ind)||0)+v); if(!lab.has(ind)) lab.set(ind,{c:'',n:ind}); continue; }
+    if(PP.ind&&ind!==PP.ind) continue;
     const sk=DB.sku[i]; all+=v; tot.set(sk,(tot.get(sk)||0)+v);
     if(!lab.has(sk)){ const k=keyOf[sk]||'', mc=DB.dict.marca[DB.cols.marca[i]];
       if(k.startsWith('P|')){ const c=k.slice(2).replace(/\.0$/,''); lab.set(sk,{c,n:names.get(c)||mc}); }
@@ -1457,9 +1464,15 @@ function renderPesoProd(){
   const opL=[...ops].sort();
   document.getElementById('ppOp').innerHTML=[['','Todas'],...opL.map(o=>[o,o.replace(/^Cobeb\s*[-–]?\s*/i,'')])].map(([v,t])=>`<button data-o="${v}" class="${PP.op===v?'on':''}">${t}</button>`).join('');
   document.querySelectorAll('#ppTop button').forEach(b=>b.classList.toggle('on',+b.dataset.n===PP.n));
+  document.querySelectorAll('#ppVis button').forEach(b=>b.classList.toggle('on',b.dataset.vis===PP.vis));
+  document.getElementById('ppTitle').textContent=PP.vis==='ind'?'Peso das indústrias no faturamento do mês':'Peso dos produtos no faturamento do mês';
+  const indL=[...inds.entries()].sort((a,b)=>b[1]-a[1]).map(r=>r[0]); if(PP.ind&&!inds.has(PP.ind)) indL.push(PP.ind);
+  document.getElementById('ppIndBox').style.display=PP.vis==='prod'?'flex':'none';
+  document.getElementById('ppInd').innerHTML='<option value="">Todas</option>'+indL.map(k=>`<option value="${k.replace(/"/g,'&quot;')}" ${k===PP.ind?'selected':''}>${k}</option>`).join('');
   const rows=[...tot.entries()].sort((a,b)=>b[1]-a[1]), top=rows.slice(0,PP.n);
   const topSum=top.reduce((s,r)=>s+r[1],0);
-  document.getElementById('ppSub').textContent=all>0?`Faturamento Marketplace (GMV) de ${MESES[m-1]}/${y}${PP.op?' · '+PP.op:''}: ${fmtR(all)} · ${rows.length} produtos · os ${top.length} maiores somam ${fPc(topSum/all)} · barra = % de cada produto no faturamento do mês`:`Sem faturamento Marketplace em ${MESES[m-1]}/${y}.`;
+  const indF=PP.vis==='prod'&&PP.ind, qual=PP.vis==='ind'?'indústrias':'produtos', deQue=indF?'faturamento da indústria':'faturamento do mês';
+  document.getElementById('ppSub').textContent=all>0?`Faturamento Marketplace (GMV) de ${MESES[m-1]}/${y}${PP.op?' · '+PP.op:''}${indF?' · '+PP.ind:''}: ${fmtR(all)} · ${rows.length} ${rows.length===1?qual.replace(/s$/,'').replace('ústria','ústria'):qual}${top.length<rows.length?` · os ${top.length} maiores somam ${fPc(topSum/all)}`:''} · barra = % de cada ${PP.vis==='ind'?'indústria':'produto'} no ${deQue}`:`Sem faturamento Marketplace em ${MESES[m-1]}/${y}.`;
   box.style.height=Math.max(220,top.length*28+40)+'px';
   if(!top.length) return;
   const cReal=css('--real'), cTxt=css('--text-2'), cGrid=css('--grid'), fp1=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
