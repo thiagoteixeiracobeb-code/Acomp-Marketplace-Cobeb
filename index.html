@@ -74,6 +74,13 @@ nav .exportAll{margin-left:auto;background:var(--brand);color:#fff!important;bor
 nav .exportAll:hover{filter:brightness(1.1)} nav .exportAll:disabled{opacity:.6;cursor:wait}
 .esUpBtns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .esCuM{display:inline-flex;gap:0}.esCuM button{border-radius:8px 0 0 8px}.esCuM select{font:inherit;font-size:12px;border:1px solid #0b4e9c;border-left:0;border-radius:0 8px 8px 0;padding:0 6px;background:var(--surface);color:var(--text)}.esCuM[hidden]{display:none}
+#tabAtual .upGrid{display:grid;grid-template-columns:1fr;gap:10px;margin-top:14px}
+#tabAtual .upRow{display:grid;grid-template-columns:260px 1fr 170px auto;gap:14px;align-items:center;border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--surface)}
+#tabAtual .upRow h3{margin:0;font-size:14px;color:var(--brand)} #tabAtual .upRow .d{font-size:12px;color:var(--text-2)}
+#tabAtual .upRow .t{font-size:12px;color:var(--text-2);text-align:right} #tabAtual .upRow .t b{color:var(--text)}
+#tabAtual .upRow .t.old b{color:#c62828} #tabAtual .upRow .bt{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+#tabAtual .upGrp{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);margin:10px 0 0}
+@media(max-width:900px){#tabAtual .upRow{grid-template-columns:1fr}#tabAtual .upRow .t,#tabAtual .upRow .bt{text-align:left;justify-content:flex-start}}
 #tabReuniao .rnSel{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2);font-weight:600}
 #tabReuniao .rnSel select{font:inherit;font-weight:600;font-size:15px;padding:7px 10px;border:2px solid #0b4e9c;border-radius:10px;background:var(--surface);color:var(--text);min-width:240px}
 #tabReuniao .rnGrid{display:grid;grid-template-columns:1fr;gap:16px} @media(max-width:1000px){#tabReuniao .rnGrid{grid-template-columns:1fr}}
@@ -338,6 +345,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <button data-tab="estoque">Estoque</button>
     <button data-tab="pricing">Pricing</button>
     <button data-tab="reuniao">Reunião</button>
+    <button data-tab="atual">Atualização</button>
     <button disabled>GV / RN <small>em breve</small></button>
     <button disabled>Cidades e regiões <small>em breve</small></button>
     <button id="exportAll" class="exportAll" title="Baixa um arquivo HTML com o painel e todos os dados carregados neste navegador">⬇ Gerar HTML do painel</button>
@@ -461,11 +469,11 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <div id="tabMetas" hidden>
       <section class="card">
         <div class="row" style="align-items:center;gap:16px">
-          <button class="btn" id="btnMetas" title="Metas de faturamento, SKU/PDV e cobertura: pode selecionar os arquivos juntos, o painel reconhece cada um">⬆ Metas</button>
+          <button class="btn" hidden id="btnMetas" title="Metas de faturamento, SKU/PDV e cobertura: pode selecionar os arquivos juntos, o painel reconhece cada um">⬆ Metas</button>
           <input type="file" id="fileMetas" accept=".xlsx,.xls" multiple hidden>
           <span class="muted small" id="metasInfo" hidden>Nenhuma planilha de metas carregada.</span>
-          <span class="upSep"></span>
-          <button class="btn" id="btnUpload" title="Carregar o Relatório Self Service (faturamento total: Ambev + Marketplace) — pode selecionar vários. Atualiza a Visão Geral e as Metas.">⬆ Relatório Self Service</button>
+          <span class="upSep" hidden></span>
+          <button class="btn" hidden id="btnUpload" title="Carregar o Relatório Self Service (faturamento total: Ambev + Marketplace) — pode selecionar vários. Atualiza a Visão Geral e as Metas.">⬆ Relatório Self Service</button>
           <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple hidden>
           <span class="muted small" id="fileInfo" hidden>Nenhum arquivo carregado</span>
         </div>
@@ -525,10 +533,18 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <section class="card"><h2 id="rnT4">Cobertura mês a mês</h2><div class="sub" id="rnS4"></div><div class="chartbox" style="height:320px"><canvas id="chRn4"></canvas></div></section>
     </div>
   </div>
+  <div id="tabAtual" hidden>
+    <section class="card">
+      <h2 style="margin:0">Atualização</h2>
+      <div class="sub">Todos os relatórios do painel num lugar só. Cada botão aceita o arquivo do sistema como ele sai; o painel confere se é o relatório certo antes de gravar.</div>
+      <div class="upGrid" id="upGrid"></div>
+      <input type="file" id="upSS" accept=".xlsx,.xls,.csv" multiple hidden>
+    </section>
+  </div>
   <div id="tabEstoque" hidden>
     <section class="card">
       <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap">
-        <span id="esUpBtns" class="esUpBtns">
+        <span id="esUpBtns" class="esUpBtns" style="display:none">
           <button class="btn small" data-up="custo" data-m="pricing estoque" title="Custo 02.05.02 – Produto, Custo Médio (da operação escolhida ao lado; Abaeté usa o custo de LP)">⬆ 02.05.02 Custo médio</button>
           <button class="btn small" data-up="0111" data-m="pricing estoque" title="0111 – Código, Fator, Caixas Pallet, Lastro, Ind Palmtop (da operação escolhida ao lado)">⬆ 01.11 Produtos</button>
           <button class="btn small" data-up="política" data-m="pricing" title="Política 01.25.08.02 – Prod, TTV Min">⬆ 01.25.08.02 Política</button>
@@ -559,7 +575,7 @@ D-1 e M-1 são automáticos.">ⓘ</span>
       <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
         <input id="esSearch" placeholder="Buscar código ou descrição…" style="font:inherit;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);min-width:240px">
         <select id="esCat" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></select>
-        <div id="esCora" class="esCora"><div class="esCoraT">Importar Estoque Cora</div><div class="row" style="gap:6px"><button class="btn small" data-op="PM">PM</button><button class="btn small" data-op="LP">LP</button><button class="btn small" data-op="AB">AB</button></div></div>
+        <div id="esCora" class="esCora" style="display:none"><div class="esCoraT">Importar Estoque Cora</div><div class="row" style="gap:6px"><button class="btn small" data-op="PM">PM</button><button class="btn small" data-op="LP">LP</button><button class="btn small" data-op="AB">AB</button></div></div>
         <label id="esPerBox" class="muted small" style="display:none;align-items:center;gap:6px">Vendas de
           <span class="esPerDd"><button type="button" id="esPerBtn" class="esPerBtn"></button><div id="esPerPan" class="esPerPan" hidden></div></span></label>
         <div class="seg" id="esFlt"><button data-f="" class="on">Todos</button><button data-f="crit">🔴 Menos de 1 dia</button><button data-f="zero">Zerados</button><button data-f="puxar">A puxar</button></div>
@@ -577,9 +593,9 @@ D-1 e M-1 são automáticos.">ⓘ</span>
   <div id="tabTarefas" hidden>
     <section class="card">
       <div class="row" style="align-items:center;gap:10px">
-        <button class="btn small" id="tkUpTasks" title="Export de tarefas do BEES Force (Dez/26, operações, cluster Marketplace). O 03.05.09 (vendas do mês) também pode ser carregado aqui: o painel reconhece sozinho.">⬆ Tarefas Bees Force</button>
-        <button class="btn small" id="tkUpPed" title="Relatório de pedidos do dia (o mesmo colado na aba cora)">⬆ Relatório Cora</button>
-        <button class="btn small" id="tkUpCad" title="Metas: faturamento e cadastro/metas de tarefas (RNs, nomes, metas, tarefas×indústria e produtos) — o painel reconhece cada arquivo">⬆ Metas</button>
+        <button class="btn small" hidden id="tkUpTasks" title="Export de tarefas do BEES Force (Dez/26, operações, cluster Marketplace). O 03.05.09 (vendas do mês) também pode ser carregado aqui: o painel reconhece sozinho.">⬆ Tarefas Bees Force</button>
+        <button class="btn small" hidden id="tkUpPed" title="Relatório de pedidos do dia (o mesmo colado na aba cora)">⬆ Relatório Cora</button>
+        <button class="btn small" hidden id="tkUpCad" title="Metas: faturamento e cadastro/metas de tarefas (RNs, nomes, metas, tarefas×indústria e produtos) — o painel reconhece cada arquivo">⬆ Metas</button>
         <input type="file" id="tkFile" accept=".xlsx,.xls,.csv,.txt" multiple hidden>
         <button class="btn small" id="tkListBtn" style="margin-left:auto;background:var(--brand-y);color:#1a1a1a">📋 Planificador tarefas</button>
         <span class="muted small" id="tkInfo" style="flex-basis:100%"></span>
@@ -1084,6 +1100,8 @@ function render(){
   document.getElementById('tabEstoque').hidden = !(state.tab==='estoque'||state.tab==='pricing');
   if(state.tab==='estoque'||state.tab==='pricing'){ ESV.mode=state.tab; document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; esRender(); return; }
   document.getElementById('tabReuniao').hidden = state.tab!=='reuniao';
+  document.getElementById('tabAtual').hidden = state.tab!=='atual';
+  if(state.tab==='atual'){ document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; renderAtual(); return; }
   if(state.tab==='reuniao'){ document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; renderReuniao(); return; }
   if(state.tab==='tarefas'){ document.getElementById('app').hidden=true; document.getElementById('emptyState').hidden=true; renderTarefas(); renderOpo(); return; }
   if(!has){ // sem dados: a aba Metas continua acessível para carregar o Relatório Self Service
@@ -1522,7 +1540,7 @@ document.getElementById('fileMetas').onchange=async e=>{
     try{
       const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
       let M=null; try{ M=parseMetas(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null}),f.name); }catch(e){}
-      if(M){ METAS=M; TKSTORE.setRaw('metas',{at:Date.now(),metas:METAS}).then(ok=>{ if(!ok){STORE_FAIL=true; storeWarn();} }); }
+      if(M){ METAS=M; METAS_AT=Date.now(); TKSTORE.setRaw('metas',{at:METAS_AT,metas:METAS}).then(ok=>{ if(!ok){STORE_FAIL=true; storeWarn();} }); }
       else await tkUpload(f);   // não é meta de faturamento: cadastro / metas de tarefas
     }catch(err){alert('Erro ao ler metas ('+f.name+'): '+err.message);}
   }
@@ -1738,6 +1756,40 @@ function tkSnapSave(k,v){ try{ let S={}; try{ S=JSON.parse(localStorage.getItem(
 function tkFiltTree(full){ const ft={}; for(const op of Object.keys(full)){ if(TKF.op&&TKF.op.size&&!TKF.op.has(op)) continue;
   for(const gv of Object.keys(full[op])){ if(TKF.gv&&TKF.gv.size&&!TKF.gv.has(String(gv))) continue;
     const l=full[op][gv].filter(r=>!(TKF.rn&&TKF.rn.size)||TKF.rn.has(String(r.rn))); if(l.length){ ft[op]=ft[op]||{}; ft[op][gv]=l; } } } return ft; }
+/* ---------- Atualização: todos os relatórios num lugar só ---------- */
+let METAS_AT=null;
+const UP_LIST=[
+  {g:'Vendas e metas'},
+  {id:'ss',n:'Relatório Self Service',d:'Venda do mês (Ambev + Marketplace). Atualiza Visão Geral, Faturamento, Reunião, Tarefas (validadas), Estoque e Pricing de uma vez.',at:()=>Math.max(SALES_SAVED||0,TK_SAVED.mes||0,(ES&&ES.upAt&&ES.upAt.venda)||0)||null,bt:[['⬆ Importar','ss']],daily:1},
+  {id:'metas',n:'Metas',d:'Metas de faturamento e cadastro/metas de tarefas (pode mandar os arquivos juntos).',at:()=>Math.max(METAS_AT||0,TK_SAVED.cad||0)||null,bt:[['⬆ Importar','metas']]},
+  {g:'Tarefas'},
+  {id:'tasks',n:'Tarefas Bees Force',d:'Lista das tarefas disponíveis (validada ou não vem do Self Service).',at:()=>TK_SAVED.tasks||null,bt:[['⬆ Importar','tk']]},
+  {id:'cora',n:'Relatório Cora',d:'Pedidos (consulta-pedidos): resultado do dia e fechamento do dia anterior.',at:()=>TK_SAVED.ped||null,bt:[['⬆ Importar','tk']],daily:1},
+  {g:'Estoque, custo e preço'},
+  {id:'grade',n:'Estoque Cora',d:'Estoque por operação (farol e estoque total).',at:o=>ES&&ES.upAt&&ES.upAt['grade'+o],ops:['PM','LP','AB'],ex:'grade',daily:1},
+  {id:'custo',n:'02.05.02 Custo médio',d:'Custo médio por operação (Abaeté usa o de LP). O custo de cada mês fica congelado quando o mês vira.',at:o=>ES&&ES.upAt&&ES.upAt['custo'+o],ops:['PM','LP'],ex:'custo'},
+  {id:'p0111',n:'01.11 Produtos',d:'Fator, caixas por pallet, lastro e Palmtop, por operação.',at:o=>ES&&ES.upAt&&ES.upAt['0111'+o],ops:['PM','LP','AB'],ex:'0111'},
+  {id:'pol',n:'01.25.08.02 Política',d:'TTV mínimo da política de preços.',at:()=>ES&&ES.upAt&&ES.upAt.pol,bt:[['⬆ Importar','es:política']]}
+];
+function renderAtual(){
+  const fmt=t=>{ if(!t) return '<b>—</b>'; const d=new Date(t), hoje=new Date().toDateString()===d.toDateString(); return `<b>${hoje?'hoje':d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})} ${d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</b>`; };
+  const old=t=>!t||new Date(t).toDateString()!==new Date().toDateString();
+  document.getElementById('upGrid').innerHTML=UP_LIST.map(x=>{ if(x.g) return `<div class="upGrp">${x.g}</div>`;
+    const tt=x.ops?x.ops.map(o=>`${o} ${fmt(x.at(o))}`).join('<br>'):'última: '+fmt(x.at());
+    const isOld=x.daily&&(x.ops?x.ops.some(o=>old(x.at(o))):old(x.at()));
+    const bts=x.ops?x.ops.map(o=>`<button class="btn small" data-upa="es:${x.ex}:${o}">⬆ ${o}</button>`).join(''):x.bt.map(([l,a])=>`<button class="btn small" data-upa="${a}">${l}</button>`).join('');
+    return `<div class="upRow" data-up="${x.id}"><div><h3>${x.n}</h3></div><div class="d">${x.d}</div><div class="t${isOld?' old':''}" title="${x.daily?'Relatório diário: em vermelho quando não foi atualizado hoje':''}">${tt}</div><div class="bt">${bts}</div></div>`; }).join('');
+}
+document.addEventListener('click',e=>{ const b=e.target.closest('[data-upa]'); if(!b) return; const a=b.dataset.upa.split(':');
+  if(a[0]==='ss') document.getElementById('upSS').click();
+  else if(a[0]==='metas') document.getElementById('fileMetas').click();
+  else if(a[0]==='tk') document.getElementById('tkFile').click();
+  else if(a[0]==='es'){ ES_EXP=a[1]; ES_CUYM=null; if(a[2]) document.getElementById('esUpOp').value=a[2]; const f=document.getElementById('esFile'); f.multiple=false; f.click(); } });
+// um arquivo do Self Service alimenta faturamento, tarefas e estoque/pricing
+document.getElementById('upSS').onchange=async e=>{ const files=[...e.target.files]; e.target.value=''; if(!files.length) return;
+  const feed=async(id,pre)=>{ const inp=document.getElementById(id), dt=new DataTransfer(); files.forEach(f=>dt.items.add(f)); inp.files=dt.files; if(pre) pre(); try{ await inp.onchange({target:inp}); }catch(err){ console.error(id,err); } };
+  await feed('file'); await feed('tkFile'); await feed('esFile',()=>{ ES_EXP='venda'; ES_CUYM=null; });
+  render(); };
 let chMetas=null;
 function renderMetas(){
   renderPesoProd(); renderSkuInd();
@@ -3277,11 +3329,13 @@ document.getElementById('esFile').onchange=async e=>{
   e.target.value=''; ES_EXP=null; ES_CUYM=null;
   const isExp=g=>!exp||(exp==='venda'?!/^(grade|custo|0111|política)/.test(g):g.startsWith(exp));
   const other=[...new Set(all)].filter(g=>!isExp(g));
-  if(exp&&other.length){ ES=bak; esRender(); ES_MSG=`<span class="down">✖ Esse arquivo não é um ${ES_UPN[exp]} (foi reconhecido como ${other.join(', ')}). Nada foi alterado: use o botão do relatório certo.</span>`; esRender(); return; }
+  if(all.length&&!other.length){ ES.upAt=ES.upAt||{}; const k=exp==='venda'||!exp?'venda':(exp==='política'?'pol':exp+op); ES.upAt[k]=Date.now(); }
+  if(exp&&other.length){ ES=bak; esRender(); ES_MSG=`<span class="down">✖ Esse arquivo não é um ${ES_UPN[exp]} (foi reconhecido como ${other.join(', ')}). Nada foi alterado: use o botão do relatório certo.</span>`; esRender(); if(state.tab==='atual') renderAtual(); return; }
   await esSave();
   ES_MSG=(all.length?'<b class="up">✔ Atualizado: '+[...new Set(all)].join(', ')+'</b>':'')+(bad.length?` <span class="down">· Não reconhecido${exp?' como '+ES_UPN[exp]:''}: ${bad.join(', ')} (confira o relatório e as colunas no ⓘ)</span>`:'')
     +(other.length?` <span class="down">· Atenção: o arquivo foi lido como ${other.join(', ')}, e não como ${ES_UPN[exp]}</span>`:'');
   esRender();
+  if(state.tab==='atual') renderAtual();
 };
 
 // ---------- telas ----------
@@ -3538,7 +3592,7 @@ document.querySelectorAll('nav button[data-tab]').forEach(b=>b.onclick=()=>{stat
   await stImport();
   if(EMBEDDED){ document.getElementById('fileInfo').textContent='Carregando dados…'; DB=await fromEmbedded(EMBEDDED); FROM_EMB=true; if(EMB_METAS) METAS=EMB_METAS; if(EMB_TAREFAS){ TK.cad=cadFromEmb(EMB_TAREFAS.cad); TK.tasks={rows:EMB_TAREFAS.tasks.map(r=>({unb:r[0],pdv:r[1],op:r[2],gv:r[3],setor:r[4],cl:r[5],txt:EMB_TAREFAS.txt[r[6]],val:r[7],comp:r[8],dia:r[9]})),ym:EMB_TAREFAS.ym}; if(EMBEDDED.dataAt&&new Date(EMBEDDED.dataAt).toDateString()===new Date().toDateString()) TK.ped=EMB_TAREFAS.ped.map(r=>({key:r[0],prod:r[1],val:r[2]}));   /* pedidos do dia só valem no próprio dia */ TK.mes=EMB_TAREFAS.mes.map(r=>({fil:r[0],cli:r[1],prod:r[2],val:r[3]})); TK.names=EMB_TAREFAS.names; TK.ver++; } FILES=EMBEDDED.files||[]; initPeriod(); }
   await salesLoad();
-  { const v=await TKSTORE.getRaw('metas'); if(v&&v.metas&&!(EMBEDDED&&EMBEDDED.dataAt&&v.at<EMBEDDED.dataAt)) METAS=v.metas; }
+  { const v=await TKSTORE.getRaw('metas'); if(v&&v.metas&&!(EMBEDDED&&EMBEDDED.dataAt&&v.at<EMBEDDED.dataAt)){ METAS=v.metas; METAS_AT=v.at; } }
   await tkLoadSaved();
   await esLoad(); if(esFreezeCusto()) await esSave();
   render();
