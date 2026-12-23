@@ -173,20 +173,33 @@ tr.tog td:first-child{cursor:pointer}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 #tabAnal .tablewrap{max-height:560px}
 details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px}
-#matTable .grpHead th{position:static;font-size:11px;padding:6px 8px;text-align:center;letter-spacing:.08em}
-#matTable .grpHead .gAc{background:#e8eef7;color:var(--brand)}
-#matTable .grpHead .gPd{background:var(--brand-y);color:#3a2a00;border-radius:8px 8px 0 0}
-#matTable .grpHead th:first-child{background:transparent}
-#matTable thead tr:nth-child(2) th{position:static}
-#matTable thead tr:nth-child(2) th.pd{background:#c99410;color:#fff}
-#matTable td.pd{background:#fff8e1}
-#matTable tr.lv0 td.pd{background:#ffefbf}
-#matTable .pd1{border-left:3px solid var(--brand-y)}
-#matTable{table-layout:fixed;width:100%}
-#matTable thead tr:nth-child(2) th:not(:first-child),#matTable tbody td:not(:first-child){text-align:center;padding-left:6px;padding-right:6px}
-#matTable .grpHead th:first-child,#matTable thead tr:nth-child(2) th:first-child,#matTable tbody td:first-child{width:28%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#matTable thead tr:nth-child(2) th{white-space:normal;line-height:1.2;vertical-align:middle}
-@media (prefers-color-scheme: dark){#matTable td.pd{background:#2e2610}#matTable tr.lv0 td.pd{background:#3a3014}#matTable .grpHead .gAc{background:#1d2a3d;color:#9cc2f0}}
+#matTable .grpHead th,
+#matPrev .grpHead th{position:static;font-size:11px;padding:6px 8px;text-align:center;letter-spacing:.08em}
+#matTable .grpHead .gAc,
+#matPrev .grpHead .gAc{background:#e8eef7;color:var(--brand)}
+#matTable .grpHead .gPd,
+#matPrev .grpHead .gPd{background:var(--brand-y);color:#3a2a00;border-radius:8px 8px 0 0}
+#matTable .grpHead th:first-child,
+#matPrev .grpHead th:first-child{background:transparent}
+#matTable thead tr:nth-child(2) th,
+#matPrev thead tr:nth-child(2) th{position:static}
+#matTable thead tr:nth-child(2) th.pd,
+#matPrev thead tr:nth-child(2) th.pd{background:#c99410;color:#fff}
+#matTable td.pd,
+#matPrev td.pd{background:#fff8e1}
+#matTable tr.lv0 td.pd,
+#matPrev tr.lv0 td.pd{background:#ffefbf}
+#matTable .pd1,
+#matPrev .pd1{border-left:3px solid var(--brand-y)}
+#matTable,
+#matPrev{table-layout:fixed;width:100%}
+#matTable thead tr:nth-child(2) th:not(:first-child),#matTable tbody td:not(:first-child),
+#matPrev thead tr:nth-child(2) th:not(:first-child),#matPrev tbody td:not(:first-child){text-align:center;padding-left:6px;padding-right:6px}
+#matTable .grpHead th:first-child,#matTable thead tr:nth-child(2) th:first-child,#matTable tbody td:first-child,
+#matPrev .grpHead th:first-child,#matPrev thead tr:nth-child(2) th:first-child,#matPrev tbody td:first-child{width:28%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#matTable thead tr:nth-child(2) th,
+#matPrev thead tr:nth-child(2) th{white-space:normal;line-height:1.2;vertical-align:middle}
+@media (prefers-color-scheme: dark){#matTable td.pd,#matPrev td.pd{background:#2e2610}#matTable tr.lv0 td.pd,#matPrev tr.lv0 td.pd{background:#3a3014}#matTable .grpHead .gAc,#matPrev .grpHead .gAc{background:#1d2a3d;color:#9cc2f0}}
 #opRes .grpHead th{position:static;font-size:11px;padding:6px 8px;text-align:center;letter-spacing:.08em}
 #matOpo .grpHead th{position:static;font-size:11px;padding:6px 8px;text-align:center;letter-spacing:.08em}
 #opRes .grpHead .gAc{background:#e8eef7;color:var(--brand)}
@@ -609,6 +622,11 @@ D-1 e M-1 são automáticos.">ⓘ</span>
         <div class="row" id="matFilters" style="margin-top:10px;align-items:flex-end"></div>
         <div class="kpis" id="matKpis" style="margin-top:12px"></div>
         <div class="tablewrap" style="max-height:none;margin-top:6px"><table id="matTable"></table></div>
+        <div id="matPrevBox" hidden style="margin-top:20px">
+          <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><h3 id="matPrevT" style="margin:0;font-size:16px;color:var(--brand)"></h3><span class="muted small" id="matPrevS"></span></div>
+          <div class="kpis" id="matPrevK" style="margin-top:10px"></div>
+          <div class="tablewrap" style="max-height:none;margin-top:6px"><table id="matPrev"></table></div>
+        </div>
       </section>
       <section class="card">
         <h2 id="matOpoTitle">🎯 Oportunidades da rota de hoje</h2>
@@ -2292,6 +2310,7 @@ function renderTarefas(){
       if(ssOk) tkSnapSave(k,snp); else TK_SNAPTMP={k,v:snp}; } }
   if(TK_SNAPTMP&&tkSnapAll()[TK_SNAPTMP.k]) TK_SNAPTMP=null;
   { const box=document.getElementById('tkPrevBox'), S=Object.assign(tkSnapAll(),TK_SNAPTMP?{[TK_SNAPTMP.k]:TK_SNAPTMP.v}:{}), ym=`${y}-${String(m).padStart(2,'0')}`, k=Object.keys(S).filter(x=>x<tdISO&&x.slice(0,7)===ym).sort().pop();
+    TK_LAST.prev=k?{k,sn:S[k]}:null;
     if(!k) box.hidden=true;
     else { const sn=S[k], dd=k.slice(8,10)+'/'+k.slice(5,7), wd=['dom','seg','ter','qua','qui','sex','sáb'][new Date(k+'T12:00').getDay()];
       const ft=tkFOn?tkFiltTree(sn.tree):sn.tree, R2=tkBuild(ft,sn.DU);
@@ -2573,6 +2592,40 @@ function tkFiltersUI(tree){
 }
 const tkFPass=F=>['op','gv','rn'].every(d=>!TKF[d]||!TKF[d].size||TKF[d].has(String(F[d])));
 document.querySelectorAll('#matLvl button').forEach(b=>b.onclick=()=>{MAT.lvl=b.dataset.l;render();});
+// Resultado do dia anterior na Matinal (mesma foto do Fechamento do dia anterior), com os filtros e o nível da Matinal
+function matPrevRender(fl){
+  const box=document.getElementById('matPrevBox'), P=TK_LAST&&TK_LAST.prev; if(!P){ box.hidden=true; return; }
+  const {k,sn}=P, DU=sn.DU, dd=k.slice(8,10)+'/'+k.slice(5,7), wd=['dom','seg','ter','qua','qui','sex','sáb'][new Date(k+'T12:00').getDay()];
+  const n0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), n1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+  const leaves=[]; for(const op of Object.keys(sn.tree)) for(const gv of Object.keys(sn.tree[op])) for(const r of sn.tree[op][gv]) leaves.push({op,gv,...r});
+  const sel=leaves.filter(x=>['op','gv','rn'].every(d=>!MAT.f[d]||!MAT.f[d].size||MAT.f[d].has(String(x[d]))));
+  const sum=l=>{ const o={meta:0,tt:0,val:0,hoje:0}; l.forEach(x=>{o.meta+=x.meta;o.tt+=x.tt;o.val+=x.val;o.hoje+=x.hoje||0;}); o.pct=o.meta?o.val/o.meta:null; o.mn=DU.rest>0?Math.max(0,o.meta-o.val)/DU.rest:null; o.gap=o.mn!=null?o.hoje-o.mn:null; o.amn=o.mn?o.hoje/o.mn:null; return o; };
+  const T=sum(sel);
+  document.getElementById('matPrevT').textContent=`📅 Resultado de ontem · ${wd} ${dd}`;
+  document.getElementById('matPrevS').textContent=`fechamento do dia ${dd}${sn.at?' ('+(sn.rec?'Cora das ':'última atualização ')+new Date(sn.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+')':''} · M.N do dia = (meta − validadas) ÷ ${DU.rest} dias úteis restantes naquele dia`;
+  const up=T.gap!=null&&T.gap>=0;
+  document.getElementById('matPrevK').innerHTML=`
+    <div class="kpi"><div class="l">Feitas em ${dd}</div><div class="v ${up?'up':'down'}">${n0(T.hoje)}</div><div class="s">tarefas completadas no dia</div></div>
+    <div class="kpi"><div class="l">M.N do dia</div><div class="v">${n1(T.mn)}</div><div class="s">o que precisava fazer</div></div>
+    <div class="kpi"><div class="l">% da M.N</div><div class="v ${up?'up':'down'}">${pc(T.amn)}</div><div class="s">feitas ÷ M.N</div></div>
+    <div class="kpi"><div class="l">GAP do dia</div><div class="v ${up?'up':'down'}">${T.gap==null?'—':(T.gap>=0?'▲ +':'▼ ')+n1(Math.abs(T.gap))}</div><div class="s">feitas − M.N</div></div>
+    <div class="kpi"><div class="l">Validadas até ${dd}</div><div class="v">${n0(T.val)}</div><div class="s">${pc(T.pct)} da meta</div></div>`;
+  const row=(cls,name,o,pad)=>`<tr class="${cls}"><td style="padding-left:${pad}px">${name}</td><td>${o.meta?n0(o.meta):'—'}</td><td>${n0(o.val)}</td><td class="${o.pct==null?'':(o.pct>=1?'up':'down')}">${pc(o.pct)}</td><td class="pd pd1">${n1(o.mn)}</td><td class="pd"><b>${n0(o.hoje)}</b></td><td class="pd ${o.amn==null?'':(o.amn>=1?'up':'down')}">${pc(o.amn)}</td><td class="pd ${o.gap==null?'':(o.gap>=0?'up':'down')}"><b>${o.gap==null?'—':(o.gap>=0?'▲ +':'▼ ')+n1(Math.abs(o.gap))}</b></td></tr>`;
+  const first=MAT.lvl==='op'?'Operação':(MAT.lvl==='gv'?'GV':'Operação / GV / RN');
+  let h='<colgroup><col style="width:30%">'+'<col style="width:10%">'.repeat(7)+`</colgroup><thead><tr class="grpHead"><th></th><th colspan="3" class="gAc">Acumulado até ${dd}</th><th colspan="4" class="gPd">📅 Resultado do dia ${dd}</th></tr><tr><th>${first}</th><th>Meta</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd">Feitas</th><th class="pd">% M.N</th><th class="pd">GAP</th></tr></thead><tbody>`;
+  if(sel.length) h+=row('lv0','<b>'+(fl&&fl.length?'Total selecionado':'Cobeb Total')+'</b>',T,12);
+  const ops=['PM','LP','AB',...Object.keys(sn.tree).filter(o=>!['PM','LP','AB'].includes(o))].filter(o=>sel.some(x=>x.op===o)), byNum=(a,b)=>+a-+b;
+  if(MAT.lvl==='op') ops.forEach(op=>{ h+=row('lv1',esc(opLongTK[op]||op),sum(sel.filter(x=>x.op===op)),14); });
+  else if(MAT.lvl==='gv') [...new Set(sel.map(x=>String(x.gv)))].sort(byNum).forEach(gv=>{ const l=sel.filter(x=>String(x.gv)===gv), o=[...new Set(l.map(x=>x.op))];
+      h+=row('lv1',esc(opGvLbl(gv))+` <span class="muted small" style="font-weight:500">· ${esc(o.join(' + '))}</span>`,sum(l),14); });
+  else ops.forEach(op=>{ const lo=sel.filter(x=>x.op===op); h+=row('lv1','<b>'+esc(opLongTK[op]||op)+'</b>',sum(lo),14);
+      [...new Set(lo.map(x=>String(x.gv)))].sort(byNum).forEach(gv=>{ const lg=lo.filter(x=>String(x.gv)===gv); h+=row('lv2',esc(opGvLbl(gv)),sum(lg),30);
+        lg.sort((a,b)=>+a.rn-+b.rn).forEach(r=>{ h+=row('lv3',esc(opRnLbl(r.rn)),sum([r]),50); }); }); });
+  if(!sel.length) h+='<tr><td colspan="8" class="muted">Nenhum RN com esses filtros.</td></tr>';
+  document.getElementById('matPrev').innerHTML=h+'</tbody>'; box.hidden=false;
+  MAT_PREV={k,dd,wd,T,html:h+'</tbody>',sub:document.getElementById('matPrevS').textContent};
+}
+let MAT_PREV=null;
 function renderMatinal(){
   const L=TK_LAST; if(!L){ document.getElementById('matTable').innerHTML=''; return; }
   const {ritmo,DU,tree}=L, n0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), n1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>v==null?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
@@ -2616,6 +2669,7 @@ function renderMatinal(){
         lg.sort((a,b)=>+a.rn-+b.rn).forEach(r=>{ h+=row('lv3',esc(opRnLbl(r.rn)),sum([r]),50); }); }); });
   if(!sel.length) h+='<tr><td colspan="7" class="muted">Nenhum RN com esses filtros.</td></tr>';
   document.getElementById('matTable').innerHTML=h+'</tbody>';
+  matPrevRender(fl);
   // planificador completo embaixo, já com os filtros da Matinal e o dia de hoje
   if(TK.tasks){
     tkmPlace(true);
@@ -2674,6 +2728,8 @@ document.getElementById('matHtml').onclick=()=>{
     let k=''; if(F.st==='Pendente'&&!t.semProd&&t.qtd!=null&&t.real!=null){ const gap=t.qtd-t.real; if(gap>0){ if(t.fat){ if(t.real/t.qtd>=0.7) k='fat'; } else if(gap<=1) k='f1'; else if(gap<=2) k='f2'; } }
     return [F.op,String(F.gv),String(F.rn),F.dia,String(t.pdv),dN.i(pdvName(t)),F.ind,F.cl||'',F.st,F.dif,dB.i(t.difBy||''),t.qtd==null?'':(t.fat?fmtR(t.real||0)+' / '+fmtR(t.qtd):(t.real??0)+' / '+t.qtd),dT.i(t.txt),k]; });
   const D={names:dN.a,txts:dT.a,difBys:dB.a,diasSel:dias,gerado:hoje.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}),dia:diaLbl,du:{pas:DU.pas,tot:DU.tot,rest:DU.rest},ritmo,leaves,tasks,opOrd:['PM','LP','AB']};
+  { const P=L.prev; if(P){ const sn=P.sn, lv=[]; for(const op of Object.keys(sn.tree)) for(const gv of Object.keys(sn.tree[op])) for(const r of sn.tree[op][gv]) lv.push({op,gv:String(gv),rn:String(r.rn),meta:r.meta,val:r.val,hoje:r.hoje||0});
+      D.prev={dd:P.k.slice(8,10)+'/'+P.k.slice(5,7),wd:['dom','seg','ter','qua','qui','sex','sáb'][new Date(P.k+'T12:00').getDay()],rest:sn.DU.rest,at:sn.at?new Date(sn.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'',leaves:lv}; } }
   const logo=document.querySelector('header h1 img'), logoSrc=logo?logo.src:'';
   const css=`*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f3f5f9;color:#1b2333}
 header{background:#fff;border-bottom:4px solid #f0ba22;padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}header img{height:34px}
@@ -2745,6 +2801,19 @@ function render(){
       if(!r){ h+=row('l2',gn,sum(lg)); oh+=orow('l2',gn,osum(og)); }
       lg.sort((a,b)=>+a.rn-+b.rn).forEach(x=>{ const rn='RN '+x.rn+(x.rnN?' · '+x.rnN:''); h+=row('l3',rn,sum([x])); oh+=orow('l3',rn,osum(og.filter(y=>y.rn===x.rn))); }); }); });
   document.getElementById('tb').innerHTML=h; document.getElementById('ob').innerHTML=oh;
+  if(D.prev){ const P=D.prev, PL=P.leaves.filter(f), ps=l=>{const q={meta:0,val:0,hoje:0};l.forEach(x=>{q.meta+=x.meta;q.val+=x.val;q.hoje+=x.hoje;});q.pct=q.meta?q.val/q.meta:null;q.mn=P.rest>0?Math.max(0,q.meta-q.val)/P.rest:null;q.gap=q.mn!=null?q.hoje-q.mn:null;q.amn=q.mn?q.hoje/q.mn:null;return q;};
+    const gp=v=>v==null?'—':(v>=0?'▲ +':'▼ ')+n1(Math.abs(v)), cl=v=>v==null?'':(v>=0?'up':'down');
+    const prow=(c,n,q)=>'<tr class="'+c+'"><td>'+n+'</td><td>'+(q.meta?n0(q.meta):'—')+'</td><td>'+n0(q.val)+'</td><td class="'+(q.pct==null?'':(q.pct>=1?'up':'down'))+'">'+pc(q.pct)+'</td><td class="pd pd1">'+n1(q.mn)+'</td><td class="pd"><b>'+n0(q.hoje)+'</b></td><td class="pd '+cl(q.amn==null?null:q.amn-1)+'">'+pc(q.amn)+'</td><td class="pd '+cl(q.gap)+'"><b>'+gp(q.gap)+'</b></td></tr>';
+    const PS=ps(PL); let ph=prow('l0','<b>'+nm+'</b>',PS);
+    D.opOrd.filter(op=>PL.some(x=>x.op===op)).forEach(op=>{ const lo=PL.filter(x=>x.op===op); if(!g&&!o) ph+=prow('l1',opName[op]||op,ps(lo));
+      [...new Set(lo.map(x=>x.gv))].sort((a,b)=>+a-+b).forEach(gv=>{ const lg=lo.filter(x=>x.gv===gv), lf=D.leaves.find(x=>x.gv===gv); if(!r) ph+=prow('l2','GV '+gv+(lf&&lf.gvN?' · '+lf.gvN:''),ps(lg));
+        lg.sort((a,b)=>+a.rn-+b.rn).forEach(x=>{ const lr=D.leaves.find(y=>y.rn===x.rn); ph+=prow('l3','RN '+x.rn+(lr&&lr.rnN?' · '+lr.rnN:''),ps([x])); }); }); });
+    document.getElementById('pb').innerHTML=ph;
+    document.getElementById('pk').innerHTML='<div class="kpi"><div class="l">Feitas em '+P.dd+'</div><div class="v '+cl(PS.gap)+'">'+n0(PS.hoje)+'</div><div class="s">tarefas completadas no dia</div></div>'+
+      '<div class="kpi"><div class="l">M.N do dia</div><div class="v">'+n1(PS.mn)+'</div><div class="s">o que precisava fazer</div></div>'+
+      '<div class="kpi"><div class="l">% da M.N</div><div class="v '+cl(PS.gap)+'">'+pc(PS.amn)+'</div><div class="s">feitas ÷ M.N</div></div>'+
+      '<div class="kpi"><div class="l">GAP do dia</div><div class="v '+cl(PS.gap)+'">'+gp(PS.gap)+'</div><div class="s">feitas − M.N</div></div>'+
+      '<div class="kpi"><div class="l">Validadas até '+P.dd+'</div><div class="v">'+n0(PS.val)+'</div><div class="s">'+pc(PS.pct)+' da meta</div></div>'; }
   const mk=()=>({n:0,b:0,meta:0,val:0}), RG=new Map(), RR=new Map();
   L.forEach(l=>{ [[RG,l.gv,l],[RR,l.rn,l]].forEach(([M,id])=>{ let q=M.get(id); if(!q){q=mk();q.id=id;q.gv=l.gv;q.gvN=l.gvN;q.rnN=l.rnN;M.set(id,q);} q.meta+=l.meta; q.val+=l.val; }); });
   O.forEach(x=>{ [[RG,x.gv],[RR,x.rn]].forEach(([M,id])=>{ const q=M.get(id); if(q){q.n++; q.b+=x.b;} }); });
@@ -2788,6 +2857,9 @@ so.onchange=()=>{fillGv();fillRn();render();}; sg.onchange=()=>{fillRn();render(
 <table><colgroup><col style="width:34%"><col><col><col><col><col><col></colgroup><thead><tr class="gh"><th></th><th colspan="4" class="ga">Acumulado do mês</th><th colspan="2" class="gp">☀ Para hoje</th></tr>
 <tr><th>Operação / GV / RN</th><th>Meta</th><th>TT Tarefas</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd">Oport. baixa</th></tr></thead><tbody id="tb"></tbody></table>
 <div class="sub" style="margin-top:6px">M.N = tarefas a validar por dia útil para bater a meta (${DU.rest} dias restantes) · Oport. baixa = tarefas de dificuldade baixa nos PDVs com visita em <span class="dl"></span> (dia de visita do planificador)</div></div>
+${D.prev?`<div class="card"><h2>📅 Resultado de ontem · ${D.prev.wd} ${D.prev.dd}</h2><div class="sub">fechamento do dia ${D.prev.dd}${D.prev.at?' (última atualização '+D.prev.at+')':''} · M.N do dia = (meta − validadas) ÷ ${D.prev.rest} dias úteis restantes naquele dia</div><div class="kpis" id="pk"></div>
+<table><colgroup><col style="width:30%"><col><col><col><col><col><col><col></colgroup><thead><tr class="gh"><th></th><th colspan="3" class="ga">Acumulado até ${D.prev.dd}</th><th colspan="4" class="gp">📅 Resultado do dia ${D.prev.dd}</th></tr>
+<tr><th>Operação / GV / RN</th><th>Meta</th><th>Validadas</th><th>%</th><th class="pd pd1">M.N</th><th class="pd">Feitas</th><th class="pd">% M.N</th><th class="pd">GAP</th></tr></thead><tbody id="pb"></tbody></table></div>`:''}
 <div class="card"><h2>🎯 Oportunidades da rota · <span class="dl"></span></h2><div class="sub">Tarefas pendentes perto de concluir: falta 1 ou 2 SKUs, ou faturamento com 70% ou mais vendido</div><br>
 <table><colgroup><col style="width:34%"><col><col><col><col><col><col></colgroup><thead><tr class="gh"><th></th><th></th><th colspan="5" class="ga">Perto de concluir na rota</th></tr>
 <tr><th>Operação / GV / RN</th><th>PDVs</th><th>Falta 1 SKU</th><th>Falta 2 SKUs</th><th>Fat. ≥ 70%</th><th>Total</th><th>Dific. baixa</th></tr></thead><tbody id="ob"></tbody></table></div>
