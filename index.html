@@ -588,7 +588,7 @@ D-1 e M-1 são automáticos.">ⓘ</span>
       <div class="row" style="margin-top:12px">
         <label class="f">Dados até (dia)<input type="date" id="tkAte" style="font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"></label>
         <span class="muted small" id="tkDU" style="padding-bottom:8px"></span>
-        <label class="f" style="margin-left:auto">Contar como validada
+        <label class="f" style="margin-left:auto" hidden>Contar como validada
           <div class="seg" id="tkValSrc"><button data-v="bees">Só BEES</button><button data-v="ss">BEES + Self Service</button><button data-v="only" title="Validada = a venda do mês (Self Service) concluiu a tarefa. Tarefas que a venda não consegue medir (indústria sem produto no cadastro) ficam com o status do BEES.">Só Self Service</button></div></label>
       </div>
       <div id="tkWarn"></div>
@@ -2016,7 +2016,7 @@ async function salesLoad(){
 const TK_SAVED={};
 // validada = BEES, ou BEES + tarefas que a venda do mês (Self Service) já completou
 // modo: 'bees' (só BEES) · 'ss' (BEES + Self Service) · 'only' (só Self Service: concluída pela venda do mês; tarefa que a venda não mede fica com o status do BEES)
-let TK_VALMODE=(()=>{ try{ const m=localStorage.getItem('tkValMode'); if(m) return m; return localStorage.getItem('tkValSS')==='0'?'bees':'ss'; }catch(e){ return 'ss'; } })();
+let TK_VALMODE='only';   // BEES Force = lista de tarefas; validada ou não vem só da venda (Self Service)
 let TK_VALSS=TK_VALMODE!=='bees';
 document.addEventListener('click',e=>{ const b=e.target.closest('#tkValSrc button'); if(!b) return; TK_VALMODE=b.dataset.v; TK_VALSS=TK_VALMODE!=='bees'; try{localStorage.setItem('tkValMode',TK_VALMODE);}catch(e){} TK.ver++; render(); });
 let STORE_FAIL=false;
@@ -2200,7 +2200,7 @@ function tkCompute(){
   TK.valOff=0;
   if(TK_VALMODE==='ss'&&hasMes) for(const t of rows){ if(t.valBees!==1&&t.mesOk){ t.val=1; t.valBy='ss'; t.hoje=0; TK.valSSn++; } }
   if(TK_VALMODE==='only'&&hasMes) for(const t of rows){ const med=!t.semProd&&t.qtd!=null&&t.real!=null;
-    if(!med) continue;                                                     // sem como medir pela venda: mantém o BEES
+    if(!med){ if(t.valBees===1){ t.val=0; t.valBy='off'; TK.valOff++; } continue; }   // sem como medir pela venda: não conta como validada
     if(t.mesOk){ if(t.valBees!==1){ t.val=1; t.valBy='ss'; t.hoje=0; TK.valSSn++; } }
     else if(t.valBees===1){ t.val=0; t.valBy='off'; TK.valOff++; } }
   // Dificuldade: conversão histórica do mesmo modelo de tarefa (validadas ÷ criadas); <30 tarefas usa a conversão da indústria
@@ -2295,7 +2295,7 @@ function renderTarefas(){
   document.querySelectorAll('#tkValSrc button').forEach(b=>b.classList.toggle('on',b.dataset.v===TK_VALMODE));
   document.getElementById('tkKpis').innerHTML=`
     <div class="kpi"><div class="l">Meta validadas ${MESES[m-1]}</div><div class="v">${f0(TT.meta)}</div><div class="s">${f0(TT.tt)} tarefas criadas</div></div>
-    <div class="kpi"><div class="l">Validadas${TK.mes?({ss:' (BEES + Self Service)',only:' (só Self Service)'}[TK_VALMODE]||''):''}</div><div class="v">${f0(TT.val)}</div><div class="s"><span class="${TT.pct>=1?'up':'down'}">${pc(TT.pct)} da meta</span> · ritmo ideal ${pc(ritmo)}${TK.mes&&!tkFOn&&TK_VALMODE==='ss'?`<br>${f0(TT.val-TK.valSSn)} no BEES + ${f0(TK.valSSn)} pelo Self Service`:''}${TK.mes&&!tkFOn&&TK_VALMODE==='only'?`<br>pela venda do mês · ${f0(TK.valOff)} validadas no BEES que a venda não fecha ficaram de fora`:''}</div></div>
+    <div class="kpi"><div class="l">Validadas${TK.mes?({ss:' (BEES + Self Service)',only:' (pelo Self Service)'}[TK_VALMODE]||''):''}</div><div class="v">${f0(TT.val)}</div><div class="s"><span class="${TT.pct>=1?'up':'down'}">${pc(TT.pct)} da meta</span> · ritmo ideal ${pc(ritmo)}${TK.mes&&!tkFOn&&TK_VALMODE==='ss'?`<br>${f0(TT.val-TK.valSSn)} no BEES + ${f0(TK.valSSn)} pelo Self Service`:''}${TK.mes&&!tkFOn&&TK_VALMODE==='only'?`<br>pela venda do mês · ${f0(TK.valOff)} validadas no BEES que a venda não fecha ficaram de fora`:''}</div></div>
     <div class="kpi"><div class="l">Hoje (parcial)</div><div class="v">${f0(TT.hoje)}</div><div class="s">tarefas completadas pelos pedidos do dia</div></div>
     <div class="kpi"><div class="l">M.N por dia</div><div class="v">${f1(TT.mn)}</div><div class="s">${DU.rest} dias úteis restantes</div></div>
     <div class="kpi"><div class="l">GAP hoje</div><div class="v ${TT.gap>=0?'up':'down'}">${TT.gap==null?'—':(TT.gap>0?'+':'')+f1(TT.gap)}</div><div class="s">hoje − M.N</div></div>
