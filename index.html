@@ -540,7 +540,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 D-1 e M-1 são automáticos.">ⓘ</span>
         <label class="muted small" style="display:flex;align-items:center;gap:6px">Operação do arquivo (grade, custo e 0111)
           <select id="esUpOp" style="font:inherit;padding:4px 6px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"><option value="PM">PM</option><option value="LP">LP</option><option value="AB">Abaeté</option></select></label>
-        <input type="file" id="esFile" accept=".xlsx,.xls,.csv,.txt" multiple hidden>
+        <input type="file" id="esFile" accept=".xlsx,.xls,.csv,.txt,.inf" multiple hidden>
         <span class="muted small" id="esDU" style="margin-left:auto"></span>
       </div>
       <div id="esStatus" class="esStatus"></div>
@@ -3192,7 +3192,7 @@ function esHdr(rows,need){ for(let i=0;i<Math.min(rows.length,15);i++){ const h=
 const esCol=(h,...ks)=>{ for(const k of ks){ const j=h.indexOf(normS(k)); if(j>=0) return j; } return -1; };
 const ES_OPMAP=v=>{ const s=normS(String(v??'')); if(/abaet|^ab$|^5$/.test(s)) return 'AB'; if(/lagoa|(^|\s)lp($|\s)|^2$/.test(s)) return 'LP'; if(/para|pará|^pm$|^1$/.test(s)) return 'PM'; return null; };
 async function esUpload(file,opSel){
-  const wb=/\.(csv|txt)$/i.test(file.name)?await readCsvWb(file):XLSX.read(await file.arrayBuffer(),{type:'array'});
+  const wb=/\.(csv|txt|inf)$/i.test(file.name)?await readCsvWb(file):XLSX.read(await file.arrayBuffer(),{type:'array'});   // .csv.inf = CSV do sistema
   const got=[];
   for(const sn of wb.SheetNames){
     const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null}); let H;
