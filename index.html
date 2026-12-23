@@ -2344,7 +2344,7 @@ function renderTarefas(){
   return {rows,TT}; };
   const {rows,TT}=tkBuild(tree,DU);
   const ritmo=DU.tot?DU.pas/DU.tot:null, tend=DU.pas?TT.val/DU.pas*DU.tot:null, tendP=tend!=null&&TT.meta?tend/TT.meta:null;
-  const f0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), f1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+  const f0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), f1=v=>v==null?'—':(Math.round(v)||0).toLocaleString('pt-BR'), pc=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
   document.querySelectorAll('#tkValSrc button').forEach(b=>b.classList.toggle('on',b.dataset.v===TK_VALMODE));
   document.getElementById('tkKpis').innerHTML=`
     <div class="kpi"><div class="l">Meta validadas ${MESES[m-1]}</div><div class="v">${f0(TT.meta)}</div><div class="s">${f0(TT.tt)} tarefas criadas</div></div>
@@ -2668,7 +2668,7 @@ document.querySelectorAll('#matLvl button').forEach(b=>b.onclick=()=>{MAT.lvl=b.
 function matPrevRender(fl){
   const box=document.getElementById('matPrevBox'), P=TK_LAST&&TK_LAST.prev; if(!P){ box.hidden=true; return; }
   const {k,sn}=P, DU=sn.DU, dd=k.slice(8,10)+'/'+k.slice(5,7), wd=['dom','seg','ter','qua','qui','sex','sáb'][new Date(k+'T12:00').getDay()];
-  const n0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), n1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+  const n0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), n1=v=>v==null?'—':(Math.round(v)||0).toLocaleString('pt-BR'), pc=v=>v==null||!isFinite(v)?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
   const leaves=[]; for(const op of Object.keys(sn.tree)) for(const gv of Object.keys(sn.tree[op])) for(const r of sn.tree[op][gv]) leaves.push({op,gv,...r});
   const sel=leaves.filter(x=>['op','gv','rn'].every(d=>!MAT.f[d]||!MAT.f[d].size||MAT.f[d].has(String(x[d]))));
   const sum=l=>{ const o={meta:0,tt:0,val:0,hoje:0}; l.forEach(x=>{o.meta+=x.meta;o.tt+=x.tt;o.val+=x.val;o.hoje+=x.hoje||0;}); o.pct=o.meta?o.val/o.meta:null; o.mn=DU.rest>0?Math.max(0,o.meta-o.val)/DU.rest:null; o.gap=o.mn!=null?o.hoje-o.mn:null; o.amn=o.mn?o.hoje/o.mn:null; return o; };
@@ -2700,7 +2700,7 @@ function matPrevRender(fl){
 let MAT_PREV=null;
 function renderMatinal(){
   const L=TK_LAST; if(!L){ document.getElementById('matTable').innerHTML=''; return; }
-  const {ritmo,DU,tree}=L, n0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), n1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>v==null?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+  const {ritmo,DU,tree}=L, n0=v=>v==null?'—':Math.round(v).toLocaleString('pt-BR'), n1=v=>v==null?'—':(Math.round(v)||0).toLocaleString('pt-BR'), pc=v=>v==null?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
   document.querySelectorAll('#matLvl button').forEach(b=>b.classList.toggle('on',b.dataset.l===MAT.lvl));
   // folhas (RN) com operação e GV
   const leaves=[]; for(const op of Object.keys(tree)) for(const gv of Object.keys(tree[op])) for(const r of tree[op][gv]) leaves.push({op,gv,...r});
@@ -2780,7 +2780,7 @@ function rankData(opps,leaves,rest,ritmo){
   return {gv:fin(G),rn:fin(RN)};
 }
 function rankTableHTML(list,name){
-  const n0=v=>Math.round(v||0).toLocaleString('pt-BR'), n1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}), pc=v=>(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+  const n0=v=>Math.round(v||0).toLocaleString('pt-BR'), n1=v=>v==null?'—':(Math.round(v)||0).toLocaleString('pt-BR'), pc=v=>(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
   let h='<colgroup><col style="width:7%"><col style="width:33%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"></colgroup><thead><tr><th>#</th><th>Nome</th><th>Meta</th><th>Validadas</th><th>%</th><th>Atraso</th><th>M.N</th><th>Oport. fáceis</th></tr></thead><tbody>';
   if(!list.length) h+='<tr><td colspan="8" class="muted">Sem dados com esses filtros.</td></tr>';
   list.forEach((x,i)=>{ h+=`<tr class="${i<3?'top':''}"><td class="pos">${i<3?'🚨':(i+1)+'º'}</td><td>${name(x)}</td><td>${n0(x.meta)}</td><td>${n0(x.val)}</td><td class="${x.pct>=1?'up':'down'}"><b>${pc(x.pct)}</b></td><td class="${x.atraso>0?'down':'up'}"><b>${x.atraso>0?'−'+n0(x.atraso):'em dia'}</b></td><td>${n1(x.mn)}</td><td>${n0(x.b)}</td></tr>`; });
@@ -2827,7 +2827,7 @@ td.ac{background:#f6f9fd}td.acT{background:#eaf1fb;font-weight:700}
 @media print{header,.card{break-inside:avoid}.noprint{display:none}body{background:#fff}.card{border:0;padding:6px 0}}
 @media (max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}table{font-size:12px}}`;
   const app=`const D=${JSON.stringify(D).replace(/</g,'\\u003c')};
-const n0=v=>Math.round(v||0).toLocaleString('pt-BR'),n1=v=>v==null?'—':v.toLocaleString('pt-BR',{maximumFractionDigits:1}),pc=v=>v==null?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
+const n0=v=>Math.round(v||0).toLocaleString('pt-BR'),n1=v=>v==null?'—':(Math.round(v)||0).toLocaleString('pt-BR'),pc=v=>v==null?'—':(v*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';
 const opName={PM:'Cobeb Para de Minas',LP:'Cobeb LP',AB:'Cobeb - Abaete'};
 const so=document.getElementById('op'),sg=document.getElementById('gv'),sr=document.getElementById('rn');
 const opt=(v,t)=>'<option value="'+v+'">'+t+'</option>';
