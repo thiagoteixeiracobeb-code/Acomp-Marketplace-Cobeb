@@ -1990,7 +1990,7 @@ async function tkLoadSaved(){
   const hoje=new Date().toDateString(); let n=0;
   for(const k of ['cad','tasks','mes','ped']){
     const v=await TKSTORE.get(k); if(!v||!v.data) continue;
-    if(k==='ped'&&new Date(v.at).toDateString()!==hoje) continue;   // pedidos do dia só valem no próprio dia
+    if(k==='ped'&&new Date(v.at).toDateString()!==hoje){ TK.pedPrev={data:v.data,at:v.at,name:v.name}; continue; }   // pedidos do dia só valem no próprio dia (o de ontem serve para o fechamento)
     if(k==='tasks'&&EMBEDDED&&EMBEDDED.dataAt&&v.at<EMBEDDED.dataAt) continue;   // export do arquivo é mais novo
     TK[k]=v.data; TK.names[k]=v.name; TK_SAVED[k]=v.at; n++;
   }
@@ -2198,19 +2198,22 @@ function renderTarefas(){
   const ateDia=Math.min(last,Math.max(1,+TK.ate.slice(8,10))), DU=tkDU(y,m,ateDia);
   document.getElementById('tkDU').innerHTML=`Dias úteis: <b>${DU.tot}</b><br>Dias acumulados: <b>${DU.pas}</b>`;
   const progNew=DU.tot?DU.pas/DU.tot:0.5; if(progNew!==TK.prog||TK.pvVer!==PV.ver){ TK.prog=progNew; tkDifficulty(); }
+  const tkMkTree=(hojeCod)=>{
   // agregação por RN
   const agg=new Map(); // setor -> {tt,val,hoje,op,gv}
   // oportunidades do dia: tarefas pendentes, dificuldade Baixo, de PDVs com visita hoje
-  const hojeCod=DIA_ORD[(new Date().getDay()+6)%7];
+
   // Oport. baixa = mesmo critério das Oportunidades da rota: perto de concluir (falta 1 ou 2 SKUs, ou faturamento ≥ 70%) e dificuldade Baixo
   const isOpo=t=>{ if(t.val===1||t.hoje||t.semProd||t.qtd==null||t.real==null||t.dif!=='Baixo'||pdvDia(t)!==hojeCod) return false;
     const gap=t.qtd-t.real; if(gap<=0) return false; return t.fat? t.real/t.qtd>=0.7 : gap<=2; };
   for(const t of TK.tasks.rows){ let a=agg.get(t.setor); if(!a){a={tt:0,val:0,hoje:0,opo:0,nv:0,ops:new Map(),gv:t.gv};agg.set(t.setor,a);} a.tt++; a.val+=t.val; if((TK.mes?t.mesOk:t.ssOk)&&t.valBees!==1) a.nv++; a.hoje+=t.hoje; if(isOpo(t)) a.opo++; a.ops.set(t.op,(a.ops.get(t.op)||0)+1); }
   const rns=new Set([...agg.keys(), ...(TK.cad?[...TK.cad.rn.keys()]:[])]);
-  let tree={};
+  const tree={};
   for(const rn of rns){ const a=agg.get(rn)||{tt:0,val:0,hoje:0,opo:0,nv:0,ops:new Map(),gv:null}, c=TK.cad&&TK.cad.rn.get(rn);
     const opL=c&&c.op?c.op:([...a.ops.entries()].sort((x,y)=>y[1]-x[1])[0]||['—'])[0], op=opShortTK(opL), gv=c?c.gv:(a.gv||String(Math.floor(+rn/10)));
     tree[op]=tree[op]||{}; tree[op][gv]=tree[op][gv]||[]; tree[op][gv].push({rn,meta:c?c.meta:0,tt:a.tt,val:a.val,hoje:a.hoje,opo:a.opo,nv:a.nv}); }
+  return tree; };
+  let tree=tkMkTree(DIA_ORD[(new Date().getDay()+6)%7]);
   const fullTree=tree; tkFiltersUI(fullTree);
   // foto do quadro do dia (a última atualização do dia vira o fechamento, mostrado no dia seguinte)
   const tdISO=tkTodayISO();
@@ -2271,12 +2274,17 @@ function renderTarefas(){
   const tb=document.getElementById('tkTable'); tb.innerHTML=h+'</tbody>';
   TK_LAST={rows,isOpen,kids,vis,ritmo,DU,TT,m,y,tree:fullTree};
   // fechamento do dia anterior
+  // sem foto do dia anterior, mas com o Cora de ontem guardado: refaz o fechamento com ele
+  if(TK.pedPrev&&TK.pedPrev.data){ const d=new Date(TK.pedPrev.at), k=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    if(k<tdISO&&k.slice(0,7)===`${y}-${String(m).padStart(2,'0')}`&&!tkSnapAll()[k]){ const keep=TK.ped; TK.ped=TK.pedPrev.data; TK.ver++; tkCompute();
+      const DUp=tkDU(y,m,d.getDate()), tr=tkMkTree(DIA_ORD[(d.getDay()+6)%7]); TK.ped=keep; TK.ver++; tkCompute(); tkMkTree(DIA_ORD[(new Date().getDay()+6)%7]);
+      tkSnapSave(k,{DU:{tot:DUp.tot,pas:DUp.pas,rest:DUp.rest},tree:tr,at:TK.pedPrev.at,rec:1}); } }
   { const box=document.getElementById('tkPrevBox'), S=tkSnapAll(), ym=`${y}-${String(m).padStart(2,'0')}`, k=Object.keys(S).filter(x=>x<tdISO&&x.slice(0,7)===ym).sort().pop();
     if(!k) box.hidden=true;
     else { const sn=S[k], dd=k.slice(8,10)+'/'+k.slice(5,7), wd=['dom','seg','ter','qua','qui','sex','sáb'][new Date(k+'T12:00').getDay()];
       const ft=tkFOn?tkFiltTree(sn.tree):sn.tree, R2=tkBuild(ft,sn.DU);
       document.getElementById('tkPrevT').textContent=`Fechamento do dia anterior · ${wd} ${dd}`;
-      document.getElementById('tkPrevS').textContent=`posição no fim do dia ${dd}${sn.at?' (última atualização '+new Date(sn.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+')':''} · ${sn.DU.pas} de ${sn.DU.tot} dias úteis · Validadas ${f0(R2.TT.val)} (${pc(R2.TT.pct)}) · Resultado do dia ${f0(R2.TT.hoje)} vs M.N ${f1(R2.TT.mn)}`;
+      document.getElementById('tkPrevS').textContent=`posição no fim do dia ${dd}${sn.at?' ('+(sn.rec?'Relatório Cora importado às ':'última atualização ')+new Date(sn.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+')':''} · ${sn.DU.pas} de ${sn.DU.tot} dias úteis · Validadas ${f0(R2.TT.val)} (${pc(R2.TT.pct)}) · Resultado do dia ${f0(R2.TT.hoje)} vs M.N ${f1(R2.TT.mn)}`;
       const tp=document.getElementById('tkTablePrev'); tp.innerHTML=tkTblHtml(R2.rows,`Acumulado até ${dd}`,`☀ Resultado do dia ${dd}`).replace('<th class="pd">Hoje</th>',`<th class="pd">Dia ${dd}</th>`);
       tp.querySelectorAll('tr.tog').forEach(tr=>tr.onclick=()=>{ const id=tr.dataset.id; if(TK.open.has('ALL')) TK.open=new Set(rows.filter(r=>kids(r.id)).map(r=>r.id)); TK.open.has(id)?TK.open.delete(id):TK.open.add(id); TK.lvl=null; render(); });
       box.hidden=false; } }
