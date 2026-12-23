@@ -72,6 +72,7 @@ select,input[type=search]{font:inherit;padding:7px 9px;border:1px solid var(--bo
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:16px}
 nav .exportAll{margin-left:auto;background:var(--brand);color:#fff!important;border-radius:10px;padding:8px 14px;font-weight:700;border:0;cursor:pointer}
 nav .exportAll:hover{filter:brightness(1.1)} nav .exportAll:disabled{opacity:.6;cursor:wait}
+.esUpBtns{display:flex;gap:6px;flex-wrap:wrap}
 #tabReuniao .rnSel{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2);font-weight:600}
 #tabReuniao .rnSel select{font:inherit;font-weight:600;font-size:15px;padding:7px 10px;border:2px solid #0b4e9c;border-radius:10px;background:var(--surface);color:var(--text);min-width:240px}
 #tabReuniao .rnGrid{display:grid;grid-template-columns:1fr;gap:16px} @media(max-width:1000px){#tabReuniao .rnGrid{grid-template-columns:1fr}}
@@ -522,7 +523,13 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
   <div id="tabEstoque" hidden>
     <section class="card">
       <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap">
-        <button class="btn small" id="esUp" title="Pode selecionar vários arquivos de uma vez: o painel reconhece cada um pelo cabeçalho">⬆ Importar relatórios</button>
+        <span id="esUpBtns" class="esUpBtns">
+          <button class="btn small" data-up="grade" data-m="estoque" title="Grade 02.03.04 – CodigoProduto, SaldoDisponivel (da operação escolhida ao lado)">⬆ Grade 02.03.04</button>
+          <button class="btn small" data-up="custo" data-m="pricing estoque" title="Custo 02.05.02 – Produto, Custo Médio (da operação escolhida ao lado; Abaeté usa o custo de LP)">⬆ Custo 02.05.02</button>
+          <button class="btn small" data-up="0111" data-m="pricing estoque" title="0111 – Código, Fator, Caixas Pallet, Lastro, Ind Palmtop (da operação escolhida ao lado)">⬆ 0111</button>
+          <button class="btn small" data-up="política" data-m="pricing" title="Política 01.25.08.02 – Prod, TTV Min">⬆ Política 01.25.08.02</button>
+          <button class="btn small" data-up="venda" data-m="pricing estoque" title="Venda – Relatório Self Service (código do produto e caixas) ou o 03.05.09">⬆ Venda (Self Service)</button>
+        </span>
         <span class="muted small" style="cursor:help" title="Relatórios aceitos (o painel reconhece pelo cabeçalho):
 • Grade 02.03.04 – CodigoProduto, SaldoDisponivel (da operação escolhida)
 • Custo 02.05.02 – Produto, Custo Médio (da operação escolhida)
@@ -531,7 +538,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 • Venda do mês – Self Service com Operação, Código do produto, Quantidade e Data (ou o 03.05.09)
 
 D-1 e M-1 são automáticos.">ⓘ</span>
-        <label class="muted small" style="display:flex;align-items:center;gap:6px">Grade, custo e 0111 entram na operação
+        <label class="muted small" style="display:flex;align-items:center;gap:6px">Operação do arquivo (grade, custo e 0111)
           <select id="esUpOp" style="font:inherit;padding:4px 6px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)"><option value="PM">PM</option><option value="LP">LP</option><option value="AB">Abaeté</option></select></label>
         <input type="file" id="esFile" accept=".xlsx,.xls,.csv,.txt" multiple hidden>
         <span class="muted small" id="esDU" style="margin-left:auto"></span>
@@ -3238,15 +3245,22 @@ function esSetVend(V){
   if(P&&P.ym<V.ym&&!(ES.m1&&ES.m1.ym===P.ym&&ES.m1.auto==='relatório')) ES.m1={ym:P.ym,ops:P.ops};   // mês anterior fechado vira M-1
   ES.vend={ym:V.ym,ops:V.ops,name:V.name,at:Date.now(),date:today,day:V.day||null}; delete V.d1;
 }
-document.getElementById('esUp').onclick=()=>document.getElementById('esFile').click();
+let ES_EXP=null;   // relatório esperado pelo botão clicado
+const ES_UPN={grade:'Grade 02.03.04',custo:'Custo 02.05.02','0111':'0111','política':'Política 01.25.08.02',venda:'Venda (Self Service)'};
+document.querySelectorAll('#esUpBtns button').forEach(b=>b.onclick=()=>{ ES_EXP=b.dataset.up; const f=document.getElementById('esFile'); f.multiple=b.dataset.up==='venda'; f.click(); });
 // Estoque total: um botão por operação para o estoque (grade) da Cora
-document.querySelectorAll('#esCora button').forEach(b=>b.onclick=()=>{ document.getElementById('esUpOp').value=b.dataset.op; document.getElementById('esFile').click(); });
+document.querySelectorAll('#esCora button').forEach(b=>b.onclick=()=>{ ES_EXP='grade'; document.getElementById('esUpOp').value=b.dataset.op; document.getElementById('esFile').click(); });
 document.getElementById('esUpOp').onchange=e=>{};
 document.getElementById('esFile').onchange=async e=>{
-  const op=document.getElementById('esUpOp').value, st=document.getElementById('esStatus'); const all=[], bad=[];
+  const op=document.getElementById('esUpOp').value, st=document.getElementById('esStatus'); const all=[], bad=[], exp=ES_EXP, bak=exp?structuredClone(ES):null;
   for(const f of e.target.files){ st.textContent='Lendo '+f.name+'…'; try{ const g=await esUpload(f,op); g.length?all.push(...g):bad.push(f.name); }catch(err){ console.error(err); bad.push(f.name); } }
-  e.target.value=''; await esSave();
-  ES_MSG=(all.length?'<b class="up">✔ Atualizado: '+[...new Set(all)].join(', ')+'</b>':'')+(bad.length?` <span class="down">· Não reconhecido: ${bad.join(', ')} (veja os relatórios aceitos no ⓘ)</span>`:'');
+  e.target.value=''; ES_EXP=null;
+  const isExp=g=>!exp||(exp==='venda'?!/^(grade|custo|0111|política)/.test(g):g.startsWith(exp));
+  const other=[...new Set(all)].filter(g=>!isExp(g));
+  if(exp&&other.length){ ES=bak; esRender(); ES_MSG=`<span class="down">✖ Esse arquivo não é um ${ES_UPN[exp]} (foi reconhecido como ${other.join(', ')}). Nada foi alterado: use o botão do relatório certo.</span>`; esRender(); return; }
+  await esSave();
+  ES_MSG=(all.length?'<b class="up">✔ Atualizado: '+[...new Set(all)].join(', ')+'</b>':'')+(bad.length?` <span class="down">· Não reconhecido${exp?' como '+ES_UPN[exp]:''}: ${bad.join(', ')} (confira o relatório e as colunas no ⓘ)</span>`:'')
+    +(other.length?` <span class="down">· Atenção: o arquivo foi lido como ${other.join(', ')}, e não como ${ES_UPN[exp]}</span>`:'');
   esRender();
 };
 
@@ -3257,6 +3271,7 @@ function esGroup(rows,colN,fn,catFn){ let h='',cat=null; rows.forEach(r=>{ if(r.
 function esRender(){
   if(!ES) return; _esMI=esMediaInfo();
   // Estoque (faróis e estoque total) e Pricing (preços, ações e custo médio) usam a mesma base, cada aba com as suas visões
+  document.querySelectorAll('#esUpBtns button').forEach(b=>b.hidden=!b.dataset.m.split(' ').includes(ESV.mode));
   const okV=ES_SUB[ESV.mode]||ES_SUB.estoque; if(!okV.includes(ESV.v)) ESV.v=ES_LASTV[ESV.mode]||okV[0]; ES_LASTV[ESV.mode]=ESV.v;
   document.querySelectorAll('#esSub button').forEach(b=>b.style.display=okV.includes(b.dataset.v)?'':'none');
   const D=esDias(), v=ESV.v, isF=ES_OPS.includes(v);
