@@ -70,6 +70,8 @@ select,input[type=search]{font:inherit;padding:7px 9px;border:1px solid var(--bo
 .secTitle{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--brand);margin:26px 0 10px;padding-left:10px;border-left:4px solid var(--brand-y)}
 #tabReal > .secTitle:first-child{margin-top:4px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:16px}
+nav .exportAll{margin-left:auto;background:var(--brand);color:#fff!important;border-radius:10px;padding:8px 14px;font-weight:700;border:0;cursor:pointer}
+nav .exportAll:hover{filter:brightness(1.1)} nav .exportAll:disabled{opacity:.6;cursor:wait}
 #tabReuniao .rnSel{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-2);font-weight:600}
 #tabReuniao .rnSel select{font:inherit;font-weight:600;font-size:15px;padding:7px 10px;border:2px solid #0b4e9c;border-radius:10px;background:var(--surface);color:var(--text);min-width:240px}
 #tabReuniao .rnGrid{display:grid;grid-template-columns:1fr;gap:16px} @media(max-width:1000px){#tabReuniao .rnGrid{grid-template-columns:1fr}}
@@ -332,6 +334,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <button data-tab="reuniao">Reunião</button>
     <button disabled>GV / RN <small>em breve</small></button>
     <button disabled>Cidades e regiões <small>em breve</small></button>
+    <button id="exportAll" class="exportAll" title="Baixa um arquivo HTML com o painel e todos os dados carregados neste navegador">⬇ Gerar HTML do painel</button>
   </nav>
 </header>
 
@@ -691,6 +694,9 @@ D-1 e M-1 são automáticos.">ⓘ</span>
 </main>
 
 <script>
+// código-fonte desta página, para o botão "Gerar HTML do painel" (este é o último elemento da página)
+const SRC_HTML='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
+const EMB_STORE = /*__STORE__*/null;   // dados salvos do navegador de quem gerou o HTML (só no arquivo gerado)
 /* Dados embutidos opcionais (versão local com dados). No repositório fica vazio. */
 const EMBEDDED = /*__DATA__*/null;
 const EMB_METAS = /*__METAS__*/null;
@@ -3429,8 +3435,61 @@ document.getElementById('esXls').onclick=()=>{
 };
 { const old=document.getElementById('esXls').onclick; document.getElementById('esXls').onclick=async()=>{ const nm={PM:'Farol PM',LP:'Farol LP',AB:'Farol Abaete',ET:'Estoque total',CM:'Custo medio',NEG:'Precos e MKUP',ACO:'Acoes'}[ESV.v]; try{ await esXlsStyled(nm); }catch(e){ console.warn('Excel formatado indisponível, exportando simples',e); old(); } }; }
 
+/* ---------- Gerar HTML do painel completo (código + todos os dados salvos neste navegador) ---------- */
+const STORE_MARK='/*__'+'STORE__*/';
+function stEnc(v){
+  if(v==null||typeof v!=='object') return v;
+  if(ArrayBuffer.isView(v)){ const u=new Uint8Array(v.buffer,v.byteOffset,v.byteLength); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return {$t:v.constructor.name,b:btoa(s)}; }
+  if(v instanceof Map) return {$m:[...v.entries()].map(([k,x])=>[stEnc(k),stEnc(x)])};
+  if(v instanceof Set) return {$s:[...v].map(stEnc)};
+  if(v instanceof Date) return {$d:v.getTime()};
+  if(Array.isArray(v)) return v.map(stEnc);
+  const o={}; for(const k in v) o[k]=stEnc(v[k]); return o;
+}
+function stDec(v){
+  if(v==null||typeof v!=='object') return v;
+  if(Array.isArray(v)) return v.map(stDec);
+  if(v.$t){ const s=atob(v.b), u=new Uint8Array(s.length); for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return new (self[v.$t])(u.buffer); }
+  if(v.$m) return new Map(v.$m.map(([k,x])=>[stDec(k),stDec(x)]));
+  if(v.$s) return new Set(v.$s.map(stDec));
+  if(v.$d!=null&&Object.keys(v).length===1) return new Date(v.$d);
+  const o={}; for(const k in v) o[k]=stDec(v[k]); return o;
+}
+async function stGzB64(str){ const cs=new Blob([str]).stream().pipeThrough(new CompressionStream('gzip')); const buf=new Uint8Array(await new Response(cs).arrayBuffer());
+  let s=''; for(let i=0;i<buf.length;i+=0x8000) s+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000)); return btoa(s); }
+async function stUnGzB64(b64){ const s=atob(b64), u=new Uint8Array(s.length); for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i);
+  return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); }
+async function stAllKv(){ const db=await TKSTORE.open(); return await new Promise(res=>{ const out={}, t=db.transaction('kv','readonly'), rq=t.objectStore('kv').openCursor();
+  rq.onsuccess=()=>{ const c=rq.result; if(c){ out[c.key]=c.value; c.continue(); } }; t.oncomplete=()=>res(out); t.onerror=()=>res(out); }); }
+document.getElementById('exportAll').onclick=async()=>{
+  const bt=document.getElementById('exportAll'), lbl=bt.textContent; bt.disabled=true; bt.textContent='Gerando…';
+  try{
+    const kv=await stAllKv(), at=Date.now(), ls={}; ['tkSnaps','tkValMode'].forEach(k=>{ const v=localStorage.getItem(k); if(v!=null) ls[k]=v; });
+    const b64=await stGzB64(JSON.stringify({at,kv:stEnc(kv),ls}));
+    const i=SRC_HTML.indexOf(STORE_MARK); if(i<0) throw new Error('marcador não encontrado');
+    const j=i+STORE_MARK.length, rest=SRC_HTML.slice(j), end=rest.startsWith('null')?4:(rest[0]==='"'?rest.indexOf('"',1)+1:0);
+    const html=SRC_HTML.slice(0,j)+'"'+b64+'"'+rest.slice(end);
+    const d=new Date(), p2=n=>String(n).padStart(2,'0'), a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([html],{type:'text/html'})); a.download=`Gestao Marketplace COBEB ${p2(d.getDate())}-${p2(d.getMonth()+1)} ${p2(d.getHours())}h${p2(d.getMinutes())}.html`;
+    document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);
+  }catch(e){ alert('Não foi possível gerar o HTML: '+e.message); }
+  bt.disabled=false; bt.textContent=lbl;
+};
+// ao abrir um HTML gerado: grava os dados dele neste navegador (só o que for mais novo do que o já salvo aqui)
+async function stImport(){
+  if(!EMB_STORE) return;
+  try{ const o=JSON.parse(await stUnGzB64(EMB_STORE)); if(localStorage.getItem('storeImp')===String(o.at)) return;
+    const kv=stDec(o.kv);
+    for(const k of Object.keys(kv)){ const nv=kv[k], cur=await TKSTORE.getRaw(k); const nAt=nv&&nv.at, cAt=cur&&cur.at;
+      if(!cur||(nAt&&(!cAt||cAt<nAt))) await TKSTORE.setRaw(k,nv); }
+    if(o.ls){ if(o.ls.tkSnaps){ let S={}; try{ S=JSON.parse(localStorage.getItem('tkSnaps')||'{}')||{}; }catch(e){} const N=JSON.parse(o.ls.tkSnaps); for(const k in N) if(!S[k]||(N[k].at||0)>(S[k].at||0)) S[k]=N[k]; localStorage.setItem('tkSnaps',JSON.stringify(S)); }
+      if(o.ls.tkValMode&&!localStorage.getItem('tkValMode')) localStorage.setItem('tkValMode',o.ls.tkValMode); }
+    localStorage.setItem('storeImp',String(o.at));
+  }catch(e){ console.warn('stImport',e); }
+}
 document.querySelectorAll('nav button[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;document.querySelectorAll('nav button[data-tab]').forEach(x=>x.classList.toggle('active',x===b));render();});
 (async()=>{
+  await stImport();
   if(EMBEDDED){ document.getElementById('fileInfo').textContent='Carregando dados…'; DB=await fromEmbedded(EMBEDDED); FROM_EMB=true; if(EMB_METAS) METAS=EMB_METAS; if(EMB_TAREFAS){ TK.cad=cadFromEmb(EMB_TAREFAS.cad); TK.tasks={rows:EMB_TAREFAS.tasks.map(r=>({unb:r[0],pdv:r[1],op:r[2],gv:r[3],setor:r[4],cl:r[5],txt:EMB_TAREFAS.txt[r[6]],val:r[7],comp:r[8],dia:r[9]})),ym:EMB_TAREFAS.ym}; if(EMBEDDED.dataAt&&new Date(EMBEDDED.dataAt).toDateString()===new Date().toDateString()) TK.ped=EMB_TAREFAS.ped.map(r=>({key:r[0],prod:r[1],val:r[2]}));   /* pedidos do dia só valem no próprio dia */ TK.mes=EMB_TAREFAS.mes.map(r=>({fil:r[0],cli:r[1],prod:r[2],val:r[3]})); TK.names=EMB_TAREFAS.names; TK.ver++; } FILES=EMBEDDED.files||[]; initPeriod(); }
   await salesLoad();
   { const v=await TKSTORE.getRaw('metas'); if(v&&v.metas&&!(EMBEDDED&&EMBEDDED.dataAt&&v.at<EMBEDDED.dataAt)) METAS=v.metas; }
