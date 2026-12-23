@@ -1920,7 +1920,7 @@ function tkParseMesSS(rows){
 async function tkMesFromFile(file,wb){
   wb=wb||(/\.(csv|txt)$/i.test(file.name)?await readCsvWb(file):XLSX.read(await file.arrayBuffer(),{type:'array'}));
   for(const sn of wb.SheetNames){ const m=tkParseMesSS(XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null}));
-    if(m&&m.length){ TK.mes=m; TK.names.mes=file.name+' (Self Service)'; const at=Date.now(); const ok=await TKSTORE.set('mes',{data:m,name:TK.names.mes,at}); if(ok) TK_SAVED.mes=at; else {STORE_FAIL=true; storeWarn();} TK.ver++; return m.length; } }
+    if(m&&m.length){ tkKeepPrev('mes'); TK.mes=m; TK.names.mes=file.name+' (Self Service)'; const at=Date.now(); const ok=await TKSTORE.set('mes',{data:m,name:TK.names.mes,at}); if(ok) TK_SAVED.mes=at; else {STORE_FAIL=true; storeWarn();} TK.ver++; return m.length; } }
   return 0;
 }
 function tkParseCad(wb){
@@ -1986,11 +1986,16 @@ function storeWarn(){ if(document.getElementById('storeWarn')) return; const d=d
   d.innerHTML='⚠ Este navegador não deixou <b>gravar</b> os arquivos carregados — eles somem ao fechar o painel. Baixe o arquivo do painel e abra-o direto no <b>Edge ou Chrome</b> (clique duplo no arquivo na pasta Downloads), não pela visualização do chat.';
   document.body.insertBefore(d,document.body.firstChild.nextSibling); }
 try{ navigator.storage&&navigator.storage.persist&&navigator.storage.persist(); }catch(e){}  // kind -> data/hora em que foi salvo
+// antes de trocar o Self Service ou o Cora por um de hoje, guarda o de um dia anterior (para refazer o fechamento de ontem)
+function tkKeepPrev(k){ const at=TK_SAVED[k]; if(!TK[k]||!at||new Date(at).toDateString()===new Date().toDateString()) return;
+  TK[k+'Prev']={data:TK[k],at,name:TK.names[k]}; TKSTORE.set(k+'Prev',TK[k+'Prev']); }
 async function tkLoadSaved(){
   const hoje=new Date().toDateString(); let n=0;
+  for(const k of ['mesPrev','pedPrev']){ const v=await TKSTORE.get(k); if(v&&v.data&&new Date(v.at).toDateString()!==hoje) TK[k]=v; }
   for(const k of ['cad','tasks','mes','ped']){
     const v=await TKSTORE.get(k); if(!v||!v.data) continue;
-    if(k==='ped'&&new Date(v.at).toDateString()!==hoje){ TK.pedPrev={data:v.data,at:v.at,name:v.name}; continue; }   // pedidos do dia só valem no próprio dia (o de ontem serve para o fechamento)
+    if(k==='ped'&&new Date(v.at).toDateString()!==hoje){ if(!TK.pedPrev||TK.pedPrev.at<v.at){ TK.pedPrev={data:v.data,at:v.at,name:v.name}; TKSTORE.set('pedPrev',TK.pedPrev); } continue; }
+    if(k==='mes'&&new Date(v.at).toDateString()!==hoje&&(!TK.mesPrev||TK.mesPrev.at<v.at)) TK.mesPrev={data:v.data,at:v.at,name:v.name};   // pedidos do dia só valem no próprio dia (o de ontem serve para o fechamento)
     if(k==='tasks'&&EMBEDDED&&EMBEDDED.dataAt&&v.at<EMBEDDED.dataAt) continue;   // export do arquivo é mais novo
     TK[k]=v.data; TK.names[k]=v.name; TK_SAVED[k]=v.at; n++;
   }
@@ -2021,8 +2026,8 @@ async function tkUpload(file){
     const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null});
     let t=tkParseTasks(rows); if(t&&t.rows.length){TK.tasks=t; TK.names.tasks=file.name; save('tasks'); msg.push('tarefas'); continue;}
     let p=tkParsePed(rows); if(p&&p.length){TK.ped=p; TK.names.ped=file.name; save('ped'); msg.push('pedidos do dia'); continue;}
-    let m=tkParseMes(rows); if(m&&m.length){TK.mes=m; TK.names.mes=file.name; save('mes'); msg.push('vendas do mês'); continue;}
-    m=tkParseMesSS(rows); if(m&&m.length){TK.mes=m; TK.names.mes=file.name+' (Self Service)'; save('mes'); msg.push('vendas do mês (Self Service)'); continue;}
+    let m=tkParseMes(rows); if(m&&m.length){tkKeepPrev('mes'); TK.mes=m; TK.names.mes=file.name; save('mes'); msg.push('vendas do mês'); continue;}
+    m=tkParseMesSS(rows); if(m&&m.length){tkKeepPrev('mes'); TK.mes=m; TK.names.mes=file.name+' (Self Service)'; save('mes'); msg.push('vendas do mês (Self Service)'); continue;}
   }
   TK.ver++;
   if(!msg.length) alert('Não reconheci o arquivo '+file.name+'. Esperado: export de tarefas do BEES Force, pedidos do dia (Cora), Self Service com código do produto, 03.05.09 ou cadastro.');
@@ -2276,15 +2281,18 @@ function renderTarefas(){
   // fechamento do dia anterior
   // sem foto do dia anterior, mas com o Cora de ontem guardado: refaz o fechamento com ele
   if(TK.pedPrev&&TK.pedPrev.data){ const d=new Date(TK.pedPrev.at), k=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-    if(k<tdISO&&k.slice(0,7)===`${y}-${String(m).padStart(2,'0')}`&&!tkSnapAll()[k]){ const keep=TK.ped; TK.ped=TK.pedPrev.data; TK.ver++; tkCompute();
-      const DUp=tkDU(y,m,d.getDate()), tr=tkMkTree(DIA_ORD[(d.getDay()+6)%7]); TK.ped=keep; TK.ver++; tkCompute(); tkMkTree(DIA_ORD[(new Date().getDay()+6)%7]);
-      tkSnapSave(k,{DU:{tot:DUp.tot,pas:DUp.pas,rest:DUp.rest},tree:tr,at:TK.pedPrev.at,rec:1}); } }
+    if(k<tdISO&&k.slice(0,7)===`${y}-${String(m).padStart(2,'0')}`&&!tkSnapAll()[k]){
+      // Self Service do mesmo dia do Cora: o atual, se ainda não foi trocado hoje; senão o guardado de antes
+      const mesHoje=TK_SAVED.mes&&new Date(TK_SAVED.mes).toDateString()===new Date().toDateString(), mp=mesHoje?TK.mesPrev:null, ssOk=!mesHoje||!!mp;
+      const keepP=TK.ped, keepM=TK.mes; TK.ped=TK.pedPrev.data; if(mp) TK.mes=mp.data; TK.ver++; tkCompute();
+      const DUp=tkDU(y,m,d.getDate()), tr=tkMkTree(DIA_ORD[(d.getDay()+6)%7]); TK.ped=keepP; TK.mes=keepM; TK.ver++; tkCompute();
+      tkSnapSave(k,{DU:{tot:DUp.tot,pas:DUp.pas,rest:DUp.rest},tree:tr,at:TK.pedPrev.at,rec:1,ssAt:mp?mp.at:(TK_SAVED.mes||null),ssOk}); } }
   { const box=document.getElementById('tkPrevBox'), S=tkSnapAll(), ym=`${y}-${String(m).padStart(2,'0')}`, k=Object.keys(S).filter(x=>x<tdISO&&x.slice(0,7)===ym).sort().pop();
     if(!k) box.hidden=true;
     else { const sn=S[k], dd=k.slice(8,10)+'/'+k.slice(5,7), wd=['dom','seg','ter','qua','qui','sex','sáb'][new Date(k+'T12:00').getDay()];
       const ft=tkFOn?tkFiltTree(sn.tree):sn.tree, R2=tkBuild(ft,sn.DU);
       document.getElementById('tkPrevT').textContent=`Fechamento do dia anterior · ${wd} ${dd}`;
-      document.getElementById('tkPrevS').textContent=`posição no fim do dia ${dd}${sn.at?' ('+(sn.rec?'Relatório Cora importado às ':'última atualização ')+new Date(sn.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+')':''} · ${sn.DU.pas} de ${sn.DU.tot} dias úteis · Validadas ${f0(R2.TT.val)} (${pc(R2.TT.pct)}) · Resultado do dia ${f0(R2.TT.hoje)} vs M.N ${f1(R2.TT.mn)}`;
+      document.getElementById('tkPrevS').textContent=`posição no fim do dia ${dd}${sn.at?' ('+(sn.rec?'Relatório Cora importado às ':'última atualização ')+new Date(sn.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(sn.rec&&sn.ssAt?' · Self Service de '+new Date(sn.ssAt).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}):'')+')':''}${sn.rec&&sn.ssOk===false?' · ⚠ usando o Self Service de hoje (o de ontem não estava guardado)':''} · ${sn.DU.pas} de ${sn.DU.tot} dias úteis · Validadas ${f0(R2.TT.val)} (${pc(R2.TT.pct)}) · Resultado do dia ${f0(R2.TT.hoje)} vs M.N ${f1(R2.TT.mn)}`;
       const tp=document.getElementById('tkTablePrev'); tp.innerHTML=tkTblHtml(R2.rows,`Acumulado até ${dd}`,`☀ Resultado do dia ${dd}`).replace('<th class="pd">Hoje</th>',`<th class="pd">Dia ${dd}</th>`);
       tp.querySelectorAll('tr.tog').forEach(tr=>tr.onclick=()=>{ const id=tr.dataset.id; if(TK.open.has('ALL')) TK.open=new Set(rows.filter(r=>kids(r.id)).map(r=>r.id)); TK.open.has(id)?TK.open.delete(id):TK.open.add(id); TK.lvl=null; render(); });
       box.hidden=false; } }
