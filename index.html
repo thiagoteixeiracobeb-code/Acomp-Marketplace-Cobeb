@@ -529,10 +529,9 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <section class="card">
       <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap">
         <span id="esUpBtns" class="esUpBtns">
-          <button class="btn small" data-up="custo" data-m="pricing estoque" title="Custo 02.05.02 – Produto, Custo Médio (da operação escolhida ao lado; Abaeté usa o custo de LP)">⬆ Custo 02.05.02</button>
-          <button class="btn small" data-up="0111" data-m="pricing estoque" title="0111 – Código, Fator, Caixas Pallet, Lastro, Ind Palmtop (da operação escolhida ao lado)">⬆ 0111</button>
-          <span class="esCuM" data-m="pricing"><button class="btn small" data-up="custo" data-cuym="1" title="02.05.02 do fechamento de um mês: o MKUP real daquele mês passa a usar esse custo">⬆ Custo de mês fechado</button><select id="esCuYm" title="Mês do 02.05.02"></select></span>
-          <button class="btn small" data-up="política" data-m="pricing" title="Política 01.25.08.02 – Prod, TTV Min">⬆ Política 01.25.08.02</button>
+          <button class="btn small" data-up="custo" data-m="pricing estoque" title="Custo 02.05.02 – Produto, Custo Médio (da operação escolhida ao lado; Abaeté usa o custo de LP)">⬆ 02.05.02 Custo médio</button>
+          <button class="btn small" data-up="0111" data-m="pricing estoque" title="0111 – Código, Fator, Caixas Pallet, Lastro, Ind Palmtop (da operação escolhida ao lado)">⬆ 01.11 Produtos</button>
+          <button class="btn small" data-up="política" data-m="pricing" title="Política 01.25.08.02 – Prod, TTV Min">⬆ 01.25.08.02 Política</button>
           <button class="btn small" data-up="venda" data-m="pricing estoque" title="Venda – Relatório Self Service (código do produto e caixas) ou o 03.05.09">⬆ Venda (Self Service)</button>
         </span>
         <span class="muted small" style="cursor:help" title="Relatórios aceitos (o painel reconhece pelo cabeçalho):
@@ -580,7 +579,7 @@ D-1 e M-1 são automáticos.">ⓘ</span>
       <div class="row" style="align-items:center;gap:10px">
         <button class="btn small" id="tkUpTasks" title="Export de tarefas do BEES Force (Dez/26, operações, cluster Marketplace). O 03.05.09 (vendas do mês) também pode ser carregado aqui: o painel reconhece sozinho.">⬆ Tarefas Bees Force</button>
         <button class="btn small" id="tkUpPed" title="Relatório de pedidos do dia (o mesmo colado na aba cora)">⬆ Relatório Cora</button>
-        <button class="btn small" id="tkUpCad" title="Cadastro: RNs, nomes, metas, tarefas×indústria e produtos">⬆ Importar Metas</button>
+        <button class="btn small" id="tkUpCad" title="Metas: faturamento e cadastro/metas de tarefas (RNs, nomes, metas, tarefas×indústria e produtos) — o painel reconhece cada arquivo">⬆ Metas</button>
         <input type="file" id="tkFile" accept=".xlsx,.xls,.csv,.txt" multiple hidden>
         <button class="btn small" id="tkListBtn" style="margin-left:auto;background:var(--brand-y);color:#1a1a1a">📋 Planificador tarefas</button>
         <span class="muted small" id="tkInfo" style="flex-basis:100%"></span>
@@ -701,7 +700,7 @@ D-1 e M-1 são automáticos.">ⓘ</span>
   </div>
 
   <div class="card empty" id="emptyState">
-    Carregue o <b>Relatório Self Service</b> na aba <b>Faturamento</b> (botão ⬆ Relatório Self Service, ao lado de Importar Metas) para ver o Real vs Ano Anterior.
+    Carregue o <b>Relatório Self Service</b> na aba <b>Faturamento</b> (botão ⬆ Relatório Self Service, ao lado de Metas) para ver o Real vs Ano Anterior.
   </div>
 </main>
 
@@ -1522,8 +1521,9 @@ document.getElementById('fileMetas').onchange=async e=>{
   for(const f of e.target.files){
     try{
       const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
-      METAS=parseMetas(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null}),f.name);
-      TKSTORE.setRaw('metas',{at:Date.now(),metas:METAS}).then(ok=>{ if(!ok){STORE_FAIL=true; storeWarn();} });
+      let M=null; try{ M=parseMetas(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null}),f.name); }catch(e){}
+      if(M){ METAS=M; TKSTORE.setRaw('metas',{at:Date.now(),metas:METAS}).then(ok=>{ if(!ok){STORE_FAIL=true; storeWarn();} }); }
+      else await tkUpload(f);   // não é meta de faturamento: cadastro / metas de tarefas
     }catch(err){alert('Erro ao ler metas ('+f.name+'): '+err.message);}
   }
   e.target.value=''; render();
@@ -2071,7 +2071,8 @@ async function tkUpload(file){
   TK.ver++;
   if(!msg.length) alert('Não reconheci o arquivo '+file.name+'. Esperado: export de tarefas do BEES Force, pedidos do dia (Cora), Self Service com código do produto, 03.05.09 ou cadastro.');
 }
-['tkUpTasks','tkUpPed','tkUpCad'].forEach(id=>document.getElementById(id).onclick=()=>document.getElementById('tkFile').click());
+['tkUpTasks','tkUpPed'].forEach(id=>document.getElementById(id).onclick=()=>document.getElementById('tkFile').click());
+document.getElementById('tkUpCad').onclick=()=>document.getElementById('fileMetas').click();   // mesmo botão Metas do Faturamento
 document.getElementById('tkFile').onchange=async e=>{ for(const f of e.target.files){ try{await tkUpload(f);}catch(err){alert('Erro em '+f.name+': '+err.message);} } e.target.value=''; render(); };
 document.getElementById('tkAte').onchange=e=>{TK.ate=e.target.value;TK.ateAuto=false;render();};
 document.querySelectorAll('#tkLvl button').forEach(b=>b.onclick=()=>{TK.lvl=b.dataset.l; TK.grp=b.dataset.l==='op'?'op':'gv'; TK.open=new Set(b.dataset.l==='rn'?['ALL']:['TT']); render();});
@@ -3264,9 +3265,9 @@ function esSetVend(V){
   ES.vend={ym:V.ym,ops:V.ops,name:V.name,at:Date.now(),date:today,day:V.day||null}; delete V.d1;
 }
 let ES_EXP=null;   // relatório esperado pelo botão clicado
-const ES_UPN={grade:'Grade 02.03.04',custo:'Custo 02.05.02','0111':'0111','política':'Política 01.25.08.02',venda:'Venda (Self Service)'};
+const ES_UPN={grade:'Estoque Cora',custo:'02.05.02 Custo médio','0111':'01.11 Produtos','política':'01.25.08.02 Política',venda:'Venda (Self Service)'};
 let ES_CUYM=null;
-document.querySelectorAll('#esUpBtns button').forEach(b=>b.onclick=()=>{ ES_EXP=b.dataset.up; ES_CUYM=b.dataset.cuym?+document.getElementById('esCuYm').value:null; const f=document.getElementById('esFile'); f.multiple=b.dataset.up==='venda'; f.click(); });
+document.querySelectorAll('#esUpBtns button').forEach(b=>b.onclick=()=>{ ES_EXP=b.dataset.up; ES_CUYM=null; const f=document.getElementById('esFile'); f.multiple=b.dataset.up==='venda'; f.click(); });
 // Estoque total: um botão por operação para o estoque (grade) da Cora
 document.querySelectorAll('#esCora button').forEach(b=>b.onclick=()=>{ ES_EXP='grade'; document.getElementById('esUpOp').value=b.dataset.op; document.getElementById('esFile').click(); });
 document.getElementById('esUpOp').onchange=e=>{};
@@ -3291,7 +3292,7 @@ function esRender(){
   if(!ES) return; _esMI=esMediaInfo();
   // Estoque (faróis e estoque total) e Pricing (preços, ações e custo médio) usam a mesma base, cada aba com as suas visões
   document.querySelectorAll('#esUpBtns [data-m]').forEach(b=>b.hidden=!b.dataset.m.split(' ').includes(ESV.mode));
-  { const sel=document.getElementById('esCuYm'), now=new Date(), cur=now.getFullYear()*100+now.getMonth()+1, l=[]; for(let y=Math.floor(cur/100);y>=Math.floor(cur/100)-1;y--) for(let m=12;m>=1;m--){ const ym=y*100+m; if(ym<cur) l.push(ym); }
+  if(document.getElementById('esCuYm')){ const sel=document.getElementById('esCuYm'), now=new Date(), cur=now.getFullYear()*100+now.getMonth()+1, l=[]; for(let y=Math.floor(cur/100);y>=Math.floor(cur/100)-1;y--) for(let m=12;m>=1;m--){ const ym=y*100+m; if(ym<cur) l.push(ym); }
     const v=sel.value; sel.innerHTML=l.slice(0,15).map(ym=>`<option value="${ym}">${esYmLbl(ym)}${ES.custoM&&ES.custoM[ym]?' ✔':''}</option>`).join(''); if(v) sel.value=v; }
   const okV=ES_SUB[ESV.mode]||ES_SUB.estoque; if(!okV.includes(ESV.v)) ESV.v=ES_LASTV[ESV.mode]||okV[0]; ES_LASTV[ESV.mode]=ESV.v;
   document.querySelectorAll('#esSub button').forEach(b=>b.style.display=okV.includes(b.dataset.v)?'':'none');
