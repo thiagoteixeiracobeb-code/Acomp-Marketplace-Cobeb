@@ -3161,7 +3161,7 @@ function esCustoTab(ym){ const M=ES.custoM||{}, now=new Date(), cur=now.getFullY
   cand.sort((a,b)=>Math.abs(idx(a.k)-idx(ym))-Math.abs(idx(b.k)-idx(ym))||a.k-b.k); const c=cand[0]; return {T:c.T,ym:c.atual?null:c.k,own:false}; }
 function esCustoOpYm(o,c,ym){ const {T}=esCustoTab(ym); const t=Object.assign({PM:{},LP:{},AB:{}},T); if(o==='AB'){ const lp=esCustoOp0('LP',c,t); if(lp>0) return lp; } return esCustoOp0(o,c,t); }
 function esCustoOp0(o,c,T){ T=T||ES.custo; const own=(T[o]&&T[o][c])||0, os=ES_OPS.filter(x=>x!==o).map(x=>(T[x]&&T[x][c])||0).filter(v=>v>0), av=os.length? os.reduce((a,b)=>a+b,0)/os.length : 0;
-  if(own>0&&!(av>0&&own<av*0.1)) return own; return av||own; }
+  if(own>0&&!(av>0&&(own<av*0.1||own>av*10))) return own; return av||own; }   // custo 10x acima ou abaixo das outras operações = erro de cadastro
 const esCustoFix=(o,c)=>{ if(o==='AB'&&esCustoOp0('LP',c)>0) return false; const own=ES.custo[o][c]||0; return Math.abs(esCustoOp(o,c)-own)>1e-9; };
 // custo médio de compra do produto: custo de cada operação (02.05.02) ponderado pelo que cada operação VENDEU no mês de referência
 // (o estoque não entra; produto sem venda usa a média simples dos custos das operações)
