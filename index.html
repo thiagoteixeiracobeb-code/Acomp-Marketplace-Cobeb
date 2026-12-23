@@ -1692,9 +1692,11 @@ function renderReuniao(){
 }
 /* fotos diárias do quadro de tarefas (localStorage) */
 const EMB_TKSNAP=/*__TKSNAP__*/null;   // fotos de fechamento embutidas no arquivo com dados (nunca no repositório)
+let TK_SNAPTMP=null;
 function tkTodayISO(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function tkSnapAll(){ let S={}; try{ S=JSON.parse(localStorage.getItem('tkSnaps')||'{}')||{}; }catch(e){}
-  try{ if(typeof EMB_TKSNAP!=='undefined'&&EMB_TKSNAP) for(const k in EMB_TKSNAP) if(!S[k]) S[k]=EMB_TKSNAP[k]; }catch(e){} return S; }
+  for(const k in S) if(S[k]&&S[k].rec&&S[k].ssOk!==true) delete S[k];   // fechamento refeito com o Self Service errado: descarta
+  try{ if(typeof EMB_TKSNAP!=='undefined'&&EMB_TKSNAP) for(const k in EMB_TKSNAP) if(!S[k]||S[k].rec) S[k]=EMB_TKSNAP[k]; }catch(e){} return S; }
 function tkSnapSave(k,v){ try{ let S={}; try{ S=JSON.parse(localStorage.getItem('tkSnaps')||'{}')||{}; }catch(e){} S[k]=v; const ks=Object.keys(S).sort(); while(ks.length>15) delete S[ks.shift()]; localStorage.setItem('tkSnaps',JSON.stringify(S)); }catch(e){} }
 function tkFiltTree(full){ const ft={}; for(const op of Object.keys(full)){ if(TKF.op&&TKF.op.size&&!TKF.op.has(op)) continue;
   for(const gv of Object.keys(full[op])){ if(TKF.gv&&TKF.gv.size&&!TKF.gv.has(String(gv))) continue;
@@ -2286,13 +2288,15 @@ function renderTarefas(){
       const mesHoje=TK_SAVED.mes&&new Date(TK_SAVED.mes).toDateString()===new Date().toDateString(), mp=mesHoje?TK.mesPrev:null, ssOk=!mesHoje||!!mp;
       const keepP=TK.ped, keepM=TK.mes; TK.ped=TK.pedPrev.data; if(mp) TK.mes=mp.data; TK.ver++; tkCompute();
       const DUp=tkDU(y,m,d.getDate()), tr=tkMkTree(DIA_ORD[(d.getDay()+6)%7]); TK.ped=keepP; TK.mes=keepM; TK.ver++; tkCompute();
-      tkSnapSave(k,{DU:{tot:DUp.tot,pas:DUp.pas,rest:DUp.rest},tree:tr,at:TK.pedPrev.at,rec:1,ssAt:mp?mp.at:(TK_SAVED.mes||null),ssOk}); } }
-  { const box=document.getElementById('tkPrevBox'), S=tkSnapAll(), ym=`${y}-${String(m).padStart(2,'0')}`, k=Object.keys(S).filter(x=>x<tdISO&&x.slice(0,7)===ym).sort().pop();
+      const snp={DU:{tot:DUp.tot,pas:DUp.pas,rest:DUp.rest},tree:tr,at:TK.pedPrev.at,rec:1,ssAt:mp?mp.at:(TK_SAVED.mes||null),ssOk};
+      if(ssOk) tkSnapSave(k,snp); else TK_SNAPTMP={k,v:snp}; } }
+  if(TK_SNAPTMP&&tkSnapAll()[TK_SNAPTMP.k]) TK_SNAPTMP=null;
+  { const box=document.getElementById('tkPrevBox'), S=Object.assign(tkSnapAll(),TK_SNAPTMP?{[TK_SNAPTMP.k]:TK_SNAPTMP.v}:{}), ym=`${y}-${String(m).padStart(2,'0')}`, k=Object.keys(S).filter(x=>x<tdISO&&x.slice(0,7)===ym).sort().pop();
     if(!k) box.hidden=true;
     else { const sn=S[k], dd=k.slice(8,10)+'/'+k.slice(5,7), wd=['dom','seg','ter','qua','qui','sex','sáb'][new Date(k+'T12:00').getDay()];
       const ft=tkFOn?tkFiltTree(sn.tree):sn.tree, R2=tkBuild(ft,sn.DU);
       document.getElementById('tkPrevT').textContent=`Fechamento do dia anterior · ${wd} ${dd}`;
-      document.getElementById('tkPrevS').textContent=`posição no fim do dia ${dd}${sn.at?' ('+(sn.rec?'Relatório Cora importado às ':'última atualização ')+new Date(sn.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(sn.rec&&sn.ssAt?' · Self Service de '+new Date(sn.ssAt).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}):'')+')':''}${sn.rec&&sn.ssOk===false?' · ⚠ usando o Self Service de hoje (o de ontem não estava guardado)':''} · ${sn.DU.pas} de ${sn.DU.tot} dias úteis · Validadas ${f0(R2.TT.val)} (${pc(R2.TT.pct)}) · Resultado do dia ${f0(R2.TT.hoje)} vs M.N ${f1(R2.TT.mn)}`;
+      document.getElementById('tkPrevS').textContent=`posição no fim do dia ${dd}${sn.at?' ('+(sn.rec?'Relatório Cora importado às ':'última atualização ')+new Date(sn.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(sn.rec&&sn.ssAt?' · Self Service de '+new Date(sn.ssAt).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}):'')+')':''}${sn.rec&&sn.ssOk===false?' · ⚠ PRÉVIA: usa o Self Service de hoje (o de ontem não estava guardado), então parte das tarefas do dia já aparece como validada e o resultado do dia fica menor':''} · ${sn.DU.pas} de ${sn.DU.tot} dias úteis · Validadas ${f0(R2.TT.val)} (${pc(R2.TT.pct)}) · Resultado do dia ${f0(R2.TT.hoje)} vs M.N ${f1(R2.TT.mn)}`;
       const tp=document.getElementById('tkTablePrev'); tp.innerHTML=tkTblHtml(R2.rows,`Acumulado até ${dd}`,`☀ Resultado do dia ${dd}`).replace('<th class="pd">Hoje</th>',`<th class="pd">Dia ${dd}</th>`);
       tp.querySelectorAll('tr.tog').forEach(tr=>tr.onclick=()=>{ const id=tr.dataset.id; if(TK.open.has('ALL')) TK.open=new Set(rows.filter(r=>kids(r.id)).map(r=>r.id)); TK.open.has(id)?TK.open.delete(id):TK.open.add(id); TK.lvl=null; render(); });
       box.hidden=false; } }
