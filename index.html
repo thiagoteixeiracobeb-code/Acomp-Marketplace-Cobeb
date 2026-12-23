@@ -461,8 +461,8 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
     <div id="tabMetas" hidden>
       <section class="card">
         <div class="row" style="align-items:center;gap:16px">
-          <button class="btn" id="btnMetas">⬆ Importar Metas</button>
-          <input type="file" id="fileMetas" accept=".xlsx,.xls" hidden>
+          <button class="btn" id="btnMetas" title="Metas de faturamento, SKU/PDV e cobertura: pode selecionar os arquivos juntos, o painel reconhece cada um">⬆ Metas</button>
+          <input type="file" id="fileMetas" accept=".xlsx,.xls" multiple hidden>
           <span class="muted small" id="metasInfo" hidden>Nenhuma planilha de metas carregada.</span>
           <span class="upSep"></span>
           <button class="btn" id="btnUpload" title="Carregar o Relatório Self Service (faturamento total: Ambev + Marketplace) — pode selecionar vários. Atualiza a Visão Geral e as Metas.">⬆ Relatório Self Service</button>
@@ -1519,12 +1519,13 @@ function parseMetas(rows,name){
 }
 document.getElementById('btnMetas').onclick=()=>document.getElementById('fileMetas').click();
 document.getElementById('fileMetas').onchange=async e=>{
-  const f=e.target.files[0]; if(!f) return;
-  try{
-    const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
-    METAS=parseMetas(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null}),f.name);
-    TKSTORE.setRaw('metas',{at:Date.now(),metas:METAS}).then(ok=>{ if(!ok){STORE_FAIL=true; storeWarn();} });
-  }catch(err){alert('Erro ao ler metas: '+err.message);}
+  for(const f of e.target.files){
+    try{
+      const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+      METAS=parseMetas(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null}),f.name);
+      TKSTORE.setRaw('metas',{at:Date.now(),metas:METAS}).then(ok=>{ if(!ok){STORE_FAIL=true; storeWarn();} });
+    }catch(err){alert('Erro ao ler metas ('+f.name+'): '+err.message);}
+  }
   e.target.value=''; render();
 };
 document.getElementById('mMes').onchange=e=>{MS.mes=+e.target.value;MS.ate=null;render();};
