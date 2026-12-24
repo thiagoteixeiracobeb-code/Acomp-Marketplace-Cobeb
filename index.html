@@ -315,8 +315,8 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 #esPie[hidden]{display:none}
 .esPieT{font-size:12px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;text-align:center}
 .esPieB{width:230px;height:230px;position:relative}
-.esPieL{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:5px 12px;align-items:center;font-size:12.5px;min-width:300px;max-width:520px;flex:1}
-.esPieL>span:nth-child(4n+2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.esPieL{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;gap:5px 12px;align-items:center;font-size:12.5px;min-width:300px;max-width:520px;flex:1}
+.esPieL>span.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .esPieL .sw{width:11px;height:11px;border-radius:3px}
 .esPieL .h{font-size:11px;color:var(--text-2);font-weight:600}
 .esPieL .n{text-align:right;color:var(--text-2)} .esPieL .mk{text-align:right;font-weight:700}
@@ -3533,8 +3533,9 @@ function esPieRender(on){
     plugins:[{id:'esPieLbl',afterDatasetsDraw(ch){ const c=ch.ctx, m=ch.getDatasetMeta(0); c.save(); c.font='700 11px system-ui,sans-serif'; c.fillStyle='#fff'; c.textAlign='center'; c.textBaseline='middle';
       m.data.forEach((a,i)=>{ if(top[i].pr/tot.pr<0.07) return; const p=a.tooltipPosition(); c.fillText(pc(top[i].mk),p.x,p.y); }); c.restore(); }}]});
   const back=(ind||isOut)?`<button class="btn ghost small" data-pie="" style="grid-column:1/-1;justify-self:start;margin-bottom:4px">← Todas as indústrias</button>`:'';
-  document.getElementById('esPieL').innerHTML=back+`<span></span><span class="h">${ind?'Produto':'Indústria'}</span><span class="h n">Fatur.</span><span class="h n">MKUP real</span>`+top.map((x,i)=>{ const k=ind?'':key(x), at=k?` data-pie="${k.replace(/"/g,'&quot;')}" style="cursor:pointer" title="Clique para abrir"`:'';
-    return `<span class="sw" style="background:${col[i]}"></span><span${at}>${k?'<u style="text-decoration-color:#c5ccd6">'+x.k+'</u>':x.k}</span><span class="n">${pc(x.pr/tot.pr)}</span><span class="mk ${x.mk==null?'':(x.mk<lim?'down':'up')}">${pc(x.mk)}</span>`; }).join('');
+  const fRL=v=>v>=1e6?'R$ '+(v/1e6).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' mi':(v>=1e3?'R$ '+(v/1e3).toLocaleString('pt-BR',{maximumFractionDigits:v>=1e4?0:1})+' mil':'R$ '+v.toLocaleString('pt-BR',{maximumFractionDigits:0}));
+  document.getElementById('esPieL').innerHTML=back+`<span></span><span class="h">${ind?'Produto':'Indústria'}</span><span class="h n">Fatur. R$</span><span class="h n">Peso</span><span class="h n">MKUP real</span>`+top.map((x,i)=>{ const k=ind?'':key(x), at=k?` data-pie="${k.replace(/"/g,'&quot;')}" style="cursor:pointer" title="Clique para abrir"`:'';
+    return `<span class="sw" style="background:${col[i]}"></span><span class="nm"${k?'':` title="${x.k.replace(/"/g,'&quot;')}"`}${at}>${k?'<u style="text-decoration-color:#c5ccd6">'+x.k+'</u>':x.k}</span><span class="n" title="${'R$ '+x.pr.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}">${fRL(x.pr)}</span><span class="n">${pc(x.pr/tot.pr)}</span><span class="mk ${x.mk==null?'':(x.mk<lim?'down':'up')}">${pc(x.mk)}</span>`; }).join('');
   document.getElementById('esBallT').textContent=(ind?`MKUP real · ${D}`:(isOut?'MKUP real · outras indústrias':'MKUP real total'))+opN;
   const b=document.getElementById('esBall'); b.style.background=tot.mk==null?'#9aa3ad':(tot.mk<lim?'linear-gradient(160deg,#e05252,#b3261e)':'linear-gradient(160deg,#1f9d55,#0b6b35)');
   b.innerHTML=`<b>${pc(tot.mk)}</b><span>${fR(tot.pr)} faturados · ${P.per}</span><span>mínimo ${pc(lim)}</span>`;
