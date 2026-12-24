@@ -3307,10 +3307,12 @@ function esPerLbl(){ const l=esPmYms(); if(!l.length) return '–'; if(l.length=
 // Recomposição de margem: a verba paga num mês recompõe a margem do mês anterior. Rateio pelo faturamento do produto no mês, na operação, sem Red Bull na base
 const RESS_EXC=/RED ?BULL/i; let RESS_IND=null, RESS_IND_AT=-1; const RESS_BASE={};
 function esIndOf(c){ if(RESS_IND_AT!==ES.at){ RESS_IND={}; RESS_IND_AT=ES.at; Object.values(ES.lists||{}).forEach(l=>(l||[]).forEach(r=>{ if(Array.isArray(r)) RESS_IND[r[1]]=r[0]; })); } return RESS_IND[c]||''; }
-function esRessComp(d){ const y=+d.slice(0,4), m=+d.slice(5,7); return m===1?(y-1)*100+12:y*100+m-1; }
-function esRessYmOp(ym,op){ let t=0; (ES.ress||[]).forEach(x=>{ if(x.op===op&&esRessComp(x.pag)===ym) t+=x.v; }); return t; }
-function esRessBase(ym,op){ const k=ym+op+ES.at; if(RESS_BASE[k]!=null) return RESS_BASE[k]; const d=ES.pmo&&ES.pmo[ym]&&ES.pmo[ym][op]||{}; let t=0; Object.keys(d).forEach(c=>{ if(d[c][0]>0&&!RESS_EXC.test(esIndOf(+c))) t+=d[c][0]; }); return RESS_BASE[k]=t; }
-function esRessProd(op,c,yms){ if(RESS_EXC.test(esIndOf(+c))) return 0; let r=0; yms.forEach(ym=>{ const R=esRessYmOp(ym,op); if(!R) return; const z=ES.pmo&&ES.pmo[ym]&&ES.pmo[ym][op]&&ES.pmo[ym][op][c], b=esRessBase(ym,op); if(z&&z[0]>0&&b>0) r+=R*z[0]/b; }); return r; }
+// x.comp (AAAAMM) = mês da margem informado direto; sem ele, mês anterior ao pagamento. x.ind = verba de uma indústria só (rateio só entre os produtos dela)
+function esRessComp(x){ if(x.comp) return +x.comp; const d=x.pag, y=+d.slice(0,4), m=+d.slice(5,7); return m===1?(y-1)*100+12:y*100+m-1; }
+function esRessInd(c,ind){ return esIndOf(+c).toUpperCase().includes(String(ind).toUpperCase()); }
+function esRessBase(ym,op,ind){ const k=ym+op+(ind||'')+ES.at; if(RESS_BASE[k]!=null) return RESS_BASE[k]; const d=ES.pmo&&ES.pmo[ym]&&ES.pmo[ym][op]||{}; let t=0; Object.keys(d).forEach(c=>{ if(d[c][0]>0&&(ind?esRessInd(c,ind):!RESS_EXC.test(esIndOf(+c)))) t+=d[c][0]; }); return RESS_BASE[k]=t; }
+function esRessProd(op,c,yms){ const rb=RESS_EXC.test(esIndOf(+c)); let r=0; (ES.ress||[]).forEach(x=>{ if(x.op!==op) return; const ym=esRessComp(x); if(!yms.includes(ym)) return; if(x.ind?!esRessInd(c,x.ind):rb) return;
+    const z=ES.pmo&&ES.pmo[ym]&&ES.pmo[ym][op]&&ES.pmo[ym][op][c], b=esRessBase(ym,op,x.ind); if(z&&z[0]>0&&b>0) r+=x.v*z[0]/b; }); return r; }
 function esRessTxt(rc){ return rc>0?'Recomposição rateada: R$ '+rc.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'Sem verba de recomposição no período'; }
 function esReal(c,ym){ const yms=esPmYms(), f=ES.p0111[c]&&ES.p0111[c].f; const o={}; let V=0,Q=0,CQ=0,RC=0;
   ES_OPS.forEach(op=>{ let x=null, cq=0; yms.forEach(y=>{ const z=ES.pmo&&ES.pmo[y]&&ES.pmo[y][op]&&ES.pmo[y][op][c]; if(z){ x=x||[0,0]; x[0]+=z[0]; x[1]+=z[1]; if(z[0]>0&&z[1]>0) cq+=esCustoOpYm(op,c,y)*z[1]; } }); if(!x||!(x[1]>0)||!(x[0]>0)||!f){ o[op]=null; return; } /* sem faturamento (bonificação/troca) não entra na margem */ const pr=x[0]/(x[1]*f), cu=x[1]>0?cq/x[1]:esCustoOp(op,c);   // custo de cada mês ponderado pelas caixas vendidas no mês
