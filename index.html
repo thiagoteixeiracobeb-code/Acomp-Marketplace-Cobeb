@@ -296,6 +296,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
 #esTable th.esCu{background:#4a5568}
 #esTable tr.esGrp th.esCuH{background:#e2e6ec;color:#2b2f36;font-size:11px;letter-spacing:.06em;border-radius:8px 8px 0 0}
 #esTable td.esCu{background:#f6f7f9}
+#esTable th.esRc{background:#3b4f7a} #esTable td.esRc{background:#eef3fa;font-weight:700} #esTable td.esCatMk.esRc{background:#e3ebf6}
 #esKpis .kpiBtn{cursor:pointer;transition:box-shadow .15s,border-color .15s;border:2px solid transparent}
 #esKpis .kpiBtn:hover{box-shadow:0 2px 10px rgba(11,78,156,.15)}
 #esKpis .kpiBtn.on{border-color:#0b4e9c;background:#eef4fc}
@@ -552,6 +553,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <div class="upGrid" id="upGrid"></div>
       <input type="file" id="upSS" accept=".xlsx,.xls,.csv" multiple hidden>
       <input type="file" id="upCoraF" accept=".csv,.xlsx,.xls,.txt" hidden>
+      <input type="file" id="upRess" accept=".csv,.xlsx,.xls,.txt" hidden>
     </section>
   </div>
   <div id="tabEstoque" hidden>
@@ -1783,6 +1785,7 @@ const UP_LIST=[
   {id:'grade',n:'Estoque Cora',d:'Estoque por operação (farol e estoque total).',at:o=>ES&&ES.upAt&&ES.upAt['grade'+o],ops:['PM','LP','AB'],ex:'grade',daily:1},
   {id:'custo',n:'02.05.02 Custo médio',d:'Custo médio por operação (Abaeté usa o de LP). O custo de cada mês fica congelado quando o mês vira.',at:o=>ES&&ES.upAt&&ES.upAt['custo'+o],ops:['PM','LP'],ex:'custo'},
   {id:'p0111',n:'01.11 Produtos',d:'Fator, caixas por pallet, lastro e Palmtop, por operação.',at:o=>ES&&ES.upAt&&ES.upAt['0111'+o],ops:['PM','LP','AB'],ex:'0111'},
+  {id:'ress',n:'Ressarcimento (verbas MKTPLACE)',d:'Verbas pagas pela companhia por operação. O valor pago num mês recompõe a margem do mês anterior (coluna MKUP c/ recomp. do Pricing).',at:()=>ES&&ES.upAt&&ES.upAt.ress,bt:[['⬆ Importar','ress']]},
   {id:'pol',n:'01.25.08.02 Política',d:'TTV mínimo da política de preços.',at:()=>ES&&ES.upAt&&ES.upAt.pol,bt:[['⬆ Importar','es:política']]}
 ];
 function renderAtual(){
@@ -1799,10 +1802,29 @@ document.addEventListener('click',e=>{ const b=e.target.closest('[data-upa]'); i
   else if(a[0]==='metas') document.getElementById('fileMetas').click();
   else if(a[0]==='tk') document.getElementById('tkFile').click();
   else if(a[0]==='coraF') document.getElementById('upCoraF').click();
+  else if(a[0]==='ress') document.getElementById('upRess').click();
   else if(a[0]==='es'){ ES_EXP=a[1]; ES_CUYM=null; if(a[2]) document.getElementById('esUpOp').value=a[2]; const f=document.getElementById('esFile'); f.multiple=false; f.click(); } });
 // último dia útil antes de hoje (sábado e domingo não contam)
 function tkPrevBizISO(){ const d=new Date(); do{ d.setDate(d.getDate()-1); }while(d.getDay()===0||d.getDay()===6); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 // Cora só para o fechamento de ontem: usa o Self Service de ontem e grava a foto do dia anterior
+// Ressarcimento: linhas com operação (Pará de Minas / Lagoa da Prata / Abaeté), tipo, data de pagamento e valor. Reimportar o mesmo pagamento não duplica
+function ressParse(rows){ const out=[]; const opOf=t=>/PARA DE MINAS|PARÁ DE MINAS/i.test(t)?'PM':(/LAGOA/i.test(t)?'LP':(/ABAET/i.test(t)?'AB':null));
+  const dt=v=>{ if(v instanceof Date&&!isNaN(v)) return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0')+'-'+String(v.getDate()).padStart(2,'0');
+    if(typeof v==='number'&&v>30000&&v<80000){ const d=new Date(Math.round((v-25569)*864e5)); return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0'); }
+    const m=String(v||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m? m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0') : null; };
+  const num=v=>{ if(typeof v==='number') return v; const t=String(v||'').replace(/R\$|\s/g,''); if(!/\d/.test(t)||/\/|[a-z]/i.test(t)) return null; const n=parseFloat(t.replace(/\./g,'').replace(',','.')); return isNaN(n)?null:n; };
+  rows.forEach(r=>{ if(!r) return; let op=null, tp='', pag=null, v=null;
+    r.forEach(c=>{ if(c==null||c==='') return; if(!op&&typeof c==='string'&&opOf(c)) { op=opOf(c); return; } const d=dt(c); if(d){ if(!pag) pag=d; return; } if(typeof c==='string'&&/MKT|PROMO|RGB|VERBA|A[CÇ][AÃ]O/i.test(c)&&!tp){ tp=c.trim(); return; } const n=num(c); if(n!=null) v=n; });
+    if(op&&pag&&v) out.push({op,tp,pag,v:Math.abs(v)}); });
+  return out; }
+document.getElementById('upRess').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  try{ const wb=/\.(csv|txt)$/i.test(f.name)?await readCsvWb(f):XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});
+    let l=[]; wb.SheetNames.forEach(sn=>{ l=l.concat(ressParse(XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null}))); });
+    if(!l.length){ alert('Não achei linhas de ressarcimento (operação, data de pagamento e valor) nesse arquivo.'); return; }
+    const key=x=>[x.op,x.tp,x.pag,x.v.toFixed(2)].join('|'), M=new Map((ES.ress||[]).map(x=>[key(x),x])); let novos=0; l.forEach(x=>{ if(!M.has(key(x))){ M.set(key(x),x); novos++; } });
+    ES.ress=[...M.values()].sort((a,b)=>a.pag<b.pag?-1:1); ES.upAt=ES.upAt||{}; ES.upAt.ress=Date.now(); await esSave(); renderAtual(); if(typeof esRender==='function') esRender();
+    const tot=l.reduce((s,x)=>s+x.v,0); alert(`Ressarcimento importado: ${l.length} linhas (${novos} novas), R$ ${tot.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}. Cada pagamento recompõe a margem do mês anterior.`);
+  }catch(err){ alert('Erro ao ler o arquivo: '+err.message); } };
 document.getElementById('upCoraF').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return;
   try{
     if(!TK.tasks||!TK_MKTREE){ alert('Carregue as tarefas e abra a aba Tarefas uma vez antes.'); return; }
@@ -3206,7 +3228,8 @@ async function esLoad(){
   if(v&&v.lists&&!(EMB_ESTOQUE&&v.at<EMB_ESTOQUE.at)){ ES=Object.assign(esBlank(),v);
     // o que foi gravado antes de uma versão nova do painel não tem os campos novos: completa com o que vem no arquivo (sem apagar o que você importou)
     if(EMB_ESTOQUE){ ['hist','pm','pmo','custoM'].forEach(k=>{ const e=EMB_ESTOQUE[k]; if(!e) return; ES[k]=ES[k]||{}; Object.keys(e).forEach(ym=>{ if(!ES[k][ym]) ES[k][ym]=JSON.parse(JSON.stringify(e[ym])); }); });
-      ['p0111','pol'].forEach(k=>{ if(!ES[k]||!Object.keys(ES[k]).length) ES[k]=JSON.parse(JSON.stringify(EMB_ESTOQUE[k]||{})); }); }
+      ['p0111','pol'].forEach(k=>{ if(!ES[k]||!Object.keys(ES[k]).length) ES[k]=JSON.parse(JSON.stringify(EMB_ESTOQUE[k]||{})); });
+      if((!ES.ress||!ES.ress.length)&&EMB_ESTOQUE.ress) ES.ress=JSON.parse(JSON.stringify(EMB_ESTOQUE.ress)); }
     return; }
   ES=EMB_ESTOQUE?Object.assign(esBlank(),JSON.parse(JSON.stringify(EMB_ESTOQUE))):esBlank();
   if(v&&v.conf) ES.conf=v.conf;      // mantém dias ideais / valor hub digitados
@@ -3281,10 +3304,19 @@ function esPerLbl(){ const l=esPmYms(); if(!l.length) return '–'; if(l.length=
   const seq=l.every((y,i)=>!i||((Math.floor(y/100)*12+y%100)-(Math.floor(l[i-1]/100)*12+l[i-1]%100))===1);
   return seq? esYmLbl(l[0])+' a '+esYmLbl(l[l.length-1]) : (l.length<=4? l.map(esYmLbl).join(', ') : l.length+' meses ('+esYmLbl(l[0])+' a '+esYmLbl(l[l.length-1])+')'); }
 // MKUP real: preço de venda = faturamento ÷ unidades vendidas; custo = custo médio da operação. Consolidado: soma das 3 operações, custo ponderado pela quantidade vendida
-function esReal(c,ym){ const yms=esPmYms(), f=ES.p0111[c]&&ES.p0111[c].f; const o={}; let V=0,Q=0,CQ=0;
+// Recomposição de margem: a verba paga num mês recompõe a margem do mês anterior. Rateio pelo faturamento do produto no mês, na operação, sem Red Bull na base
+const RESS_EXC=/RED ?BULL/i; let RESS_IND=null, RESS_IND_AT=-1; const RESS_BASE={};
+function esIndOf(c){ if(RESS_IND_AT!==ES.at){ RESS_IND={}; RESS_IND_AT=ES.at; Object.values(ES.lists||{}).forEach(l=>(l||[]).forEach(r=>{ if(Array.isArray(r)) RESS_IND[r[1]]=r[0]; })); } return RESS_IND[c]||''; }
+function esRessComp(d){ const y=+d.slice(0,4), m=+d.slice(5,7); return m===1?(y-1)*100+12:y*100+m-1; }
+function esRessYmOp(ym,op){ let t=0; (ES.ress||[]).forEach(x=>{ if(x.op===op&&esRessComp(x.pag)===ym) t+=x.v; }); return t; }
+function esRessBase(ym,op){ const k=ym+op+ES.at; if(RESS_BASE[k]!=null) return RESS_BASE[k]; const d=ES.pmo&&ES.pmo[ym]&&ES.pmo[ym][op]||{}; let t=0; Object.keys(d).forEach(c=>{ if(d[c][0]>0&&!RESS_EXC.test(esIndOf(+c))) t+=d[c][0]; }); return RESS_BASE[k]=t; }
+function esRessProd(op,c,yms){ if(RESS_EXC.test(esIndOf(+c))) return 0; let r=0; yms.forEach(ym=>{ const R=esRessYmOp(ym,op); if(!R) return; const z=ES.pmo&&ES.pmo[ym]&&ES.pmo[ym][op]&&ES.pmo[ym][op][c], b=esRessBase(ym,op); if(z&&z[0]>0&&b>0) r+=R*z[0]/b; }); return r; }
+function esRessTxt(rc){ return rc>0?'Recomposição rateada: R$ '+rc.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'Sem verba de recomposição no período'; }
+function esReal(c,ym){ const yms=esPmYms(), f=ES.p0111[c]&&ES.p0111[c].f; const o={}; let V=0,Q=0,CQ=0,RC=0;
   ES_OPS.forEach(op=>{ let x=null, cq=0; yms.forEach(y=>{ const z=ES.pmo&&ES.pmo[y]&&ES.pmo[y][op]&&ES.pmo[y][op][c]; if(z){ x=x||[0,0]; x[0]+=z[0]; x[1]+=z[1]; if(z[0]>0&&z[1]>0) cq+=esCustoOpYm(op,c,y)*z[1]; } }); if(!x||!(x[1]>0)||!(x[0]>0)||!f){ o[op]=null; return; } /* sem faturamento (bonificação/troca) não entra na margem */ const pr=x[0]/(x[1]*f), cu=x[1]>0?cq/x[1]:esCustoOp(op,c);   // custo de cada mês ponderado pelas caixas vendidas no mês
-    o[op]={pr,cu,mk:cu>0?pr/cu-1:null,q:x[1]}; V+=x[0]; Q+=x[1]; if(cu>0) CQ+=cu*x[1]; });
-  const pr=Q>0&&f? V/(Q*f) : null, cu=Q>0? CQ/Q : 0; o.T={pr,cu,mk:pr!=null&&cu>0?pr/cu-1:null}; return o; }
+    const rc=cu>0?esRessProd(op,c,yms):0, ct=cu*x[1]*f;
+    o[op]={pr,cu,mk:cu>0?pr/cu-1:null,q:x[1],rc,mkr:ct>0?(x[0]+rc)/ct-1:null}; V+=x[0]; Q+=x[1]; RC+=rc; if(cu>0) CQ+=cu*x[1]; });
+  const pr=Q>0&&f? V/(Q*f) : null, cu=Q>0? CQ/Q : 0; o.T={pr,cu,mk:pr!=null&&cu>0?pr/cu-1:null,rc:RC,mkr:pr!=null&&cu>0?(V+RC)/(CQ*f)-1:null}; return o; }
 function esVendOp(op,c){ const V=ES.vend; return V&&V.ops[op]? (V.ops[op][c]||0) : 0; }
 function esRow(op,c,desc){
   const D=esDias(), p=ES.p0111[c]||{}, H=ES.grade[op][c]||0, I=p.pal||null, J=p.las||null;
@@ -3459,20 +3491,20 @@ function esRender(){
       K.innerHTML=[['',['Itens',esFmt(rows.length),nf?'clique para ver todos':'todos os itens']],['mkr',['MKUP real abaixo do mínimo',esFmt(rows.filter(NF.mkr).length),pmYm?`preço praticado em ${esPerLbl()} (Self Service)`:'importe o Self Service com código do produto']],
         ['pol',['Vendendo abaixo da política',esFmt(rows.filter(NF.pol).length),'preço praticado menor que o TTV mín.']],['aj',['MKUP da política abaixo do mínimo',esFmt(rows.filter(NF.aj).length),'precisam de ajuste de TTV']]].map(([k,x])=>kb(k,x)).join('');
       var rowsT=nf?rows.filter(NF[nf]):rows;
-      h=`<thead><tr class="esGrp"><th colspan="7"></th>${ES_OPS.map(op=>`<th colspan="3" class="esCuH esSep"><button type="button" class="esOpB" data-pieop="${op}" title="Ver pizza e MKUP total só de ${{PM:'Pará de Minas',LP:'Lagoa da Prata',AB:'Abaeté'}[op]}">${{PM:'Pará de Minas',LP:'Lagoa da Prata',AB:'Abaeté (custo LP)'}[op]}</button></th>`).join('')}<th colspan="4" class="esRlH esSep"><button type="button" class="esOpB" data-pieop="T" title="Ver pizza e MKUP total consolidado">Consolidado</button></th></tr><tr><th>Código</th><th class="esD">Descrição</th><th>Qtde em cx</th><th>Custo R$</th><th>Venda R$</th><th>TTV cx R$</th><th>MKUP</th>${ES_OPS.map(()=>'<th class="esCu esSep">Custo médio</th><th class="esCu">Preço prat.</th><th class="esCu">MKUP</th>').join('')}<th class="esRl esSep">Custo médio</th><th class="esRl">Preço prat.</th><th class="esRl">MKUP real</th><th class="esRl" title="Faturamento do produto no período ÷ faturamento total do Marketplace (todas as indústrias) no período">Peso fat. MKP</th></tr></thead><tbody>`;
+      h=`<thead><tr class="esGrp"><th colspan="7"></th>${ES_OPS.map(op=>`<th colspan="4" class="esCuH esSep"><button type="button" class="esOpB" data-pieop="${op}" title="Ver pizza e MKUP total só de ${{PM:'Pará de Minas',LP:'Lagoa da Prata',AB:'Abaeté'}[op]}">${{PM:'Pará de Minas',LP:'Lagoa da Prata',AB:'Abaeté (custo LP)'}[op]}</button></th>`).join('')}<th colspan="5" class="esRlH esSep"><button type="button" class="esOpB" data-pieop="T" title="Ver pizza e MKUP total consolidado">Consolidado</button></th></tr><tr><th>Código</th><th class="esD">Descrição</th><th>Qtde em cx</th><th>Custo R$</th><th>Venda R$</th><th>TTV cx R$</th><th>MKUP</th>${ES_OPS.map(()=>'<th class="esCu esSep">Custo médio</th><th class="esCu">Preço prat.</th><th class="esCu">MKUP</th><th class="esCu esRc" title="MKUP somando a verba de ressarcimento da companhia (paga no mês seguinte), rateada pelo faturamento do produto no mês, sem Red Bull">MKUP recomp.</th>').join('')}<th class="esRl esSep">Custo médio</th><th class="esRl">Preço prat.</th><th class="esRl">MKUP real</th><th class="esRl esRc" title="MKUP real somando a verba de ressarcimento das 3 operações">MKUP recomp.</th><th class="esRl" title="Faturamento do produto no período ÷ faturamento total do Marketplace (todas as indústrias) no período">Peso fat. MKP</th></tr></thead><tbody>`;
       const cuTd=(op,c)=>{ const cu=esCustoOp(op,c), fx=esCustoFix(op,c); return `<td class="esCu esSep" ${fx?`title="Sem custo válido no 02.05.02 de ${op} (${esFmt(ES.custo[op][c]||0,4)}): usada a média das demais operações" style="color:#b26a00"`:''}>${cu>0?esF2(cu)+(fx?' ⚠':''):'–'}</td>`; };
       // margem acumulada da indústria: soma do R$ vendido ÷ soma do custo das unidades vendidas − 1 (só produtos com custo)
       ES_MKPTOT=esMkpTot();
-      const catAgg=list=>{ const A={T:[0,0]}; ES_OPS.forEach(o=>A[o]=[0,0]); let pol=[0,0];
-        list.forEach(r=>{ const f=r.f||0; ES_OPS.forEach(o=>{ const x=r.RL[o]; if(!x||!(x.cu>0)||!f) return; const u=x.q*f; A[o][0]+=x.pr*u; A[o][1]+=x.cu*u; A.T[0]+=x.pr*u; A.T[1]+=x.cu*u;
+      const catAgg=list=>{ const A={T:[0,0,0]}; ES_OPS.forEach(o=>A[o]=[0,0,0]); let pol=[0,0];
+        list.forEach(r=>{ const f=r.f||0; ES_OPS.forEach(o=>{ const x=r.RL[o]; if(!x||!(x.cu>0)||!f) return; const u=x.q*f; A[o][0]+=x.pr*u; A[o][1]+=x.cu*u; A.T[0]+=x.pr*u; A.T[1]+=x.cu*u; A[o][2]+=x.rc||0; A.T[2]+=x.rc||0;
           if(r.F!=null){ pol[0]+=r.F*u; pol[1]+=x.cu*u; } }); });
-        const mk=a=>a[1]>0? a[0]/a[1]-1 : null; return {T:mk(A.T),PM:mk(A.PM),LP:mk(A.LP),AB:mk(A.AB),pol:mk(pol),pr:A.T[1]>0?A.T[0]:0}; };
+        const mk=a=>a[1]>0? a[0]/a[1]-1 : null, mkr=a=>a[1]>0? (a[0]+a[2])/a[1]-1 : null; return {T:mk(A.T),PM:mk(A.PM),LP:mk(A.LP),AB:mk(A.AB),pol:mk(pol),pr:A.T[1]>0?A.T[0]:0,R:{T:mkr(A.T),PM:mkr(A.PM),LP:mkr(A.LP),AB:mkr(A.AB)},rc:A}; };
       const mkC=(v,lim)=>`<td class="esCatMk ${v==null?'':(v<lim?'down':'up')}">${esP(v)}</td>`;
       const catRow=(cat,list)=>{ const a=catAgg(list), lim=ESV.neg.lim/100;
-        return `<tr class="esCatRow"><td colspan="6">${cat||''}</td><td class="esCatMk" title="MKUP da política no acumulado (preço da política × unidades vendidas ÷ custo)">${esP(a.pol)}</td>${ES_OPS.map(o=>`<td colspan="2" class="esCatCu esSep"></td>${mkC(a[o],lim)}`).join('')}<td colspan="2" class="esCatMk muted small esSep" style="font-weight:600;text-align:right" title="Faturamento do período">${a.pr?'R$ '+(a.pr>=1e6?esFmt(a.pr/1e6,2)+' mi':(a.pr>=1e3?esFmt(a.pr/1e3)+' mil':esFmt(a.pr))):''}</td>${mkC(a.T,lim)}<td class="esCatMk esPeso" style="font-weight:700">${esPesoCat(a.pr)}</td></tr>`; };
+        return `<tr class="esCatRow"><td colspan="6">${cat||''}</td><td class="esCatMk" title="MKUP da política no acumulado (preço da política × unidades vendidas ÷ custo)">${esP(a.pol)}</td>${ES_OPS.map(o=>`<td colspan="2" class="esCatCu esSep"></td>${mkC(a[o],lim)}${mkC(a.R[o],lim).replace('<td class="esCatMk','<td title="'+esRessTxt(a.rc[o][2])+'" class="esCatMk esRc')}`).join('')}<td colspan="2" class="esCatMk muted small esSep" style="font-weight:600;text-align:right" title="Faturamento do período">${a.pr?'R$ '+(a.pr>=1e6?esFmt(a.pr/1e6,2)+' mi':(a.pr>=1e3?esFmt(a.pr/1e3)+' mil':esFmt(a.pr))):''}</td>${mkC(a.T,lim)}${mkC(a.R.T,lim).replace('<td class="esCatMk','<td title="'+esRessTxt(a.rc.T[2])+'" class="esCatMk esRc')}<td class="esCatMk esPeso" style="font-weight:700">${esPesoCat(a.pr)}</td></tr>`; };
       { const by=new Map(); rows.forEach(r=>{ const k=r.cat||'Sem categoria'; if(!by.has(k)) by.set(k,[]); by.get(k).push(r); });
         ES_PIE={by,per:esPerLbl(),drill:ES_PIE&&ES_PIE.drill||'',op:ES_PIE&&ES_PIE.op||'T'}; }
-      h+=esGroup(rowsT,15,r=>`<tr>${base(r)}<td>${r.F!=null?esF2(r.F*r.f):'–'}</td><td class="${r.aj==='Sim'?'down':''}">${esP(r.G)}</td>${ES_OPS.map(op=>{ const x=r.RL[op]; return (x&&x.cu>0?`<td class="esCu esSep" title="Custo dos meses do período (02.05.02 de cada mês), ponderado pelas caixas vendidas">${esF2(x.cu)}</td>`:cuTd(op,r.c))+`<td class="esCu">${x?esF2(x.pr):'–'}</td><td class="esCu ${x&&x.mk!=null?(x.mk<r.P.lim/100?'down':'up'):''}" title="${x?`${op}: preço praticado ${esF2(x.pr)} ÷ custo ${esF2(x.cu)} · ${esFmt(x.q)} cx`+(r.F!=null&&x.cu>0?` · pela política (${esF2(r.F)}) com este custo o MKUP seria ${esP(r.F/x.cu-1)} · praticado ${esP(x.pr/r.F-1)} vs política`:'')+(esCustoFix(op,r.c)?` · custo da operação no 02.05.02 = ${esFmt(ES.custo[op][r.c]||0,4)} (sem custo válido): usada a média das demais`:''):op+': sem venda'}">${x?esP(x.mk)+(esCustoFix(op,r.c)?' ⚠':''):'–'}</td>`; }).join('')}<td class="esRl esSep">${r.RL.T.cu>0?esF2(r.RL.T.cu):(r.E?esF2(r.E):'–')}</td><td class="esRl">${r.Pr!=null?esF2(r.Pr):'–'}</td><td class="esRl esMk ${r.Gr==null?'':(r.Gr<r.P.lim/100?'down':'up')}" title="${r.RL.T.pr!=null?'Preço '+esF2(r.RL.T.pr)+' ÷ custo '+esF2(r.RL.T.cu)+' (ponderado pela qtde vendida)':''}">${esP(r.Gr)}</td><td class="esRl esPeso">${esPesoF(r)}</td></tr>`,catRow)+'</tbody>';
+      h+=esGroup(rowsT,15,r=>`<tr>${base(r)}<td>${r.F!=null?esF2(r.F*r.f):'–'}</td><td class="${r.aj==='Sim'?'down':''}">${esP(r.G)}</td>${ES_OPS.map(op=>{ const x=r.RL[op]; return (x&&x.cu>0?`<td class="esCu esSep" title="Custo dos meses do período (02.05.02 de cada mês), ponderado pelas caixas vendidas">${esF2(x.cu)}</td>`:cuTd(op,r.c))+`<td class="esCu">${x?esF2(x.pr):'–'}</td><td class="esCu ${x&&x.mk!=null?(x.mk<r.P.lim/100?'down':'up'):''}" title="${x?`${op}: preço praticado ${esF2(x.pr)} ÷ custo ${esF2(x.cu)} · ${esFmt(x.q)} cx`+(r.F!=null&&x.cu>0?` · pela política (${esF2(r.F)}) com este custo o MKUP seria ${esP(r.F/x.cu-1)} · praticado ${esP(x.pr/r.F-1)} vs política`:'')+(esCustoFix(op,r.c)?` · custo da operação no 02.05.02 = ${esFmt(ES.custo[op][r.c]||0,4)} (sem custo válido): usada a média das demais`:''):op+': sem venda'}">${x?esP(x.mk)+(esCustoFix(op,r.c)?' ⚠':''):'–'}</td><td class="esCu esRc ${x&&x.mkr!=null?(x.mkr<r.P.lim/100?'down':'up'):''}" title="${x?esRessTxt(x.rc):''}">${x&&x.mkr!=null?esP(x.mkr):'–'}</td>`; }).join('')}<td class="esRl esSep">${r.RL.T.cu>0?esF2(r.RL.T.cu):(r.E?esF2(r.E):'–')}</td><td class="esRl">${r.Pr!=null?esF2(r.Pr):'–'}</td><td class="esRl esMk ${r.Gr==null?'':(r.Gr<r.P.lim/100?'down':'up')}" title="${r.RL.T.pr!=null?'Preço '+esF2(r.RL.T.pr)+' ÷ custo '+esF2(r.RL.T.cu)+' (ponderado pela qtde vendida)':''}">${esP(r.Gr)}</td><td class="esRl esRc ${r.RL.T.mkr==null?'':(r.RL.T.mkr<r.P.lim/100?'down':'up')}" title="${esRessTxt(r.RL.T.rc)}">${esP(r.RL.T.mkr)}</td><td class="esRl esPeso">${esPesoF(r)}</td></tr>`,catRow)+'</tbody>';
       foot=`Custo = custo médio de compra ponderado pela quantidade vendida · Venda = TTV mín. da política ÷ fator · MKUP = venda ÷ custo − 1 (vermelho abaixo do MKUP mín. do produto) · Preço praticado = R$ vendido ÷ (caixas × fator) no Self Service de ${esPerLbl()} · MKUP real = preço praticado ÷ custo − 1, consolidado e por operação (custo de compra de cada operação) · passe o mouse para ver preço e custo · Custo médio de compra por operação = custo do 02.05.02 de cada operação; Abaeté usa o custo de Lagoa da Prata (⚠ = sem custo válido, usada a média das demais) · o MKUP mínimo de cada produto se ajusta na aba Ações.`;
     } else {
       // ===== Ações: simulação de preço a partir do custo =====
