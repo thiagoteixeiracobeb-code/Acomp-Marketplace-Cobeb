@@ -550,6 +550,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <div class="sub">Todos os relatórios do painel num lugar só. Cada botão aceita o arquivo do sistema como ele sai; o painel confere se é o relatório certo antes de gravar.</div>
       <div class="upGrid" id="upGrid"></div>
       <input type="file" id="upSS" accept=".xlsx,.xls,.csv" multiple hidden>
+      <input type="file" id="upCoraF" accept=".csv,.xlsx,.xls,.txt" hidden>
     </section>
   </div>
   <div id="tabEstoque" hidden>
@@ -1758,7 +1759,7 @@ function renderReuniao(){
 }
 /* fotos diárias do quadro de tarefas (localStorage) */
 const EMB_TKSNAP=/*__TKSNAP__*/null;   // fotos de fechamento embutidas no arquivo com dados (nunca no repositório)
-let TK_SNAPTMP=null;
+let TK_SNAPTMP=null, TK_MKTREE=null;
 function tkTodayISO(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 function tkSnapAll(){ let S={}; try{ S=JSON.parse(localStorage.getItem('tkSnaps')||'{}')||{}; }catch(e){}
   for(const k in S) if(S[k]&&S[k].rec&&S[k].ssOk!==true) delete S[k];   // fechamento refeito com o Self Service errado: descarta
@@ -1775,6 +1776,7 @@ const UP_LIST=[
   {id:'metas',n:'Metas',d:'Metas de faturamento e cadastro/metas de tarefas (pode mandar os arquivos juntos).',at:()=>Math.max(METAS_AT||0,TK_SAVED.cad||0)||null,bt:[['⬆ Importar','metas']]},
   {g:'Tarefas'},
   {id:'tasks',n:'Tarefas Bees Force',d:'Lista das tarefas disponíveis (validada ou não vem do Self Service).',at:()=>TK_SAVED.tasks||null,bt:[['⬆ Importar','tk']]},
+  {id:'coraF',n:'Relatório Cora · fechamento de ontem',d:'Cora completo do dia anterior (pode ser o tirado hoje cedo). Refaz só o quadro de fechamento de ontem; o resultado de hoje não muda.',at:()=>{ const S=tkSnapAll(), k=tkPrevBizISO(); return S[k]&&S[k].fc?S[k].fc:null; },bt:[['⬆ Importar','coraF']]},
   {id:'cora',n:'Relatório Cora',d:'Pedidos (consulta-pedidos): resultado do dia e fechamento do dia anterior.',at:()=>TK_SAVED.ped||null,bt:[['⬆ Importar','tk']],daily:1},
   {g:'Estoque, custo e preço'},
   {id:'grade',n:'Estoque Cora',d:'Estoque por operação (farol e estoque total).',at:o=>ES&&ES.upAt&&ES.upAt['grade'+o],ops:['PM','LP','AB'],ex:'grade',daily:1},
@@ -1795,7 +1797,26 @@ document.addEventListener('click',e=>{ const b=e.target.closest('[data-upa]'); i
   if(a[0]==='ss') document.getElementById('upSS').click();
   else if(a[0]==='metas') document.getElementById('fileMetas').click();
   else if(a[0]==='tk') document.getElementById('tkFile').click();
+  else if(a[0]==='coraF') document.getElementById('upCoraF').click();
   else if(a[0]==='es'){ ES_EXP=a[1]; ES_CUYM=null; if(a[2]) document.getElementById('esUpOp').value=a[2]; const f=document.getElementById('esFile'); f.multiple=false; f.click(); } });
+// último dia útil antes de hoje (sábado e domingo não contam)
+function tkPrevBizISO(){ const d=new Date(); do{ d.setDate(d.getDate()-1); }while(d.getDay()===0||d.getDay()===6); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+// Cora só para o fechamento de ontem: usa o Self Service de ontem e grava a foto do dia anterior
+document.getElementById('upCoraF').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  try{
+    if(!TK.tasks||!TK_MKTREE){ alert('Carregue as tarefas e abra a aba Tarefas uma vez antes.'); return; }
+    const wb=/\.(csv|txt)$/i.test(f.name)?await readCsvWb(f):XLSX.read(await f.arrayBuffer(),{type:'array'});
+    let ped=null; for(const sn of wb.SheetNames){ const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null}); ped=tkParsePed(rows); if(ped&&ped.length) break; }
+    if(!ped||!ped.length){ alert('Esse arquivo não é um Relatório Cora (consulta-pedidos).'); return; }
+    const k=tkPrevBizISO(), d=new Date(k+'T12:00'), y=d.getFullYear(), m=d.getMonth()+1;
+    const mesHoje=TK_SAVED.mes&&new Date(TK_SAVED.mes).toDateString()===new Date().toDateString(), mp=mesHoje?TK.mesPrev:null, ssOk=!mesHoje||!!mp;
+    const keepP=TK.ped, keepM=TK.mes; TK.ped=ped; if(mp) TK.mes=mp.data; TK.ver++; tkCompute();
+    const DUp=tkDU(y,m,d.getDate()), tr=TK_MKTREE(DIA_ORD[(d.getDay()+6)%7]); TK.ped=keepP; TK.mes=keepM; TK.ver++; tkCompute();
+    tkSnapSave(k,{DU:{tot:DUp.tot,pas:DUp.pas,rest:DUp.rest},tree:tr,at:Date.now(),fc:Date.now(),coraNome:f.name,ssOk,ssAt:mp?mp.at:(TK_SAVED.mes||null)});
+    let n=0; for(const op in tr) for(const gv in tr[op]) for(const r of tr[op][gv]) n+=r.hoje||0;
+    alert(`Fechamento de ${k.slice(8,10)}/${k.slice(5,7)} refeito com ${f.name}: ${n.toLocaleString('pt-BR')} tarefas no dia.`+(ssOk?'':'\n⚠ O Self Service de ontem não estava guardado: usei o de hoje (prévia).'));
+    render();
+  }catch(err){ alert('Não foi possível ler o Cora: '+err.message); } };
 // um arquivo do Self Service alimenta faturamento, tarefas e estoque/pricing
 document.getElementById('upSS').onchange=async e=>{ const files=[...e.target.files]; e.target.value=''; if(!files.length) return;
   const feed=async(id,pre)=>{ const inp=document.getElementById(id), dt=new DataTransfer(); files.forEach(f=>dt.items.add(f)); inp.files=dt.files; if(pre) pre(); try{ await inp.onchange({target:inp}); }catch(err){ console.error(id,err); } };
@@ -2321,6 +2342,7 @@ function renderTarefas(){
     const opL=c&&c.op?c.op:([...a.ops.entries()].sort((x,y)=>y[1]-x[1])[0]||['—'])[0], op=opShortTK(opL), gv=c?c.gv:(a.gv||String(Math.floor(+rn/10)));
     tree[op]=tree[op]||{}; tree[op][gv]=tree[op][gv]||[]; tree[op][gv].push({rn,meta:c?c.meta:0,tt:a.tt,val:a.val,hoje:a.hoje,opo:a.opo,nv:a.nv}); }
   return tree; };
+  TK_MKTREE=tkMkTree;
   let tree=tkMkTree(DIA_ORD[(new Date().getDay()+6)%7]);
   const fullTree=tree; tkFiltersUI(fullTree);
   // foto do quadro do dia (a última atualização do dia vira o fechamento, mostrado no dia seguinte)
@@ -2398,7 +2420,7 @@ function renderTarefas(){
     else { const sn=S[k], dd=k.slice(8,10)+'/'+k.slice(5,7), wd=['dom','seg','ter','qua','qui','sex','sáb'][new Date(k+'T12:00').getDay()];
       const ft=tkFOn?tkFiltTree(sn.tree):sn.tree, R2=tkBuild(ft,sn.DU);
       document.getElementById('tkPrevT').textContent=`Fechamento do dia anterior · ${wd} ${dd}`;
-      document.getElementById('tkPrevS').textContent=`posição no fim do dia ${dd}${sn.at?' ('+(sn.rec?'Relatório Cora importado às ':'última atualização ')+new Date(sn.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(sn.rec&&sn.ssAt?' · Self Service de '+new Date(sn.ssAt).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}):'')+')':''}${sn.rec&&sn.ssOk===false?' · ⚠ PRÉVIA: usa o Self Service de hoje (o de ontem não estava guardado), então parte das tarefas do dia já aparece como validada e o resultado do dia fica menor':''} · ${sn.DU.pas} de ${sn.DU.tot} dias úteis · Validadas ${f0(R2.TT.val)} (${pc(R2.TT.pct)}) · Resultado do dia ${f0(R2.TT.hoje)} vs M.N ${f1(R2.TT.mn)}`;
+      document.getElementById('tkPrevS').textContent=`posição no fim do dia ${dd}${sn.at?' ('+(sn.fc?'Cora de fechamento importado às ':(sn.rec?'Relatório Cora importado às ':'última atualização '))+new Date(sn.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(sn.rec&&sn.ssAt?' · Self Service de '+new Date(sn.ssAt).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}):'')+')':''}${(sn.rec||sn.fc)&&sn.ssOk===false?' · ⚠ PRÉVIA: usa o Self Service de hoje (o de ontem não estava guardado), então parte das tarefas do dia já aparece como validada e o resultado do dia fica menor':''} · ${sn.DU.pas} de ${sn.DU.tot} dias úteis · Validadas ${f0(R2.TT.val)} (${pc(R2.TT.pct)}) · Resultado do dia ${f0(R2.TT.hoje)} vs M.N ${f1(R2.TT.mn)}`;
       const tp=document.getElementById('tkTablePrev'); tp.innerHTML=tkTblHtml(R2.rows,`Acumulado até ${dd}`,`☀ Resultado do dia ${dd}`).replace('<th class="pd">Hoje</th>',`<th class="pd">Dia ${dd}</th>`);
       tp.querySelectorAll('tr.tog').forEach(tr=>tr.onclick=()=>{ const id=tr.dataset.id; if(TK.open.has('ALL')) TK.open=new Set(rows.filter(r=>kids(r.id)).map(r=>r.id)); TK.open.has(id)?TK.open.delete(id):TK.open.add(id); TK.lvl=null; render(); });
       box.hidden=false; } }
