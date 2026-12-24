@@ -2407,7 +2407,7 @@ function renderTarefas(){
   document.getElementById('tkKpis').innerHTML=`
     <div class="kpi"><div class="l">Meta tasks ${MESES[m-1]}</div><div class="v">${f0(TT.meta)}</div><div class="s">${f0(TT.tt)} tarefas criadas</div></div>
     <div class="kpi"><div class="l">Real tasks${TK.mes?({ss:' (BEES + SS)',only:' (Self Service)'}[TK_VALMODE]||''):''}</div><div class="v">${f0(TT.val)}</div><div class="s"><span class="${TT.pct>=1?'up':'down'}">${pc(TT.pct)} da meta</span> · GAP mês <b>${f0(Math.max(0,TT.meta-TT.val))}</b>${TK.mes&&!tkFOn&&TK_VALMODE==='ss'?`<br>${f0(TT.val-TK.valSSn)} no BEES + ${f0(TK.valSSn)} pelo SS`:''}${TK.mes&&!tkFOn&&TK_VALMODE==='only'&&TK.valOff?`<br>${f0(TK.valOff)} validadas no BEES fora (venda não fecha)`:''}</div></div>
-    <div class="kpi"><div class="l">Tracking</div><div class="v ${ritmo!=null&&TT.pct>=ritmo?'up':'down'}">${pc(ritmo)}</div><div class="s">${f0(TT.meta*ritmo)} tasks esperadas até hoje · real ${pc(ritmo?TT.pct/ritmo:null)} do tracking</div></div>
+    <div class="kpi"><div class="l">Tracking</div><div class="v">${f0(ritmo!=null?TT.meta*ritmo:null)}</div><div class="s">${pc(ritmo)} da meta até hoje · <span class="${ritmo!=null&&TT.pct>=ritmo?'up':'down'}">real ${pc(ritmo?TT.pct/ritmo:null)} do tracking</span></div></div>
     <div class="kpi"><div class="l">Tendência</div><div class="v ${tendP>=1?'up':'down'}">${pc(tendP)}</div><div class="s">${f0(tend)} validadas no fim do mês</div></div>
     <div class="kpi"><div class="l">Média necessária</div><div class="v">${f1(TT.mn)}</div><div class="s">por dia · ${DU.rest} dias úteis restantes</div></div>
     <div class="kpi"><div class="l">Real hoje (parcial)</div><div class="v">${f0(TT.hoje)}</div><div class="s">completadas pelos pedidos do dia</div></div>
