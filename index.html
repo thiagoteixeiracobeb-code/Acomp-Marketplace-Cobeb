@@ -556,6 +556,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:12px;margin-top:8px
       <input type="file" id="upSS" accept=".xlsx,.xls,.csv" multiple hidden>
       <input type="file" id="upCoraF" accept=".csv,.xlsx,.xls,.txt" hidden>
       <input type="file" id="upRess" accept=".csv,.xlsx,.xls,.txt" hidden>
+      <input type="file" id="upDes" accept=".xlsx,.xls" hidden>
     </section>
   </div>
   <div id="tabEstoque" hidden>
@@ -625,7 +626,8 @@ D-1 e M-1 são automáticos.">ⓘ</span>
       </div>
       <div id="tkWarn"></div>
     </section>
-    <div class="seg" id="tkSub" style="margin:0 0 12px"><button data-s="main" class="on">📊 Acompanhamento</button><button data-s="opo">🎯 Oportunidades da rota</button><button data-s="mat">☀ Matinal</button></div>
+    <div class="seg" id="tkSub" style="margin:0 0 12px"><button data-s="main" class="on">📊 Acompanhamento</button><button data-s="opo">🎯 Oportunidades da rota</button><button data-s="mat">☀ Matinal</button><button data-s="des">🏆 Desafio</button></div>
+    <div id="tkDes" hidden><div class="kpis" id="desKpis"></div><section class="card"><div class="cardHead"><h2 id="desTtl">Desafio</h2><span class="muted" id="desSub"></span></div><div class="tableWrap"><table id="desTbl"></table></div></section><section class="card"><h2>Incentivo por função</h2><div class="tableWrap"><table id="desFun"></table></div><p class="muted" style="font-size:12px;margin:8px 0 0">Prêmio da 2ª faixa substitui o da 1ª (dobra). Atualiza com o Self Service do mês e a lista de tarefas importados na aba Atualização. Metas: importe a planilha do desafio na Atualização.</p></section></div>
     <div id="tkMain">
     <div class="kpis" id="tkKpis"></div>
     <section class="card">
@@ -1787,6 +1789,7 @@ const UP_LIST=[
   {id:'grade',n:'Estoque Cora',d:'Estoque por operação (farol e estoque total).',at:o=>ES&&ES.upAt&&ES.upAt['grade'+o],ops:['PM','LP','AB'],ex:'grade',daily:1},
   {id:'custo',n:'02.05.02 Custo médio',d:'Custo médio por operação (Abaeté usa o de LP). O custo de cada mês fica congelado quando o mês vira.',at:o=>ES&&ES.upAt&&ES.upAt['custo'+o],ops:['PM','LP'],ex:'custo'},
   {id:'p0111',n:'01.11 Produtos',d:'Fator, caixas por pallet, lastro e Palmtop, por operação.',at:o=>ES&&ES.upAt&&ES.upAt['0111'+o],ops:['PM','LP','AB'],ex:'0111'},
+  {id:'des',n:'Desafio de indústria (metas por RN)',d:'Planilha do desafio (abas "Metas por RN" e "Incentivo"). O real vem do Self Service do mês: Tarefas › 🏆 Desafio.',at:()=>DES&&DES.at,bt:[['⬆ Importar','des']]},
   {id:'ress',n:'Ressarcimento (verbas MKTPLACE)',d:'Verbas pagas pela companhia por operação. O valor pago num mês recompõe a margem do mês anterior (coluna MKUP c/ recomp. do Pricing).',at:()=>ES&&ES.upAt&&ES.upAt.ress,bt:[['⬆ Importar','ress']]},
   {id:'pol',n:'01.25.08.02 Política',d:'TTV mínimo da política de preços.',at:()=>ES&&ES.upAt&&ES.upAt.pol,bt:[['⬆ Importar','es:política']]}
 ];
@@ -1805,6 +1808,7 @@ document.addEventListener('click',e=>{ const b=e.target.closest('[data-upa]'); i
   else if(a[0]==='tk') document.getElementById('tkFile').click();
   else if(a[0]==='coraF') document.getElementById('upCoraF').click();
   else if(a[0]==='ress') document.getElementById('upRess').click();
+  else if(a[0]==='des') document.getElementById('upDes').click();
   else if(a[0]==='es'){ ES_EXP=a[1]; ES_CUYM=null; if(a[2]) document.getElementById('esUpOp').value=a[2]; const f=document.getElementById('esFile'); f.multiple=false; f.click(); } });
 // último dia útil antes de hoje (sábado e domingo não contam)
 function tkPrevBizISO(){ const d=new Date(); do{ d.setDate(d.getDate()-1); }while(d.getDay()===0||d.getDay()===6); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
@@ -1819,6 +1823,9 @@ function ressParse(rows){ const out=[]; const opOf=t=>/PARA DE MINAS|PARÁ DE MI
     r.forEach(c=>{ if(c==null||c==='') return; if(!op&&typeof c==='string'&&opOf(c)) { op=opOf(c); return; } const d=dt(c); if(d){ if(!pag) pag=d; return; } if(typeof c==='string'&&/MKT|PROMO|RGB|VERBA|A[CÇ][AÃ]O/i.test(c)&&!tp){ tp=c.trim(); return; } const n=num(c); if(n!=null) v=n; });
     if(op&&pag&&v) out.push({op,tp,pag,v:Math.abs(v)}); });
   return out; }
+document.getElementById('upDes').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  try{ const d=desParse(XLSX.read(await f.arrayBuffer(),{type:'array'})); if(!d){ alert('Não achei a aba "Metas por RN" com as colunas do desafio nesse arquivo.'); return; }
+    DES=d; await TKSTORE.set('desafio',d); renderAtual(); alert(`Desafio ${d.ind}: ${d.rn.length} setores importados. Veja em Tarefas › 🏆 Desafio.`); }catch(err){ alert('Erro ao ler o arquivo: '+err.message); } };
 document.getElementById('upRess').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return;
   try{ const wb=/\.(csv|txt)$/i.test(f.name)?await readCsvWb(f):XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});
     let l=[]; wb.SheetNames.forEach(sn=>{ l=l.concat(ressParse(XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null}))); });
@@ -2047,10 +2054,66 @@ function tkParseMes(rows){
 }
 // Vendas do mês a partir do Relatório Self Service (com Código Abreviado Produto): substitui o 03.05.09
 // mesmo formato do 03.05.09 -> {fil (UNB da operação), cli (Código PDV), prod (código do produto), val (R$ Marketplace)}
+// ===== Desafio de indústria (ex.: Croques): metas por RN importadas da planilha; real pelo Self Service do mês (cobertura = PDVs com compra; faturamento = GMV)
+const EMB_DESAFIO=/*__DESAFIO__*/null;   // metas embutidas só no arquivo com dados
+let DES=null;
+async function desLoad(){ const v=await TKSTORE.get('desafio'); DES=(v&&v.rn)?v:(EMB_DESAFIO||null); }
+function desParse(wb){ const sh=wb.Sheets['Metas por RN']; if(!sh) return null; const rows=XLSX.utils.sheet_to_json(sh,{header:1,raw:true,defval:null});
+  const h=rows.findIndex(r=>r&&r.some(x=>/^Setor/i.test(String(x||'')))); if(h<0) return null; const H=rows[h].map(x=>String(x||'')); const ci=re=>H.findIndex(x=>re.test(x));
+  const ix={op:ci(/^Opera/),gv:ci(/^GV$/),st:ci(/^Setor/),tp:ci(/^Tipo/),inc:ci(/^Incentivo/),c1:ci(/^1ª faixa cobertura \(/),f1:ci(/^1ª faixa faturamento/),c2:ci(/^2ª faixa cobertura/),f2:ci(/^2ª faixa faturamento/),p1:ci(/^Prêmio 1/),p2:ci(/^Prêmio 2/)};
+  const rn=[]; for(let i=h+1;i<rows.length;i++){ const r=rows[i]; if(!r||typeof r[ix.st]!=='number') continue;
+    rn.push({op:r[ix.op],gv:+r[ix.gv],st:+r[ix.st],tipo:/ASR/i.test(r[ix.tp])?'ASR':'Rota',inc:/fatur/i.test(r[ix.inc])?'fat':'cob',c1:+r[ix.c1]||0,f1:+r[ix.f1]||0,c2:+r[ix.c2]||0,f2:+r[ix.f2]||0,p1:+r[ix.p1]||100,p2:+r[ix.p2]||200}); }
+  if(!rn.length) return null; let ind='Croques', fun=[], g1=0.8, g2=1, cb1=0;
+  const P=wb.Sheets['Incentivo']; if(P){ const pr=XLSX.utils.sheet_to_json(P,{header:1,raw:true,defval:null}); const t=String((pr[0]||[])[0]||''); const m=t.match(/Desafio\s+(.+?)\s*·/); if(m) ind=m[1];
+    pr.forEach(r=>{ if(!r) return; const k=String(r[0]||''); if(/Gatilho corporativo · 1/.test(k)) g1=+r[1]||g1; if(/Gatilho corporativo · 2/.test(k)) g2=+r[1]||g2; });
+    const fh=pr.findIndex(r=>r&&r[0]==='Função'); if(fh>=0) for(let i=fh+1;i<pr.length;i++){ const r=pr[i]; if(!r||!r[0]||r[0]==='Total') break; fun.push({n:r[0],q:+r[1]||1,mede:r[2]||'',ind:r[3]||'',p1:+r[4]||0,p2:(+r[4]||0)*2}); } }
+  return {ind,rn,fun,g1,g2,at:Date.now()}; }
+function desCalc(){ if(!DES||!TK.mes) return null; const re=new RegExp(normS(DES.ind).slice(0,6),'i');
+  const st0=new Map(); if(TK.tasks) TK.tasks.rows.forEach(t=>{ const k=t.unb+'|'+t.pdv; if(!st0.has(k)&&t.setor!=null) st0.set(k,+t.setor); });
+  const cli=new Map(); TK.mes.forEach(r=>{ if(!r.forn||!re.test(normS(r.forn))) return; const k=r.fil+'|'+r.cli; let x=cli.get(k); if(!x){ x={v:0,st:r.st!=null?r.st:st0.get(k)}; cli.set(k,x);} x.v+=r.val||0; });
+  const by=new Map(); let semSt=0; cli.forEach(x=>{ if(!(x.v>0)) return; if(x.st==null){ semSt++; return; } let a=by.get(x.st); if(!a){a={c:0,f:0}; by.set(x.st,a);} a.c++; a.f+=x.v; });
+  const ym=tkSsMonth()||0, y=Math.floor(ym/100)||new Date().getFullYear(), m=ym%100||new Date().getMonth()+1, hoje=new Date(), last=new Date(y,m,0).getDate();
+  const DU=tkDU(y,m,(hoje.getFullYear()===y&&hoje.getMonth()+1===m)?hoje.getDate():last), k=DU.pas?DU.tot/DU.pas:1;
+  const rn=DES.rn.map(r=>{ const a=by.get(r.st)||{c:0,f:0}; const v=r.inc==='cob'?a.c:a.f, m1=r.inc==='cob'?r.c1:r.f1, m2=r.inc==='cob'?r.c2:r.f2; const fx=v>=m2&&m2>0?2:(v>=m1&&m1>0?1:0);
+    return {...r,rc:a.c,rf:a.f,tc:a.c*k,tf:a.f*k,fx,pr:fx===2?r.p2:(fx===1?r.p1:0)}; });
+  return {rn,DU,k,semSt,ym}; }
+function desRender(){ const el=document.getElementById('desTbl'), K=document.getElementById('desKpis'), FN=document.getElementById('desFun');
+  const f0=v=>Math.round(v||0).toLocaleString('pt-BR'), fR=v=>'R$ '+f0(v), pc=v=>isFinite(v)?(v*100).toLocaleString('pt-BR',{maximumFractionDigits:0})+'%':'—';
+  if(!DES){ K.innerHTML=''; FN.innerHTML=''; el.innerHTML='<tr><td class="muted" style="padding:14px">Sem metas do desafio. Na aba Atualização, importe a planilha do desafio (aba "Metas por RN").</td></tr>'; return; }
+  document.getElementById('desTtl').textContent='Desafio '+DES.ind;
+  const C=desCalc(); if(!C){ K.innerHTML=''; FN.innerHTML=''; el.innerHTML='<tr><td class="muted" style="padding:14px">Importe o Self Service do mês para ver o real.</td></tr>'; return; }
+  const sum=(l,k)=>l.reduce((s,x)=>s+(x[k]||0),0), T={c1:sum(C.rn,'c1'),c2:sum(C.rn,'c2'),f1:sum(C.rn,'f1'),f2:sum(C.rn,'f2'),rc:sum(C.rn,'rc'),rf:sum(C.rn,'rf')};
+  const corpV=T.rc, cg1=T.c1*DES.g1, cg2=T.c1*DES.g2, corpFx=corpV>=cg2?2:(corpV>=cg1?1:0);
+  document.getElementById('desSub').textContent=`Self Service de ${MESES[(C.ym%100||1)-1]}/${String(Math.floor(C.ym/100)).slice(2)} · ${C.DU.pas} de ${C.DU.tot} dias úteis · tendência = real ÷ dias passados × dias do mês`+(C.semSt?` · ${C.semSt} PDVs sem setor identificado`:'');
+  const kp=(l,v,s,cl)=>`<div class="kpi"><div class="l">${l}</div><div class="v ${cl||''}">${v}</div><div class="s">${s}</div></div>`;
+  const paga=sum(C.rn,'pr');
+  K.innerHTML=kp('Cobertura real',f0(T.rc),`1ª faixa ${f0(T.c1)} (${pc(T.rc/T.c1)}) · 2ª ${f0(T.c2)} (${pc(T.rc/T.c2)})`,T.rc>=T.c1?'up':'down')
+    +kp('Tendência cobertura',f0(T.rc*C.k),`${pc(T.rc*C.k/T.c1)} da 1ª faixa`,T.rc*C.k>=T.c1?'up':'down')
+    +kp('Faturamento real',fR(T.rf),`1ª faixa ${fR(T.f1)} (${pc(T.rf/T.f1)}) · 2ª ${fR(T.f2)}`,T.rf>=T.f1?'up':'down')
+    +kp('Tendência faturamento',fR(T.rf*C.k),`${pc(T.rf*C.k/T.f2)} da 2ª faixa`,T.rf*C.k>=T.f2?'up':'down')
+    +kp('Ticket médio',fR(T.rc?T.rf/T.rc:0),`necessário ${fR(T.c2?T.f2/T.c2:0)}`)
+    +kp('RNs na faixa',`${C.rn.filter(r=>r.fx>=1).length} / ${C.rn.length}`,`${C.rn.filter(r=>r.fx===2).length} na 2ª faixa · ${fR(paga)} em prêmios de RN`);
+  const gvs=[...new Set(C.rn.map(r=>r.gv))];
+  const cell=(v,m1,m2,isF,pay)=>{ const fx=v>=m2&&m2>0?2:(v>=m1&&m1>0?1:0); return `<td class="n ${pay?(fx?'up':'down'):''}" style="${pay?'font-weight:700':''}">${isF?fR(v):f0(v)}</td>`; };
+  let h='<thead><tr><th>GV / Setor</th><th>Tipo</th><th>Paga por</th><th class="n">Cob. real</th><th class="n">1ª faixa</th><th class="n">2ª faixa</th><th class="n">% 1ª</th><th class="n">Tend. cob.</th><th class="n">Fat. real</th><th class="n">1ª faixa</th><th class="n">2ª faixa</th><th class="n">% 1ª</th><th class="n">Tend. fat.</th><th class="n">Faixa</th><th class="n">Prêmio</th></tr></thead><tbody>';
+  const row=(nm,x,lv,tipo,inc)=>{ const pc1=x.c1?x.rc/x.c1:0, pf1=x.f1?x.rf/x.f1:0, fx=x.fx;
+    return `<tr class="lv${lv}"><td>${nm}</td><td>${tipo||''}</td><td>${inc==='fat'?'Faturamento':(inc==='cob'?'Cobertura':'')}</td>${cell(x.rc,x.c1,x.c2,0,inc==='cob')}<td class="n">${f0(x.c1)}</td><td class="n">${f0(x.c2)}</td><td class="n ${pc1>=1?'up':'down'}">${pc(pc1)}</td><td class="n">${f0(x.tc)}</td>${cell(x.rf,x.f1,x.f2,1,inc==='fat')}<td class="n">${fR(x.f1)}</td><td class="n">${fR(x.f2)}</td><td class="n ${pf1>=1?'up':'down'}">${pc(pf1)}</td><td class="n">${fR(x.tf)}</td><td class="n">${fx==null?'':(fx?fx+'ª':'—')}</td><td class="n">${x.pr!=null?fR(x.pr):''}</td></tr>`; };
+  gvs.forEach(g=>{ const l=C.rn.filter(r=>r.gv===g), inc=l.filter(r=>r.inc==='fat').length>l.length/2?'fat':'cob';
+    const a={c1:sum(l,'c1'),c2:sum(l,'c2'),f1:sum(l,'f1'),f2:sum(l,'f2'),rc:sum(l,'rc'),rf:sum(l,'rf'),tc:sum(l,'tc'),tf:sum(l,'tf')}; const v=inc==='cob'?a.rc:a.rf, m1=inc==='cob'?a.c1:a.f1, m2=inc==='cob'?a.c2:a.f2; a.fx=v>=m2?2:(v>=m1?1:0);
+    const gp=(DES.fun.find(f=>/^GV/i.test(f.n))||{p1:250}).p1; a.pr=a.fx===2?gp*2:(a.fx===1?gp:0);
+    h+=row('GV '+g+' · '+[...new Set(l.map(r=>String(r.op).replace(/^Cobeb\s*-?\s*/i,'')))].join(' + '),a,1,'',inc);
+    l.forEach(r=>{ h+=row('Setor '+r.st+(rnName(r.st)?' · '+esc(rnName(r.st)):''),r,2,r.tipo,r.inc); }); });
+  const tt={...T,tc:T.rc*C.k,tf:T.rf*C.k,fx:null,pr:null}; h+=row('<b>Total</b>',tt,0,'',''); el.innerHTML=h+'</tbody>';
+  FN.innerHTML='<thead><tr><th>Função</th><th class="n">Pessoas</th><th>Mede</th><th class="n">Situação</th><th class="n">Prêmio por pessoa</th><th class="n">Total</th></tr></thead><tbody>'+(DES.fun||[]).map(f=>{ let fx=null, nP=f.q, tot=0, sit='';
+      if(/^RN Rota/i.test(f.n)){ const l=C.rn.filter(r=>r.tipo==='Rota'); tot=sum(l,'pr'); sit=`${l.filter(r=>r.fx).length} de ${l.length} na faixa`; }
+      else if(/^RN ASR/i.test(f.n)){ const l=C.rn.filter(r=>r.tipo==='ASR'); tot=sum(l,'pr'); sit=`${l.filter(r=>r.fx).length} de ${l.length} na faixa`; }
+      else if(/^GV/i.test(f.n)){ let n=0; gvs.forEach(g=>{ const l=C.rn.filter(r=>r.gv===g), inc=l.filter(r=>r.inc==='fat').length>l.length/2?'fat':'cob'; const v=sum(l,inc==='cob'?'rc':'rf'), m1=sum(l,inc==='cob'?'c1':'f1'), m2=sum(l,inc==='cob'?'c2':'f2'); const x=v>=m2?2:(v>=m1?1:0); if(x) n++; tot+=x===2?f.p2:(x===1?f.p1:0); }); sit=`${n} de ${gvs.length} na faixa`; }
+      else { fx=corpFx; tot=nP*(fx===2?f.p2:(fx===1?f.p1:0)); sit=(fx?fx+'ª faixa':'abaixo')+` · ${f0(corpV)} de ${f0(cg1)} / ${f0(cg2)} PDVs`; }
+      return `<tr><td>${esc(f.n)}</td><td class="n">${nP}</td><td>${esc(f.mede)}</td><td class="n">${sit}</td><td class="n">${fR(f.p1)} / ${fR(f.p2)}</td><td class="n" style="font-weight:700">${fR(tot)}</td></tr>`; }).join('')+'</tbody>'; }
 function tkParseMesSS(rows){
   const h=hdrFind(rows,['Operação','4. Código PDV','Código Abreviado Produto']); if(h<0) return null;
   const H=rows[h], c=n=>cIdx(H,n);
-  const ix={op:c(['Operação']),cli:c(['4. Código PDV']),prod:c(['Código Abreviado Produto']),val:c(['Faturamento Market Place (GMV)']),forn:c(['Nome Fornec. Mktplace']),ano:c(['Ano']),mes:c(['Mês','Mes'])};
+  const ix={op:c(['Operação']),cli:c(['4. Código PDV']),prod:c(['Código Abreviado Produto']),val:c(['Faturamento Market Place (GMV)']),forn:c(['Nome Fornec. Mktplace']),ano:c(['Ano']),mes:c(['Mês','Mes']),st:c(['5. Código Setor']),gv:c(['Código GV'])};
   if(ix.val<0) return null;
   const unb=new Map(); if(TK.tasks) TK.tasks.rows.forEach(t=>{ if(!unb.has(normS(String(t.op)))) unb.set(normS(String(t.op)),String(t.unb)); });
   const ymT=tkSsMonth()||(()=>{const d=new Date();return d.getFullYear()*100+d.getMonth()+1;})();
@@ -2061,7 +2124,7 @@ function tkParseMesSS(rows){
     const cli=parseInt(r[ix.cli]), prod=parseInt(r[ix.prod]); if(isNaN(cli)||isNaN(prod)) continue;
     const forn=ix.forn>=0&&r[ix.forn]!=null?String(r[ix.forn]).trim():'';
     if(P&&!P.has(String(prod))&&!forn) continue;     // fora do cadastro só entra se o Self Service disser que é Marketplace (tem fornecedor)
-    const o={fil,cli:String(cli),prod:String(prod),val:numBR(r[ix.val])}; if(forn) o.forn=forn; out.push(o); }
+    const o={fil,cli:String(cli),prod:String(prod),val:numBR(r[ix.val])}; if(forn) o.forn=forn; if(ix.st>=0&&r[ix.st]!=null&&!isNaN(parseInt(r[ix.st]))) o.st=parseInt(r[ix.st]); out.push(o); }
   return out;
 }
 // chamado pelo import do Self Service (aba Faturamento) e pelo botão Tarefas Bees Force
@@ -2147,6 +2210,7 @@ async function tkLoadSaved(){
     if(k==='tasks'&&EMBEDDED&&EMBEDDED.dataAt&&v.at<EMBEDDED.dataAt) continue;   // export do arquivo é mais novo
     TK[k]=v.data; TK.names[k]=v.name; TK_SAVED[k]=v.at; n++;
   }
+  await desLoad();
   if(n) TK.ver++;
 }
 // CSV (ex.: consulta-pedidos): detecta acentuação (UTF-8 ou Windows-1252) e separador (; , ou tab)
@@ -3088,6 +3152,7 @@ function renderOpo(){
   document.getElementById('tkMain').hidden=OP.sub!=='main';
   document.getElementById('tkOpo').hidden=OP.sub!=='opo';
   document.getElementById('tkMat').hidden=OP.sub!=='mat';
+  document.getElementById('tkDes').hidden=OP.sub!=='des'; if(OP.sub==='des'){ desRender(); }
   if(OP.sub==='mat'){ renderMatinal(); }
   document.querySelectorAll('#tkSub button').forEach(b=>b.classList.toggle('on',b.dataset.s===OP.sub));
   if(OP.sub!=='opo') return;
